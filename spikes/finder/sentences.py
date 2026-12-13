@@ -58,21 +58,24 @@ def main() -> None:
     pieces = [p for g in groups for p in split_long(g)]
     sentences = []
     for i, p in enumerate(pieces):
-        sentences.append({
-            "index": i,
-            "start": p[0]["start"],
-            "end": p[-1]["end"],
-            "text": "".join(w["text"] for w in p).strip(),
-            "words": p,
-        })
+        sentences.append(
+            {
+                "index": i,
+                "start": p[0]["start"],
+                "end": p[-1]["end"],
+                "text": "".join(w["text"] for w in p).strip(),
+                "words": p,
+            }
+        )
     for i, s in enumerate(sentences):
         s["pause_before"] = round(s["start"] - sentences[i - 1]["end"], 3) if i else None
         nxt = sentences[i + 1]["start"] if i + 1 < len(sentences) else None
         s["pause_after"] = round(nxt - s["end"], 3) if nxt is not None else None
 
     out = src.parent / "sentences.json"
-    out.write_text(json.dumps({"source": src.name, "video": run["video"],
-                               "sentences": sentences}, indent=1))
+    out.write_text(
+        json.dumps({"source": src.name, "video": run["video"], "sentences": sentences}, indent=1)
+    )
     longest = max(s["end"] - s["start"] for s in sentences)
     print(f"{out}: {len(sentences)} sentences (longest {longest:.1f}s)")
 

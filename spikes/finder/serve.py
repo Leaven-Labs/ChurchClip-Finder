@@ -54,7 +54,9 @@ class Handler(SimpleHTTPRequestHandler):
     def index(self) -> None:
         items = "".join(
             f'<li><a href="/{d.name}/watch.html">{html.escape(d.name)}</a></li>'
-            for d in sorted(OUT.iterdir()) if (d / "watch.html").exists())
+            for d in sorted(OUT.iterdir())
+            if (d / "watch.html").exists()
+        )
         body = f"<!doctype html><meta charset=utf-8><title>M0 clips</title><ul>{items}</ul>"
         data = body.encode()
         self.send_response(HTTPStatus.OK)

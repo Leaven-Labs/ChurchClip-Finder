@@ -35,7 +35,8 @@ OUT = Path(__file__).resolve().parent / "out"
 # (church, preachers) go in the git-ignored out/vocabulary.txt, never in this file.
 _VOCAB_FILE = OUT / "vocabulary.txt"
 VOCABULARY = (
-    _VOCAB_FILE.read_text().strip() if _VOCAB_FILE.exists()
+    _VOCAB_FILE.read_text().strip()
+    if _VOCAB_FILE.exists()
     else "Jesus, God, Holy Spirit, Isaiah, Advent, gospel, grace, Paul, Corinthians, Philippians."
 )
 
@@ -66,8 +67,23 @@ def extract_audio(video: Path) -> Path:
     ffmpeg = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
     tmp = wav.with_suffix(".tmp.wav")
     subprocess.run(
-        [ffmpeg, "-nostdin", "-v", "error", "-y", "-i", str(video),
-         "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(tmp)],
+        [
+            ffmpeg,
+            "-nostdin",
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            str(video),
+            "-vn",
+            "-ac",
+            "1",
+            "-ar",
+            "16000",
+            "-c:a",
+            "pcm_s16le",
+            str(tmp),
+        ],
         check=True,
     )
     tmp.rename(wav)
@@ -126,8 +142,12 @@ def run_faster(wav: Path, model: str, device: str = "cpu") -> tuple[list[dict], 
         for w in (seg.words or [])
     ]
     elapsed = time.perf_counter() - t0
-    return words, load, elapsed, {"device": device, "compute_type": compute, "cpu_threads": threads,
-                                  "beam_size": 5}
+    return (
+        words,
+        load,
+        elapsed,
+        {"device": device, "compute_type": compute, "cpu_threads": threads, "beam_size": 5},
+    )
 
 
 def run_mlx(wav: Path, model: str) -> tuple[list[dict], float, float, dict]:
@@ -142,7 +162,10 @@ def run_mlx(wav: Path, model: str) -> tuple[list[dict], float, float, dict]:
 
     t0 = time.perf_counter()
     result = mlx_whisper.transcribe(
-        str(wav), path_or_hf_repo=repo, language="en", word_timestamps=True,
+        str(wav),
+        path_or_hf_repo=repo,
+        language="en",
+        word_timestamps=True,
         initial_prompt=VOCABULARY,
     )
     words = [
@@ -153,9 +176,18 @@ def run_mlx(wav: Path, model: str) -> tuple[list[dict], float, float, dict]:
     elapsed = time.perf_counter() - t0
     peak = getattr(mx, "get_peak_memory", None) or mx.metal.get_peak_memory
     # mlx-whisper decodes greedily (no beam search); noted in FINDINGS.
-    return words, load, elapsed, {"device": "gpu", "repo": repo, "dtype": "float16",
-                                  "mlx_peak_memory_gb": round(peak() / 2**30, 2),
-                                  "beam_size": None}
+    return (
+        words,
+        load,
+        elapsed,
+        {
+            "device": "gpu",
+            "repo": repo,
+            "dtype": "float16",
+            "mlx_peak_memory_gb": round(peak() / 2**30, 2),
+            "beam_size": None,
+        },
+    )
 
 
 def main() -> None:
@@ -191,14 +223,17 @@ def main() -> None:
         "real_time_factor": round(elapsed / secs, 4),
         "peak_rss_gb": round(rss / 2**30, 2),
         "machine": machine(),
-        "versions": {k: version(k)
-                     for k in ("faster-whisper", "ctranslate2", "mlx-whisper", "mlx")},
+        "versions": {
+            k: version(k) for k in ("faster-whisper", "ctranslate2", "mlx-whisper", "mlx")
+        },
         "word_count": len(words),
         "words": words,
     }
     out.write_text(json.dumps(record, indent=1))
-    print(f"{out.name}: {len(words)} words, load {load:.1f}s, "
-          f"transcribe {elapsed:.1f}s for {secs/60:.1f} min (RTF {elapsed/secs:.3f})")
+    print(
+        f"{out.name}: {len(words)} words, load {load:.1f}s, "
+        f"transcribe {elapsed:.1f}s for {secs / 60:.1f} min (RTF {elapsed / secs:.3f})"
+    )
 
 
 if __name__ == "__main__":
