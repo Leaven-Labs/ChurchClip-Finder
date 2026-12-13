@@ -155,7 +155,7 @@ Then a separate short call compares the `gist` with the sermon map's `big_idea` 
 
 - A review page lists each sermon's candidates, best first: time range, duration, kind, why, scores, flags and the transcript text. The `why` is shown prominently for every candidate.
 - The UI uses the same theme as Stream Scheduler and ChurchRadio Studio.
-- Clicking a candidate plays exactly that range of the original video.
+- Clicking a candidate plays exactly that range of the original video. The review app serves the original file itself, with HTTP byte-range support (browsers need it to play and seek video), only for videos registered in the database, never an arbitrary path. Start and stop are controlled by a few lines of plain JavaScript rather than a `#t=start,end` URL fragment, so playback is exact in every browser and replays after a nudge. If a source codec does not play in browsers (e.g. ProRes), make a small H.264 proxy once at ingest.
 - Approve, or reject with a reason: out of context, weak opening, weak ending, too long, not interesting, other (with a note).
 - Nudge the start or end by one sentence; the checks re-run and the new duration shows immediately.
 - Export approved clips as JSON and CSV (timecodes, text, suggested title) and as a frame-accurate 16:9 MP4 per clip.
