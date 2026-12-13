@@ -70,6 +70,7 @@ sermon video ─► audio (ffmpeg) ─► transcript with word timings (Whisper)
 - Extract audio to 16 kHz mono WAV with ffmpeg. Accept any file ffmpeg can read.
 - Transcribe with large-v3-turbo and word timestamps (chosen in the M0 spike: in testing, large-v3 inserted more passages that were not spoken). It is a weekly batch job and does not need to be fast.
 - Filter out non-speech (voice-activity detection) or trim music and silence at the ends: in the M0 spike every repetition loop occurred over music or low-level audio.
+  M1 result: the default trims only the ends (Silero VAD finds the first and last speech; `nonspeech = "trim_ends"`). On both M0 sermons this gave the same words as the untrimmed run and cut 11–12 s of closing music. faster-whisper's full VAD filter (`nonspeech = "vad"`), which also removes the pauses in between, shifted Whisper's 30-second windows and lost one 15–19 word passage per sermon.
 - Two engines behind one provider interface:
   - **faster-whisper** (`word_timestamps=True`, beam size 5): CUDA on NVIDIA, CPU (int8) otherwise. **Default on every platform, the Mac included.** CTranslate2 4.9 adds an experimental Apple GPU backend (`device = "mps"`): offer it as an option, not the default, until it leaves experimental status.
   - **mlx-whisper**: Apple's MLX framework on the Apple Silicon GPU, with word timestamps. Mac only, optional, not the default: it has no beam search, and in the M0 spike its greedy decoding dropped the most text.

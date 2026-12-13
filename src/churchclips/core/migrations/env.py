@@ -5,6 +5,7 @@ from __future__ import annotations
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from churchclips.core import models  # noqa: F401  (registers tables for autogenerate)
 from churchclips.core.database import Base, database_url
 from churchclips.core.paths import ensure_data_dirs
 from churchclips.core.settings import load_settings

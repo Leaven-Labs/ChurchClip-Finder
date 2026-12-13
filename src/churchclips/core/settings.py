@@ -53,12 +53,26 @@ class PathSettings(_Section):
 
 
 class TranscribeSettings(_Section):
-    provider: Literal["faster_whisper"] = "faster_whisper"
-    model: str = "large-v3"
-    device: Literal["auto", "cuda", "cpu"] = "auto"
+    provider: Literal["faster_whisper", "mlx_whisper"] = "faster_whisper"
+    """faster_whisper on every platform. mlx_whisper is an optional extra for Apple Silicon."""
+    model: str = "large-v3-turbo"
+    device: Literal["auto", "cpu", "cuda", "mps"] = "auto"
+    """auto picks cuda when an NVIDIA GPU is present, else cpu. mps (Apple GPU through
+    CTranslate2) is experimental and only used when set here."""
     compute_type: str = "auto"
+    """auto: int8 on cpu, float16 on cuda and mps."""
+    beam_size: int = Field(default=5, ge=1)
+    language: str = "en"
+    cpu_threads: int = Field(default=0, ge=0)
+    """0: the Mac's performance cores, or every core elsewhere."""
     vocabulary: list[str] = Field(default_factory=list)
     """Names and places Whisper should expect: pastor, church, local places, biblical names."""
+    nonspeech: Literal["trim_ends", "vad", "off"] = "trim_ends"
+    """How music and silence are kept from Whisper, found with Silero voice-activity
+    detection: trim_ends transcribes from the first speech to the last; vad also cuts the
+    non-speech in between; off transcribes everything."""
+    vad_min_silence_ms: int = Field(default=2000, ge=0)
+    """Silence shorter than this counts as part of the speech around it."""
     ffmpeg: Path | None = None
     """Path to ffmpeg. When empty, ffmpeg is found on PATH."""
 

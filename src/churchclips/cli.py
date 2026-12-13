@@ -58,10 +58,34 @@ def main(
 
 @app.command()
 def transcribe(
+    ctx: typer.Context,
     video: Annotated[Path, typer.Argument(help="Sermon video file.")],
+    force: Annotated[
+        bool, typer.Option("--force", help="Transcribe again even if this file is cached.")
+    ] = False,
 ) -> None:
-    """Transcribe a sermon video with word timings."""
-    _not_yet("M1")
+    """Transcribe a sermon video with word timings and store its sentences."""
+    from churchclips.core.log import setup_logging
+    from churchclips.ingest import AudioError
+    from churchclips.segment import format_timecode
+    from churchclips.transcribe import TranscriptionError
+    from churchclips.transcribe.pipeline import transcribe_video
+
+    setup_logging()
+    try:
+        summary = transcribe_video(_settings(ctx), video, force=force)
+    except (TranscriptionError, AudioError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+
+    status = "cached, not transcribed again" if summary.cached else "transcribed"
+    duration = format_timecode(summary.duration_seconds) if summary.duration_seconds else "unknown"
+    typer.echo(f"Sermon {summary.sermon_id}: {summary.title} ({status})")
+    typer.echo(f"  length      {duration}")
+    typer.echo(f"  engine      {summary.engine} {summary.model}")
+    typer.echo(f"  words       {summary.words}")
+    typer.echo(f"  sentences   {summary.sentences} (longest {summary.longest_sentence:.1f} s)")
+    typer.echo(f"  took        {summary.transcribe_seconds:.0f} s to transcribe")
 
 
 @app.command()

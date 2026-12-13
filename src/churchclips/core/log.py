@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import logging
 
+# Chatty libraries: their INFO lines (HTTP requests, migration steps) drown out ours.
+_QUIET = ("alembic", "httpx", "httpx2", "httpcore", "huggingface_hub")
+
 
 def setup_logging(level: str | int = "INFO") -> None:
     logging.basicConfig(
@@ -11,3 +14,5 @@ def setup_logging(level: str | int = "INFO") -> None:
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
         datefmt="%H:%M:%S",
     )
+    for name in _QUIET:
+        logging.getLogger(name).setLevel(logging.WARNING)
