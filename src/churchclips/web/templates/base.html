@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}ChurchClips Finder{% endblock %}</title>
+  <script src="{{ url_for('static', path='htmx.min.js') }}"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; color: #1d1d1f; }
+    header { border-bottom: 1px solid #ddd; margin-bottom: 1.5rem; }
+    button { font: inherit; padding: .4rem .9rem; cursor: pointer; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
+    dt { font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header><h1>ChurchClips Finder</h1></header>
+  <main>{% block content %}{% endblock %}</main>
+</body>
+</html>

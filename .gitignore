@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Local settings and secrets
+churchclips.toml
+.env
+
+# App data: database, transcripts, caches
+data/
+*.db
+*.db-journal
+
+# Media never goes in the repo
+*.mp4
+*.mov
+*.mkv
+*.m4v
+*.wav
+*.mp3
+*.m4a
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

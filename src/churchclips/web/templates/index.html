@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block content %}
+<p>Nothing to review yet. Sermons and their candidate clips will appear here.</p>
+<button hx-get="/partials/status" hx-target="#status" hx-swap="innerHTML">Check status</button>
+<div id="status"></div>
+{% endblock %}

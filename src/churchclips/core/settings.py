@@ -1,0 +1,204 @@
+"""Settings read from a TOML config file.
+
+Where the config file comes from, first match wins:
+
+1. the path passed on the command line (``--config``);
+2. the ``CHURCHCLIPS_CONFIG`` environment variable;
+3. ``churchclips.toml`` in the current directory, if it exists;
+4. otherwise the built-in defaults.
+
+Relative paths in the file are resolved against the file's own folder.
+Secrets never come from the config file: the Anthropic key is read from the
+``ANTHROPIC_API_KEY`` environment variable only.
+"""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from pathlib import Path
+from typing import Any, Literal, Self
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+CONFIG_ENV_VAR = "CHURCHCLIPS_CONFIG"
+DEFAULT_CONFIG_NAME = "churchclips.toml"
+ANTHROPIC_KEY_ENV_VAR = "ANTHROPIC_API_KEY"
+
+# Key names that look like secrets are refused anywhere in the config file.
+_SECRET_NAMES = ("key", "apikey", "secret", "token", "password")
+
+
+def _looks_secret(key: str) -> bool:
+    key = key.lower().replace("-", "_")
+    return any(key == word or key.endswith(f"_{word}") for word in _SECRET_NAMES)
+
+
+class SettingsError(ValueError):
+    """The config file is missing, unreadable or invalid."""
+
+
+class _Section(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class PathSettings(_Section):
+    data_dir: Path = Path("data")
+    database: Path | None = None
+    """SQLite file. Defaults to ``<data_dir>/churchclips.db``."""
+
+    @property
+    def database_path(self) -> Path:
+        return self.database if self.database is not None else self.data_dir / "churchclips.db"
+
+
+class TranscribeSettings(_Section):
+    provider: Literal["faster_whisper"] = "faster_whisper"
+    model: str = "large-v3"
+    device: Literal["auto", "cuda", "cpu"] = "auto"
+    compute_type: str = "auto"
+    vocabulary: list[str] = Field(default_factory=list)
+    """Names and places Whisper should expect: pastor, church, local places, biblical names."""
+    ffmpeg: Path | None = None
+    """Path to ffmpeg. When empty, ffmpeg is found on PATH."""
+
+
+class ClipSettings(_Section):
+    min_seconds: float = Field(default=20.0, gt=0)
+    target_seconds: float = Field(default=30.0, gt=0)
+    max_seconds: float = Field(default=45.0, gt=0)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if not self.min_seconds <= self.target_seconds <= self.max_seconds:
+            raise ValueError("clips: need min_seconds <= target_seconds <= max_seconds")
+        return self
+
+
+class FinderSettings(_Section):
+    candidates_proposed: int = Field(default=15, ge=1)
+    candidates_shown: int = Field(default=8, ge=1)
+
+    @model_validator(mode="after")
+    def _shown_le_proposed(self) -> Self:
+        if self.candidates_shown > self.candidates_proposed:
+            raise ValueError("finder: candidates_shown cannot exceed candidates_proposed")
+        return self
+
+
+class AnthropicSettings(_Section):
+    model: str = "claude-sonnet-5-5"
+
+
+class OpenAICompatibleSettings(_Section):
+    base_url: str = "http://localhost:1234/v1"
+    model: str = ""
+
+
+class ModelPrice(_Section):
+    """US dollars per million tokens."""
+
+    input_per_mtok: float = Field(ge=0)
+    output_per_mtok: float = Field(ge=0)
+
+
+class LLMSettings(_Section):
+    provider: Literal["anthropic", "openai_compatible"] = "anthropic"
+    anthropic: AnthropicSettings = AnthropicSettings()
+    openai_compatible: OpenAICompatibleSettings = OpenAICompatibleSettings()
+    prices: dict[str, ModelPrice] = Field(
+        default_factory=lambda: {
+            "claude-sonnet-5-5": ModelPrice(input_per_mtok=2.0, output_per_mtok=10.0),
+        }
+    )
+
+
+class WebSettings(_Section):
+    host: str = "127.0.0.1"
+    port: int = Field(default=8000, ge=1, le=65535)
+
+
+class Settings(_Section):
+    paths: PathSettings = PathSettings()
+    transcribe: TranscribeSettings = TranscribeSettings()
+    clips: ClipSettings = ClipSettings()
+    finder: FinderSettings = FinderSettings()
+    llm: LLMSettings = LLMSettings()
+    web: WebSettings = WebSettings()
+
+    config_file: Path | None = None
+    """The file these settings were read from, if any. Set by the loader."""
+
+
+def anthropic_api_key() -> str | None:
+    """The Anthropic API key from the environment, or None. Never read from config."""
+    return os.environ.get(ANTHROPIC_KEY_ENV_VAR) or None
+
+
+def find_config_file(explicit: Path | None = None) -> Path | None:
+    if explicit is not None:
+        return explicit
+    from_env = os.environ.get(CONFIG_ENV_VAR)
+    if from_env:
+        return Path(from_env)
+    local = Path.cwd() / DEFAULT_CONFIG_NAME
+    return local if local.is_file() else None
+
+
+def load_settings(config_file: Path | None = None) -> Settings:
+    """Load settings, following the lookup order in this module's docstring."""
+    path = find_config_file(config_file)
+    if path is None:
+        return Settings()
+    if not path.is_file():
+        raise SettingsError(f"Config file not found: {path}")
+    try:
+        with path.open("rb") as f:
+            data = tomllib.load(f)
+    except tomllib.TOMLDecodeError as exc:
+        raise SettingsError(f"{path} is not valid TOML: {exc}") from exc
+    return settings_from_dict(data, base_dir=path.parent.resolve(), config_file=path.resolve())
+
+
+def settings_from_dict(
+    data: dict[str, Any], *, base_dir: Path, config_file: Path | None = None
+) -> Settings:
+    _refuse_secrets(data)
+    try:
+        settings = Settings.model_validate(data)
+    except ValidationError as exc:
+        where = config_file or "config"
+        raise SettingsError(f"Invalid settings in {where}:\n{exc}") from exc
+    return _resolve_paths(settings, base_dir).model_copy(update={"config_file": config_file})
+
+
+def _refuse_secrets(data: dict[str, Any], prefix: str = "") -> None:
+    for key, value in data.items():
+        name = f"{prefix}{key}"
+        if _looks_secret(key):
+            raise SettingsError(
+                f"'{name}' looks like a secret. Secrets never go in the config file: "
+                f"set the {ANTHROPIC_KEY_ENV_VAR} environment variable instead."
+            )
+        if isinstance(value, dict):
+            _refuse_secrets(value, prefix=f"{name}.")
+
+
+def _resolve(path: Path | None, base_dir: Path) -> Path | None:
+    if path is None:
+        return None
+    path = path.expanduser()
+    return path if path.is_absolute() else base_dir / path
+
+
+def _resolve_paths(settings: Settings, base_dir: Path) -> Settings:
+    paths = settings.paths.model_copy(
+        update={
+            "data_dir": _resolve(settings.paths.data_dir, base_dir),
+            "database": _resolve(settings.paths.database, base_dir),
+        }
+    )
+    transcribe = settings.transcribe.model_copy(
+        update={"ffmpeg": _resolve(settings.transcribe.ffmpeg, base_dir)}
+    )
+    return settings.model_copy(update={"paths": paths, "transcribe": transcribe})
