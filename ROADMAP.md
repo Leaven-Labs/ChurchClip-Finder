@@ -68,11 +68,12 @@ sermon video ─► audio (ffmpeg) ─► transcript with word timings (Whisper)
 ### 4.1 Transcript
 
 - Extract audio to 16 kHz mono WAV with ffmpeg. Accept any file ffmpeg can read.
-- Transcribe with a large Whisper model and word timestamps (choose large-v3 or large-v3-turbo in the M0 spike). It is a weekly batch job and does not need to be fast.
+- Transcribe with large-v3-turbo and word timestamps (chosen in the M0 spike: in testing, large-v3 inserted more passages that were not spoken). It is a weekly batch job and does not need to be fast.
+- Filter out non-speech (voice-activity detection) or trim music and silence at the ends: in the M0 spike every repetition loop occurred over music or low-level audio.
 - Two engines behind one provider interface:
-  - **faster-whisper** (`word_timestamps=True`): CUDA on NVIDIA, CPU (int8) otherwise. It cannot use the Mac's GPU, so on a Mac it runs on the CPU.
-  - **mlx-whisper**: Apple's MLX framework on the Apple Silicon GPU, with word timestamps. Mac only.
-- The M0 spike times both on the Mac with the same sermon and compares their word timings; the result sets the Mac default. Windows and Linux use faster-whisper.
+  - **faster-whisper** (`word_timestamps=True`, beam size 5): CUDA on NVIDIA, CPU (int8) otherwise. **Default on every platform, the Mac included.** CTranslate2 4.9 adds an experimental Apple GPU backend (`device = "mps"`): offer it as an option, not the default, until it leaves experimental status.
+  - **mlx-whisper**: Apple's MLX framework on the Apple Silicon GPU, with word timestamps. Mac only, optional, not the default: it has no beam search, and in the M0 spike its greedy decoding dropped the most text.
+- M0 spike result (`spikes/finder/FINDINGS.md`): on an M2 Max, faster-whisper large-v3-turbo on the CPU takes about 3.5 min for a 20-minute sermon and gave the most consistent transcripts.
 - A vocabulary prompt from config: the pastor's name, the church name, local places, and biblical names that are commonly misheard.
 - Cache by file hash: the same file is never transcribed twice.
 
@@ -98,7 +99,7 @@ The model reads the full numbered transcript and returns JSON:
 With the numbered transcript and the map, the model proposes about 15 candidates (more than will be shown, so some can fail the checks). Each has:
 
 - `start`, `end`: sentence indices
-- `kind`: one-liner, story, application, question, reframe, other
+- `kind`: one-liner, story, humor, application, question, reframe, closing, other
 - `idea`: a short label for the idea
 - `why`: one or two sentences
 - `title`: a suggested title of 60 characters or fewer
@@ -109,7 +110,12 @@ What the prompt asks for:
 - the first sentence earns attention (a question, a striking claim, the start of a story);
 - ends on a complete thought that lands;
 - one idea per clip;
-- 20–45 seconds, aiming for about 30.
+- 20–45 seconds, aiming for about 30;
+- a story or joke ends after its punchline, never before it;
+- humorous moments are welcome and should be proposed when they stand on their own;
+- one `closing` candidate: the sermon's final thoughts, as a capstone short for each sermon.
+
+Give the start time of each sentence in the numbered transcript, not only its duration (M0: a reasoning model given durations alone spent its whole output budget adding them up).
 
 ### 4.5 Validators (code, not the model)
 
@@ -142,10 +148,13 @@ Then a separate short call compares the `gist` with the sermon map's `big_idea` 
 - Variety: at most one candidate per main point or `idea` until every point is represented or the list is full.
 - Show the top 8.
 - Cut points: the clip starts at the later of (midpoint of the pause before its first word) and (first word start − 0.3 s). It ends at the earlier of (midpoint of the pause after its last word) and (last word end + 0.6 s). Never cut inside a word.
+- When the pause is short (under about 0.25 s), snap the cut to the quietest point in the audio between the two words, and consider a short fade. In M0, three end cuts at the pause midpoint picked up the first sound of the next sentence.
+- When audible laughter follows a clip's last sentence, extend the end through it, up to a limit (for example 3 s), so the moment can breathe.
 
 ### 4.8 Review and export (phase 1)
 
-- A review page lists each sermon's candidates, best first: time range, duration, kind, why, scores, flags and the transcript text.
+- A review page lists each sermon's candidates, best first: time range, duration, kind, why, scores, flags and the transcript text. The `why` is shown prominently for every candidate.
+- The UI uses the same theme as Stream Scheduler and ChurchRadio Studio.
 - Clicking a candidate plays exactly that range of the original video.
 - Approve, or reject with a reason: out of context, weak opening, weak ending, too long, not interesting, other (with a note).
 - Nudge the start or end by one sentence; the checks re-run and the new duration shows immediately.
@@ -188,7 +197,7 @@ When past decisions are used as examples (M5), never use examples from the sermo
 | CLI | Typer | `transcribe`, `find`, `eval`, `serve` |
 | Data | SQLite (SQLAlchemy), Alembic migrations | Media stays on disk; the database stores paths and hashes |
 | Audio/video | ffmpeg | Audio extraction; frame-accurate rough cuts |
-| Transcription | faster-whisper (CUDA or CPU); mlx-whisper on Apple Silicon | Behind a provider interface so others (e.g. whisper.cpp) can be added |
+| Transcription | faster-whisper (CUDA or CPU; MPS optional on Apple Silicon); mlx-whisper optional on Apple Silicon | Behind a provider interface so others (e.g. whisper.cpp) can be added |
 | LLM | Provider plugins: Anthropic API, OpenAI-compatible (LM Studio, Ollama) | Same interface shape as ChurchRadio Manager's `llm/`; a candidate for a shared Leaven Labs package later |
 | Structured output | Pydantic models | JSON-schema output where the provider supports it; one retry on invalid output, then the run fails clearly |
 | Config | TOML | Paths, models, vocabulary, clip lengths, provider settings, model prices |
@@ -281,7 +290,7 @@ Each milestone ends in something usable on its own.
 **Phase 1 = M0 through M5:** a weekly tool that proposes clips, a person picks, and it exports cut lists and rough cuts.
 
 ### Later
-- Vertical 9:16 versions: start with a blurred-background fill or a centre crop; face-tracked crop later.
+- Vertical 9:16 versions: start with a blurred-background fill or a centre crop; then subject tracking (keying on the speaker), so a preacher who moves around the 16:9 frame stays mostly centred in the 9:16 crop, with smoothed motion.
 - Burned-in word-by-word captions from the word timings; an on-screen title; an end card pointing to the full sermon.
 - Loudness normalization for social platforms.
 - Upload and scheduling to YouTube Shorts, reusing the stream scheduler's YouTube connection; then Facebook and Instagram Reels.
@@ -312,7 +321,7 @@ Each milestone ends in something usable on its own.
 | Does the edit contain only the sermon, or also readings, hymns or announcements? | M3 excluded ranges |
 | Can the pastor share his notes or outline each week? (optional extra input for the sermon map) | M3 (optional) |
 | ~~Which machine runs ChurchClips Finder?~~ Decided: an Apple Silicon Mac (32 GB+) first; Windows still supported. | — |
-| Faster-whisper on the CPU or mlx-whisper on the GPU as the Mac default? (answered by the M0 spike) | M1 |
+| ~~Faster-whisper on the CPU or mlx-whisper on the GPU as the Mac default?~~ Decided in the M0 spike: faster-whisper large-v3-turbo, CPU int8. | — |
 | Which local model should be tested against Claude? (pick from what LM Studio runs well on the Mac or the GMKtec) | M3 |
 | Is the pastor comfortable with AI-proposed clips, and does he want a say before anything is posted? | Later publishing |
 
