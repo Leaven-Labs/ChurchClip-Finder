@@ -1,0 +1,43 @@
+# ChurchClips Finder settings. Copy to churchclips.toml and edit.
+# Relative paths are resolved against this file's folder.
+# Never put API keys here: the Anthropic key comes from the
+# ANTHROPIC_API_KEY environment variable.
+
+[paths]
+data_dir = "data"
+# database = "data/churchclips.db"
+
+[transcribe]
+model = "large-v3"            # or large-v3-turbo; decided in the M0 spike
+device = "auto"               # auto, cuda or cpu
+compute_type = "auto"         # e.g. float16 on CUDA, int8 on CPU
+vocabulary = []               # pastor, church, local places, biblical names
+# ffmpeg = "C:/ffmpeg/bin/ffmpeg.exe"   # default: found on PATH
+
+[clips]
+min_seconds = 20
+target_seconds = 30
+max_seconds = 45
+
+[finder]
+candidates_proposed = 15
+candidates_shown = 8
+
+[llm]
+provider = "anthropic"        # or openai_compatible (LM Studio, Ollama)
+
+[llm.anthropic]
+model = "claude-sonnet-5-5"
+
+[llm.openai_compatible]
+base_url = "http://localhost:1234/v1"
+model = ""
+
+# US dollars per million tokens, for cost estimates.
+[llm.prices.claude-sonnet-5-5]
+input_per_mtok = 2.0
+output_per_mtok = 10.0
+
+[web]
+host = "127.0.0.1"
+port = 8000
