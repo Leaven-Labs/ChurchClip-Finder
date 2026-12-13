@@ -6,12 +6,14 @@ See [ROADMAP.md](ROADMAP.md) for the plan and [CLAUDE.md](CLAUDE.md) for the wor
 
 ## Getting started
 
-Needs [uv](https://docs.astral.sh/uv/) and, from milestone M1, ffmpeg.
+Built for an Apple Silicon Mac first; Windows is supported too. Needs
+[uv](https://docs.astral.sh/uv/) and, from milestone M1, ffmpeg. On a Mac:
+`brew install uv ffmpeg`.
 
 ```
 uv sync
 uv run pre-commit install
-copy churchclips.example.toml churchclips.toml     # cp on macOS/Linux; then edit
+cp churchclips.example.toml churchclips.toml       # Windows: copy; then edit
 uv run churchclips --help
 uv run churchclips serve                            # http://127.0.0.1:8000
 uv run pytest

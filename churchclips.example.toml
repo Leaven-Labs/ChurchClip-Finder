@@ -12,7 +12,7 @@ model = "large-v3"            # or large-v3-turbo; decided in the M0 spike
 device = "auto"               # auto, cuda or cpu
 compute_type = "auto"         # e.g. float16 on CUDA, int8 on CPU
 vocabulary = []               # pastor, church, local places, biblical names
-# ffmpeg = "C:/ffmpeg/bin/ffmpeg.exe"   # default: found on PATH
+# ffmpeg = "/opt/homebrew/bin/ffmpeg"   # default: found on PATH
 
 [clips]
 min_seconds = 20

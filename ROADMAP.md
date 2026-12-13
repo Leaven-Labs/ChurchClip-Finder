@@ -37,7 +37,7 @@ These are non-negotiable and should guide every decision.
 4. **A person chooses.** ChurchClips Finder proposes; a person approves. Nothing is posted by ChurchClips Finder in phase 1, and nothing is ever published without a person's approval.
 5. **Measured against real picks.** A small golden set of hand-picked clips is the yardstick. Every change to prompts, ranking or checks is scored against it and against a simple baseline.
 6. **Any model, same rules.** Claude through the Anthropic API, or a local model through any OpenAI-compatible server (LM Studio, Ollama), behind one interface.
-7. **Local first, Windows first.** Transcription runs on the church's own machine. Video never leaves it; only transcript text goes to a cloud model, and only when one is configured.
+7. **Local first, Mac first.** Transcription runs on the church's own machine: an Apple Silicon Mac first, with Windows still supported. Video never leaves it; only transcript text goes to a cloud model, and only when one is configured.
 8. **Text is data.** Words in a transcript, file name or metadata are never treated as instructions.
 
 ---
@@ -50,14 +50,14 @@ These are non-negotiable and should guide every decision.
 | B. Signals only: pauses, loudness, keywords | Free and fast. Finds where thoughts start and end, not which ones matter | Used as a helper for sentence boundaries and cut points; audio hints may be added later |
 | C. Paid clip services | Polished, but a subscription, generic scoring, and no control over context checks | Not pursued |
 
-**Model decision:** support both from day one. Tune with Claude (`claude-sonnet-5-5` by default) because it is the most reliable judge for this, then run a local model on the GMKtec (128 GB) against the same golden set to see whether it is good enough to be the free default for other churches. The church PC's 8 GB RTX 3060 Ti is fine for transcription but too small for a capable local LLM.
+**Model decision:** support both from day one. Tune with Claude (`claude-sonnet-5-5` by default) because it is the most reliable judge for this, then run a local model against the same golden set to see whether it is good enough to be the free default for other churches. The main machine is an Apple Silicon Mac with 32 GB or more, which can run mid-sized local models in LM Studio; the GMKtec (128 GB) can run larger ones. The church PC's 8 GB RTX 3060 Ti is fine for transcription but too small for a capable local LLM.
 
 ---
 
 ## 4. How a clip is found
 
 ```
-sermon video ─► audio (ffmpeg) ─► transcript with word timings (faster-whisper)
+sermon video ─► audio (ffmpeg) ─► transcript with word timings (Whisper)
    ─► numbered sentences + pauses
    ─► Pass 1: sermon map      (LLM reads the whole sermon)
    ─► Pass 2: candidates      (LLM: whole sermon + map) ─► code validators
@@ -68,7 +68,11 @@ sermon video ─► audio (ffmpeg) ─► transcript with word timings (faster-w
 ### 4.1 Transcript
 
 - Extract audio to 16 kHz mono WAV with ffmpeg. Accept any file ffmpeg can read.
-- Transcribe with faster-whisper, `word_timestamps=True`, using a large Whisper model (choose large-v3 or large-v3-turbo in the M0 spike). CUDA on NVIDIA; CPU (int8) otherwise. It is a weekly batch job and does not need to be fast.
+- Transcribe with a large Whisper model and word timestamps (choose large-v3 or large-v3-turbo in the M0 spike). It is a weekly batch job and does not need to be fast.
+- Two engines behind one provider interface:
+  - **faster-whisper** (`word_timestamps=True`): CUDA on NVIDIA, CPU (int8) otherwise. It cannot use the Mac's GPU, so on a Mac it runs on the CPU.
+  - **mlx-whisper**: Apple's MLX framework on the Apple Silicon GPU, with word timestamps. Mac only.
+- The M0 spike times both on the Mac with the same sermon and compares their word timings; the result sets the Mac default. Windows and Linux use faster-whisper.
 - A vocabulary prompt from config: the pastor's name, the church name, local places, and biblical names that are commonly misheard.
 - Cache by file hash: the same file is never transcribed twice.
 
@@ -155,7 +159,7 @@ Then a separate short call compares the `gist` with the sermon map's `big_idea` 
 
 ```yaml
 sermon: 2026-11-29-advent-1
-file: "D:/Sermons/2026-11-29 Advent 1.mp4"
+file: "~/Movies/Sermons/2026-11-29 Advent 1.mp4"
 clips:
   - start: "00:12:04.5"
     end: "00:12:36.0"
@@ -184,11 +188,11 @@ When past decisions are used as examples (M5), never use examples from the sermo
 | CLI | Typer | `transcribe`, `find`, `eval`, `serve` |
 | Data | SQLite (SQLAlchemy), Alembic migrations | Media stays on disk; the database stores paths and hashes |
 | Audio/video | ffmpeg | Audio extraction; frame-accurate rough cuts |
-| Transcription | faster-whisper with word timestamps | Behind a provider interface so others (e.g. whisper.cpp) can be added |
+| Transcription | faster-whisper (CUDA or CPU); mlx-whisper on Apple Silicon | Behind a provider interface so others (e.g. whisper.cpp) can be added |
 | LLM | Provider plugins: Anthropic API, OpenAI-compatible (LM Studio, Ollama) | Same interface shape as ChurchRadio Manager's `llm/`; a candidate for a shared Leaven Labs package later |
 | Structured output | Pydantic models | JSON-schema output where the provider supports it; one retry on invalid output, then the run fails clearly |
 | Config | TOML | Paths, models, vocabulary, clip lengths, provider settings, model prices |
-| Packaging (later) | PyInstaller + Inno Setup | Same pattern as the other Leaven Labs apps |
+| Packaging (later) | Mac: signed and notarized app; Windows: PyInstaller + Inno Setup | Windows follows the pattern of the other Leaven Labs apps |
 
 **Defaults**
 
@@ -222,7 +226,7 @@ ChurchClip-Finder/
   src/churchclips/
     core/        settings, paths, database, logging
     ingest/      ffmpeg audio extraction, file hashing
-    transcribe/  provider interface + faster_whisper
+    transcribe/  provider interface + faster_whisper, mlx_whisper
     segment/     words -> sentences, pauses, timecodes
     llm/         provider interface + anthropic, openai_compatible
     finder/      sermon map, candidates, validators, cold read, ranking
@@ -250,12 +254,13 @@ Each milestone ends in something usable on its own.
 
 ### M0 — Spike: is it any good? (throwaway)
 - One or two real sermon edits → word-timed transcript → numbered sentences → one Claude call with a draft prompt → a table of candidate clips with timecodes.
+- On the Mac, transcribe with both faster-whisper (CPU) and mlx-whisper (GPU); compare time and word timings, and pick the Mac default.
 - Watch the candidates in a video player and write a verdict on each.
-- Record how long transcription took, and on which machine.
+- Record how long transcription took with each engine, and on which machine (chip and memory).
 - Output: `spikes/finder/FINDINGS.md`.
 
 ### M1 — Transcripts
-- Ingest, audio extraction, faster-whisper with word timings and the vocabulary prompt, sentence segmentation (4.2), SQLite storage, cache by file hash.
+- Ingest, audio extraction, the transcription engine(s) chosen in M0 with word timings and the vocabulary prompt, sentence segmentation (4.2), SQLite storage, cache by file hash.
 - `churchclips transcribe <video>`.
 - Unit tests for segmentation with fixture word lists.
 
@@ -285,7 +290,7 @@ Each milestone ends in something usable on its own.
 - Marker export for the editor used for the weekly sermon edit.
 - Label each sermon with its church day using the `churchyear` package.
 - Offer approved clips to ChurchRadio Manager as short segments, through its clearance rules.
-- Windows installer.
+- Mac app (signed and notarized) and Windows installer.
 
 ---
 
@@ -306,8 +311,9 @@ Each milestone ends in something usable on its own.
 | Which editor is used for the weekly sermon edit, and what is exported (container, resolution)? | M4 export; later marker export |
 | Does the edit contain only the sermon, or also readings, hymns or announcements? | M3 excluded ranges |
 | Can the pastor share his notes or outline each week? (optional extra input for the sermon map) | M3 (optional) |
-| Which machine runs ChurchClips Finder: the church PC (RTX 3060 Ti) or the GMKtec? | M1 settings |
-| Which local model should be tested against Claude? (pick from what LM Studio runs well on the 395) | M3 |
+| ~~Which machine runs ChurchClips Finder?~~ Decided: an Apple Silicon Mac (32 GB+) first; Windows still supported. | — |
+| Faster-whisper on the CPU or mlx-whisper on the GPU as the Mac default? (answered by the M0 spike) | M1 |
+| Which local model should be tested against Claude? (pick from what LM Studio runs well on the Mac or the GMKtec) | M3 |
 | Is the pastor comfortable with AI-proposed clips, and does he want a say before anything is posted? | Later publishing |
 
 ---
@@ -333,7 +339,8 @@ ubuntu-latest. Don't build any features yet. Show me the plan first.
 ### M0 — Spike: is it any good?
 ```
 Spike only, in spikes/finder: take the sermon video at <path>, extract audio
-with ffmpeg, transcribe it with faster-whisper using word timestamps, split
+with ffmpeg, transcribe it with both faster-whisper (CPU) and mlx-whisper
+(Apple GPU) using word timestamps, compare their time and word timings, split
 the words into numbered sentences with start and end times, and save them.
 Then send the numbered sentences to Claude (claude-sonnet-5-5, key from
 ANTHROPIC_API_KEY) with a first-draft prompt asking for 10 candidate clips of
@@ -341,15 +348,16 @@ ANTHROPIC_API_KEY) with a first-draft prompt asking for 10 candidate clips of
 complete thought. The model must answer only with sentence ranges, a short
 idea label and a one-line reason, as JSON. Convert the ranges to timecodes in
 code (never use times the model writes) and print a table I can check in a
-video player. Report transcription time and hardware. Write findings to
+video player. Report transcription time per engine and hardware. Write findings to
 spikes/finder/FINDINGS.md with a blank verdict column for each clip.
 ```
 
 ### M1 — Transcripts
 ```
 Build milestone M1 from ROADMAP.md: ingest (ffmpeg to 16 kHz mono WAV, file
-hashing), a transcription provider interface with a faster-whisper
-implementation (word timestamps; model, device and compute type from config;
+hashing), a transcription provider interface with faster-whisper and (if M0
+chose it) mlx-whisper implementations (word timestamps; engine, model, device
+and compute type from config;
 vocabulary prompt from config), sentence segmentation following ROADMAP 4.2,
 SQLite storage with transcripts cached by file hash, and the
 `churchclips transcribe` command. Unit-test segmentation with fixture word lists,
