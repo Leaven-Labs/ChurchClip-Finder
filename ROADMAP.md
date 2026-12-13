@@ -218,7 +218,7 @@ When past decisions are used as examples (M5), never use examples from the sermo
 ## 7. Repository layout
 
 ```
-ChurchClips-Finder/
+ChurchClip-Finder/
   src/churchclips/
     core/        settings, paths, database, logging
     ingest/      ffmpeg audio extraction, file hashing
