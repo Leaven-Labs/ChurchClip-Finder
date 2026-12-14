@@ -1,0 +1,149 @@
+"""``churchclips transcribe``: video -> audio -> word-timed transcript -> sentences -> SQLite.
+
+Cached by the video's SHA-256: the same file is never transcribed twice unless forced.
+Rows are written in one transaction after transcription succeeds, so a failed run leaves
+nothing behind that looks finished.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+
+from sqlalchemy import select
+
+from churchclips.core.database import make_engine, make_session_factory, upgrade_database
+from churchclips.core.models import Sentence as SentenceRow
+from churchclips.core.models import Sermon, Transcript
+from churchclips.core.settings import Settings
+from churchclips.ingest import (
+    SAMPLE_RATE,
+    extract_audio,
+    file_sha256,
+    find_ffmpeg,
+    load_wav,
+)
+from churchclips.segment import split_sentences
+from churchclips.transcribe import Transcriber, TranscriptionError, get_transcriber
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class TranscribeSummary:
+    sermon_id: int
+    transcript_id: int
+    title: str
+    cached: bool
+    engine: str
+    model: str
+    duration_seconds: float | None
+    words: int
+    sentences: int
+    longest_sentence: float
+    transcribe_seconds: float
+
+
+def audio_cache_path(settings: Settings, file_hash: str) -> Path:
+    return settings.paths.data_dir / "audio" / f"{file_hash}.wav"
+
+
+def _summary(sermon: Sermon, transcript: Transcript, *, cached: bool) -> TranscribeSummary:
+    return TranscribeSummary(
+        sermon_id=sermon.id,
+        transcript_id=transcript.id,
+        title=sermon.title,
+        cached=cached,
+        engine=transcript.engine,
+        model=transcript.model,
+        duration_seconds=sermon.duration_seconds,
+        words=len(transcript.words),
+        sentences=len(transcript.sentences),
+        longest_sentence=max((s.end - s.start for s in transcript.sentences), default=0.0),
+        transcribe_seconds=transcript.transcribe_seconds,
+    )
+
+
+def transcribe_video(
+    settings: Settings,
+    video: Path,
+    *,
+    force: bool = False,
+    transcriber: Transcriber | None = None,
+) -> TranscribeSummary:
+    video = video.expanduser().resolve()
+    if not video.is_file():
+        raise TranscriptionError(f"Video not found: {video}")
+
+    upgrade_database(settings)
+    engine = make_engine(settings)
+    sessions = make_session_factory(engine)
+    try:
+        log.info("Hashing %s", video.name)
+        file_hash = file_sha256(video)
+
+        with sessions() as session:
+            sermon = session.scalars(select(Sermon).where(Sermon.file_hash == file_hash)).first()
+            if sermon is not None and sermon.transcripts and not force:
+                if sermon.source_path != str(video):
+                    sermon.source_path = str(video)
+                    session.commit()
+                return _summary(sermon, sermon.transcripts[-1], cached=True)
+
+        # Fail early on a bad engine setting, before minutes of audio work.
+        transcriber = transcriber or get_transcriber(settings.transcribe)
+
+        audio = audio_cache_path(settings, file_hash)
+        if not audio.is_file():
+            log.info("Extracting audio to 16 kHz mono WAV")
+            extract_audio(video, audio, find_ffmpeg(settings))
+        samples = load_wav(audio)
+        duration = len(samples) / SAMPLE_RATE
+
+        log.info(
+            "Transcribing %.1f min of audio with %s (%s); this takes a few minutes",
+            duration / 60,
+            transcriber.engine,
+            settings.transcribe.model,
+        )
+        result = transcriber.transcribe(samples)
+        if not result.words:
+            raise TranscriptionError(f"No speech was found in {video.name}.")
+        sentences = split_sentences(result.words, audio_seconds=duration)
+
+        with sessions.begin() as session:
+            sermon = session.scalars(select(Sermon).where(Sermon.file_hash == file_hash)).first()
+            if sermon is None:
+                sermon = Sermon(file_hash=file_hash, title=video.stem)
+                session.add(sermon)
+            sermon.source_path = str(video)
+            sermon.file_size = video.stat().st_size
+            sermon.audio_path = str(audio)
+            sermon.duration_seconds = duration
+            transcript = Transcript(
+                engine=result.engine,
+                model=result.model,
+                settings=result.settings,
+                language=result.language,
+                words=[w.to_dict() for w in result.words],
+                transcribe_seconds=round(result.seconds, 2),
+                sentences=[
+                    SentenceRow(
+                        index=s.index,
+                        start=s.start,
+                        end=s.end,
+                        text=s.text,
+                        pause_before=s.pause_before,
+                        pause_after=s.pause_after,
+                        first_word=s.first_word,
+                        last_word=s.last_word,
+                    )
+                    for s in sentences
+                ],
+            )
+            sermon.transcripts.append(transcript)
+            session.flush()
+            return _summary(sermon, transcript, cached=False)
+    finally:
+        engine.dispose()

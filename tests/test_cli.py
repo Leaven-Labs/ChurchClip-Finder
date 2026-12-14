@@ -27,7 +27,6 @@ def test_version() -> None:
 @pytest.mark.parametrize(
     ("args", "milestone"),
     [
-        (["transcribe", "sermon.mp4"], "M1"),
         (["find", "sermon.mp4", "--provider", "anthropic"], "M3"),
         (["eval", "golden"], "M2"),
     ],

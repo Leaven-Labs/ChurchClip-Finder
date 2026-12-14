@@ -15,6 +15,7 @@ uv sync
 uv run pre-commit install
 cp churchclips.example.toml churchclips.toml       # Windows: copy; then edit
 uv run churchclips --help
+uv run churchclips transcribe "path/to/sermon.mp4"  # word-timed transcript + sentences
 uv run churchclips serve                            # http://127.0.0.1:8000
 uv run pytest
 uv run ruff check .
@@ -23,5 +24,21 @@ uv run ruff check .
 The Anthropic key is read from the `ANTHROPIC_API_KEY` environment variable,
 never from the config file.
 
-Status: Session 0 scaffold. `transcribe`, `find` and `eval` are placeholders
-until milestones M1–M3.
+## Transcribing
+
+`churchclips transcribe` extracts the audio with ffmpeg, transcribes it with
+faster-whisper (large-v3-turbo, CPU int8, beam size 5, music and silence
+trimmed from the ends by voice-activity detection) and
+stores the words and numbered sentences in SQLite under `data/`. A file is
+cached by its SHA-256, so the same video is never transcribed twice (`--force`
+does it again). The first run downloads the Whisper model (about 1.6 GB).
+
+Settings live under `[transcribe]` in the config file: put the pastor's name,
+the church name, local places and often-misheard biblical names in
+`vocabulary`. On an Apple Silicon Mac, `device = "mps"` uses the GPU through
+CTranslate2's experimental backend, and `provider = "mlx_whisper"` uses
+mlx-whisper after `uv sync --extra mlx`. Neither is the default: see
+`spikes/finder/FINDINGS.md`.
+
+Status: M1 (transcripts) done. `find` and `eval` are placeholders until
+milestones M2–M3.

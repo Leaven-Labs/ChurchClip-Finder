@@ -8,10 +8,16 @@ data_dir = "data"
 # database = "data/churchclips.db"
 
 [transcribe]
-model = "large-v3"            # or large-v3-turbo; decided in the M0 spike
-device = "auto"               # auto, cuda or cpu
-compute_type = "auto"         # e.g. float16 on CUDA, int8 on CPU
+provider = "faster_whisper"   # or mlx_whisper (Apple Silicon, needs the mlx extra)
+model = "large-v3-turbo"      # chosen in the M0 spike
+device = "auto"               # auto (cuda if present, else cpu), cpu, cuda, or mps (experimental)
+compute_type = "auto"         # auto: int8 on cpu, float16 on cuda and mps
+beam_size = 5
+language = "en"
+cpu_threads = 0               # 0: the Mac's performance cores, or every core elsewhere
 vocabulary = []               # pastor, church, local places, biblical names
+nonspeech = "trim_ends"       # trim_ends (music/silence before and after), vad, or off
+vad_min_silence_ms = 2000
 # ffmpeg = "/opt/homebrew/bin/ffmpeg"   # default: found on PATH
 
 [clips]

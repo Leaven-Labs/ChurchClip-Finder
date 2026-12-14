@@ -1,0 +1,140 @@
+[
+ {
+  "text": " Good",
+  "start": 0.5,
+  "end": 0.8,
+  "probability": 0.95
+ },
+ {
+  "text": " morning,",
+  "start": 0.9,
+  "end": 1.2,
+  "probability": 0.95
+ },
+ {
+  "text": " church.",
+  "start": 1.3,
+  "end": 1.6,
+  "probability": 0.95
+ },
+ {
+  "text": " Mr.",
+  "start": 2.3,
+  "end": 2.6,
+  "probability": 0.95
+ },
+ {
+  "text": " Jones",
+  "start": 2.7,
+  "end": 3.0,
+  "probability": 0.95
+ },
+ {
+  "text": " and",
+  "start": 3.1,
+  "end": 3.4,
+  "probability": 0.95
+ },
+ {
+  "text": " Dr.",
+  "start": 3.5,
+  "end": 3.8,
+  "probability": 0.95
+ },
+ {
+  "text": " Lee",
+  "start": 3.9,
+  "end": 4.2,
+  "probability": 0.95
+ },
+ {
+  "text": " walked",
+  "start": 4.3,
+  "end": 4.6,
+  "probability": 0.95
+ },
+ {
+  "text": " to",
+  "start": 4.7,
+  "end": 5.0,
+  "probability": 0.95
+ },
+ {
+  "text": " St.",
+  "start": 5.1,
+  "end": 5.4,
+  "probability": 0.95
+ },
+ {
+  "text": " Mark's",
+  "start": 5.5,
+  "end": 5.8,
+  "probability": 0.95
+ },
+ {
+  "text": " today.",
+  "start": 5.9,
+  "end": 6.2,
+  "probability": 0.95
+ },
+ {
+  "text": " Amen.",
+  "start": 6.3,
+  "end": 6.6,
+  "probability": 0.95
+ },
+ {
+  "text": " Right?",
+  "start": 7.1,
+  "end": 7.4,
+  "probability": 0.95
+ },
+ {
+  "text": " She",
+  "start": 7.5,
+  "end": 7.8,
+  "probability": 0.95
+ },
+ {
+  "text": " said,",
+  "start": 7.9,
+  "end": 8.2,
+  "probability": 0.95
+ },
+ {
+  "text": " \"Go",
+  "start": 8.3,
+  "end": 8.6,
+  "probability": 0.95
+ },
+ {
+  "text": " home.\"",
+  "start": 8.7,
+  "end": 9.0,
+  "probability": 0.95
+ },
+ {
+  "text": " Then",
+  "start": 9.1,
+  "end": 9.4,
+  "probability": 0.95
+ },
+ {
+  "text": " she",
+  "start": 9.5,
+  "end": 9.8,
+  "probability": 0.95
+ },
+ {
+  "text": " left,",
+  "start": 9.9,
+  "end": 10.2,
+  "probability": 0.95
+ },
+ {
+  "text": " and",
+  "start": 10.3,
+  "end": 10.6,
+  "probability": 0.95
+ }
+]

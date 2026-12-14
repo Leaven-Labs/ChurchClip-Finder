@@ -1,1 +1,5 @@
-"""Segmentation: words to sentences, pauses and timecodes (milestone M1)."""
+"""Segmentation: words to sentences, pauses and timecodes."""
+
+from churchclips.segment.sentences import Sentence, format_timecode, split_sentences
+
+__all__ = ["Sentence", "format_timecode", "split_sentences"]
