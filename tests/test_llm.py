@@ -273,6 +273,16 @@ def test_default_prices_cover_the_default_model() -> None:
     assert s.llm.anthropic.model in s.llm.prices
 
 
+def test_strict_schema_keeps_fields_named_like_keywords() -> None:
+    """A field called "title" (or "format") is a property, not a keyword to drop."""
+    from churchclips.finder.schemas import CandidateList
+
+    item = strict_schema(CandidateList)["properties"]["candidates"]["items"]
+    assert set(item["properties"]) == {"start", "end", "kind", "idea", "why", "title"}
+    assert item["required"] == ["start", "end", "kind", "idea", "why", "title"]
+    assert "title" not in item["properties"]["title"]  # its own title keyword is dropped
+
+
 def test_strict_schema_is_closed_and_inlined() -> None:
     schema = strict_schema(SermonMap)
     assert "$defs" not in json.dumps(schema)

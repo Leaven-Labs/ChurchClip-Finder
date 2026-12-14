@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -126,6 +127,10 @@ def test_failed_run_keeps_only_its_row(settings: Settings) -> None:
     finally:
         engine.dispose()
     assert stored.finder_run is None and "unusable twice" in (stored.error or "")
+    from churchclips.finder.service import raw_answers_path
+
+    raw = json.loads(raw_answers_path(settings.paths.data_dir, stored.run_id).read_text())
+    assert [r["text"] for r in raw] == ["{", "{"]
     (run,) = rows(settings, Run)
     assert run.status == "failed"
     assert run.calls == 2

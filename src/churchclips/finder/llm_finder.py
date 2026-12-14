@@ -83,6 +83,8 @@ class FinderRun:
     shown: list[Candidate] = field(default_factory=list)
     cost: float | None = None
     seconds: float = 0.0
+    raw: list[dict[str, Any]] = field(default_factory=list)
+    """Every model answer as received, for diagnosis. Written next to the database."""
 
 
 class _Tracking:
@@ -163,6 +165,7 @@ class LLMFinder:
             SermonMap,
             run.usage,
             check=lambda m: map_problems(m, len(sentences)),
+            raw=run.raw,
         )
 
         # Pass 2: candidates.
@@ -186,6 +189,8 @@ class LLMFinder:
             ),
             CandidateList,
             run.usage,
+            check=lambda c: [] if c.candidates else ["it proposed no candidates"],
+            raw=run.raw,
         ).candidates
 
         # Code checks: cut points, rejections, flags.
@@ -215,6 +220,7 @@ class LLMFinder:
                 ),
                 ColdRead,
                 run.usage,
+                raw=run.raw,
             )
             point = _main_point(run.sermon_map, item.proposal)
             point_text = (
@@ -238,6 +244,7 @@ class LLMFinder:
                 ),
                 Consistency,
                 run.usage,
+                raw=run.raw,
             )
             if item.cold_read.misread_risk == "high":
                 item.dropped = f"high misread risk: {item.cold_read.reason}"

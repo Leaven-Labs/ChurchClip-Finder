@@ -105,7 +105,11 @@ def strict_schema(model: type[BaseModel]) -> dict[str, Any]:
             return node
         if "$ref" in node:
             return clean(copy.deepcopy(defs[node["$ref"].split("/")[-1]]))
-        out = {k: clean(v) for k, v in node.items() if k not in _DROP}
+        # Drop constraint keywords, but never a property because of its name: a field
+        # may well be called "title" or "format".
+        out = {k: clean(v) for k, v in node.items() if k not in _DROP and k != "properties"}
+        if "properties" in node:
+            out["properties"] = {name: clean(sub) for name, sub in node["properties"].items()}
         if out.get("type") == "object":
             out["additionalProperties"] = False
             out["required"] = list(out.get("properties", {}))

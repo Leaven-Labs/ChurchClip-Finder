@@ -139,6 +139,28 @@ def test_invalid_json_twice_fails_the_run(settings: Settings) -> None:
     assert finder.last_run is not None and finder.last_run.sermon_map is None
 
 
+def test_empty_candidate_list_is_sent_back(settings: Settings) -> None:
+    provider = recorded(
+        candidates=['{"candidates": []}', (FIXTURES / "candidates.json").read_text()]
+    )
+    _, result = run(settings, provider)
+    retry = [r for r in provider.asked if r.purpose == "candidates"][1]
+    assert "it proposed no candidates" in retry.blocks[-1]
+    assert result.shown
+
+
+def test_raw_answers_are_kept(settings: Settings) -> None:
+    provider = recorded(map=["oops", (FIXTURES / "map.json").read_text()])
+    _, result = run(settings, provider)
+    assert [(r["purpose"], r["attempt"]) for r in result.raw[:3]] == [
+        ("map", 1),
+        ("map", 2),
+        ("candidates", 1),
+    ]
+    assert result.raw[0]["text"] == "oops"
+    assert len(result.raw) == 17  # 2 map + 1 candidates + 7 cold reads + 7 checks
+
+
 def test_map_ranges_outside_the_sermon_are_sent_back(settings: Settings) -> None:
     bad = json.loads((FIXTURES / "map.json").read_text())
     bad["points"][0]["end"] = 99

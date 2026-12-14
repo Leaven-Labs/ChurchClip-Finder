@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -111,4 +112,16 @@ def run_and_store(session: Session, finder: LLMFinder, sermon: Sermon, *, shown:
             raise
     row = store_run(session, sermon, transcript, run, error)
     session.commit()
+    _write_raw(finder.settings.paths.data_dir, row.id, run)
     return StoredRun(row.id, None if error else run, error)
+
+
+def raw_answers_path(data_dir: Path, run_id: int) -> Path:
+    return data_dir / "runs" / f"run-{run_id}-answers.json"
+
+
+def _write_raw(data_dir: Path, run_id: int, run: FinderRun) -> None:
+    """Keep the model's answers as received (under the data folder, never the repo)."""
+    path = raw_answers_path(data_dir, run_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(run.raw, indent=1, ensure_ascii=False), encoding="utf-8")

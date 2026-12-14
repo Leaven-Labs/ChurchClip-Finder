@@ -6,6 +6,7 @@ import json
 import logging
 from collections.abc import Callable
 from dataclasses import replace
+from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
@@ -24,6 +25,7 @@ def ask[T: BaseModel](
     model: type[T],
     usage: Usage,
     check: Callable[[T], list[str]] | None = None,
+    raw: list[dict[str, Any]] | None = None,
 ) -> T:
     """Send the request; parse and validate the answer as ``model``. ``check`` may add
     problems Pydantic can't see (such as indices past the end of the sermon)."""
@@ -41,6 +43,19 @@ def ask[T: BaseModel](
             )
         completion = provider.complete(request)
         usage.add(completion.usage)
+        if raw is not None:
+            raw.append(
+                {
+                    "purpose": request.purpose,
+                    "attempt": attempt,
+                    "model": completion.model,
+                    "stop_reason": completion.stop_reason,
+                    "output_tokens": completion.usage.output_tokens,
+                    "reasoning_tokens": completion.usage.reasoning_tokens,
+                    "seconds": round(completion.seconds, 1),
+                    "text": completion.text,
+                }
+            )
         try:
             parsed = model.model_validate(json.loads(completion.text))
         except json.JSONDecodeError as exc:
