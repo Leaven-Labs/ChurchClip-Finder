@@ -137,8 +137,10 @@ class AnthropicSettings(_Section):
 class OpenAICompatibleSettings(_Section):
     base_url: str = "http://localhost:1234/v1"
     model: str = ""
-    max_tokens: int = Field(default=32_000, ge=256)
-    """Reasoning models spend most of this on thinking (M0 spike)."""
+    max_tokens: int = Field(default=64_000, ge=256)
+    """A ceiling, not a target. Reasoning models spend most of it thinking: in M3 testing
+    one candidates call reasoned for 38k tokens. The model must be loaded with a context
+    at least this much larger than the transcript (about 80k for a 20-minute sermon)."""
     timeout_seconds: float = Field(default=1800, gt=0)
 
 

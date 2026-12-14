@@ -208,7 +208,7 @@ def test_local_request_and_reply() -> None:
     body = json.loads(request.data)
     assert request.full_url == "http://localhost:1234/v1/chat/completions"
     assert timeout == 1800
-    assert body["max_tokens"] == 32000
+    assert body["max_tokens"] == 64000
     assert body["messages"] == [
         {"role": "system", "content": "SYSTEM"},
         {"role": "user", "content": "TRANSCRIPT\n\nTASK"},
@@ -226,6 +226,16 @@ def test_local_errors() -> None:
         local(FakeOpener({"choices": []})).complete(REQUEST)
     with pytest.raises(LLMError, match="No local model named"):
         Local(OpenAICompatibleSettings())
+
+
+def test_local_context_too_small_is_explained() -> None:
+    body = io.BytesIO(
+        b'{"error": "The number of tokens to keep from the initial prompt is greater '
+        b'than the context length"}'
+    )
+    error = urllib.error.HTTPError("http://x/v1/chat/completions", 400, "Bad Request", {}, body)  # type: ignore[arg-type]
+    with pytest.raises(LLMError, match="load the model with a larger context length"):
+        local(FakeOpener(error=error)).complete(REQUEST)
 
 
 def test_local_check_lists_models() -> None:

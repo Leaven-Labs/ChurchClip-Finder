@@ -55,7 +55,8 @@ refusal_fallback = true       # retry a policy decline on the API's default fall
 [llm.openai_compatible]
 base_url = "http://localhost:1234/v1"   # LM Studio's default
 model = ""                    # the model name the server shows
-max_tokens = 32000            # reasoning models need room to think (M0 spike)
+max_tokens = 64000            # a ceiling; reasoning models can think for 30k+ tokens.
+                              # Load the model in LM Studio with a context of 80k or more.
 timeout_seconds = 1800
 
 # US dollars per million tokens, for cost estimates.
