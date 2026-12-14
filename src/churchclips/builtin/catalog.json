@@ -148,10 +148,10 @@
    "sha256": "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2",
    "size": 4590807392,
    "license": "Apache-2.0",
-   "memory_gb": 10.0,
-   "memory_measured": false,
+   "memory_gb": 7.0,
+   "memory_measured": true,
    "last_resort": true,
-   "notes": "Small: expect weaker clips. For machines that can't run the others.",
+   "notes": "Small: expect weaker clips. Tested on one sermon on an Apple M2 Max: 4 minutes, peak memory about 7 GB, 6 clips shown; 9 of its 15 proposals failed the checks (lengths, muddled setup ranges).",
    "url": "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/8903cb408c7df39cde2ed15fac397e6d7be92951/gemma-4-E4B-it-Q4_0.gguf"
   }
  ]

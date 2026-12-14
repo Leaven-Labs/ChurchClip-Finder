@@ -60,10 +60,11 @@ def recommend(
     """Every model's fit, the recommended one (or None), and a sentence explaining it."""
     installed = installed or set()
     fits = [assess(model, m, model.id in installed) for model in catalog.models]
-    for wanted in ("fits", "tight", "slow"):
-        choice = next((f for f in fits if f.status == wanted), None)
-        if choice:
-            break
+    # The best model that runs at full speed, even with little to spare (the reserve for
+    # the system, Whisper and the app is already kept free); else the best slow one.
+    choice = next((f for f in fits if f.status in ("fits", "tight")), None)
+    if choice is None:
+        choice = next((f for f in fits if f.status == "slow"), None)
     if choice is None:
         return (
             fits,
@@ -74,6 +75,8 @@ def recommend(
             ),
         )
     why = f"{choice.model.name} is the best model that fits ({choice.reason})."
+    if choice.status == "tight":
+        why += " Close other large apps while it runs."
     if choice.status == "slow":
         why += " It will run on the CPU, so expect a long wait per sermon."
     if choice.model.last_resort:

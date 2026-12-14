@@ -96,8 +96,8 @@ def test_parse_nvidia_smi_picks_the_largest_gpu() -> None:
     ("ram", "expected"),
     [
         (8, None),
-        (16, None),
-        (24, "gemma-4-e4b"),
+        (16, "gemma-4-e4b"),
+        (24, "gemma-4-12b-qat"),
         (32, "gemma-4-12b-qat"),
         (48, "gemma-4-31b"),
         (64, "qwen4-35b-a3b"),
@@ -113,19 +113,25 @@ def test_apple_silicon_recommendations(ram: float, expected: str | None) -> None
         assert "expect weaker clips" in why
 
 
-def test_measured_model_shows_its_measurement() -> None:
-    gemma = CATALOG.model("gemma-4-12b-qat")
-    assert gemma is not None and gemma.memory_measured and gemma.memory_gb == 15.0
+def test_measured_models_show_their_measurements() -> None:
+    measured = {m.id: m.memory_gb for m in CATALOG.models if m.memory_measured}
+    assert measured == {"gemma-4-12b-qat": 15.0, "gemma-4-e4b": 7.0}
 
 
-def test_nvidia_pc_too_small_for_any_model_on_the_gpu_falls_back_to_the_cpu() -> None:
+def test_24_gb_mac_gets_12b_with_little_to_spare() -> None:
+    _, choice, _ = recommend(CATALOG, mac(24))
+    assert choice is not None and (choice.model.id, choice.status) == ("gemma-4-12b-qat", "tight")
+
+
+def test_nvidia_pc_prefers_a_small_model_on_the_gpu_to_a_slow_one_on_the_cpu() -> None:
     pc = Machine("win32", "x64", 32, gpu_name="RTX 3060 Ti", vram_gb=8, free_disk_gb=500)
     fits, choice, why = recommend(CATALOG, pc)
     status = {f.model.id: f.status for f in fits}
     assert status["gemma-4-12b-qat"] == "slow"  # 15 GB: too big for the card; CPU from 32 GB
+    assert status["gemma-4-e4b"] == "tight"  # 7 GB on an 8 GB card
     assert status["qwen4-35b-a3b"] == "too big"
-    assert choice is not None and choice.model.id == "gemma-4-12b-qat"
-    assert "long wait" in why
+    assert choice is not None and choice.model.id == "gemma-4-e4b"
+    assert "expect weaker clips" in why
 
 
 def test_nvidia_pc_with_a_large_card_runs_on_the_gpu() -> None:
