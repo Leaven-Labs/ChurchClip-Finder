@@ -20,3 +20,22 @@ def write_wav(path: Path, seconds: float, *, rate: int = 16_000, channels: int =
         w.setframerate(rate)
         w.writeframes(frames)
     return path
+
+
+def make_sentences(spans: list[tuple[float, float]], text: str = "Sentence {i}.") -> list:  # type: ignore[type-arg]
+    """Sentences with the given (start, end) times and numbered text."""
+    from churchclips.segment import Sentence
+
+    out = []
+    for i, (start, end) in enumerate(spans):
+        before = start - spans[i - 1][1] if i else start
+        after = spans[i + 1][0] - end if i + 1 < len(spans) else 0.0
+        out.append(Sentence(i, start, end, text.format(i=i), before, after, i, i))
+    return out
+
+
+def evenly(count: int, length: float = 5.0, gap: float = 0.5, t0: float = 0.0) -> list:  # type: ignore[type-arg]
+    """``count`` sentences of ``length`` seconds with ``gap`` between them."""
+    return make_sentences(
+        [(t0 + i * (length + gap), t0 + i * (length + gap) + length) for i in range(count)]
+    )

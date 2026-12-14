@@ -40,5 +40,12 @@ CTranslate2's experimental backend, and `provider = "mlx_whisper"` uses
 mlx-whisper after `uv sync --extra mlx`. Neither is the default: see
 `spikes/finder/FINDINGS.md`.
 
-Status: M1 (transcripts) done. `find` and `eval` are placeholders until
-milestones M2–M3.
+## Measuring
+
+`churchclips eval golden/` scores a finder against the hand-picked clips in
+`golden/` (found@8, misses, surprises) and writes a report under `data/reports/`.
+Until M3 the only finder is the baseline: evenly spread ~30-second windows. See
+[golden/README.md](golden/README.md) for marking clips.
+
+Status: M1 (transcripts) and M2 (golden set and evaluation) done. `find` is a
+placeholder until milestone M3.

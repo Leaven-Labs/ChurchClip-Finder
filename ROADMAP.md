@@ -165,11 +165,11 @@ Then a separate short call compares the `gist` with the sermon map's `big_idea` 
 
 ## 5. Measuring quality
 
-**Golden set.** For 3–5 past sermons, the user marks the clips he would have picked by hand, with a note on why. Stored as `golden/<sermon>.yaml`, with times and notes only (videos are never committed):
+**Golden set.** For 3–5 past sermons, the user marks the clips he would have picked by hand, with a note on why. Stored as `golden/<sermon>.yaml`, with times and notes only (videos are never committed). A file points at its video by the first 12+ characters of the video's SHA-256, as `churchclips transcribe` prints it, so no paths or names go in the repository (decided in M2):
 
 ```yaml
-sermon: 2026-11-29-advent-1
-file: "~/Movies/Sermons/2026-11-29 Advent 1.mp4"
+sermon: "2026-11-29"
+video_sha256: 092b604a6119
 clips:
   - start: "00:12:04.5"
     end: "00:12:36.0"

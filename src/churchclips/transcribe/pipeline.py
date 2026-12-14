@@ -35,6 +35,7 @@ class TranscribeSummary:
     sermon_id: int
     transcript_id: int
     title: str
+    file_hash: str
     cached: bool
     engine: str
     model: str
@@ -54,6 +55,7 @@ def _summary(sermon: Sermon, transcript: Transcript, *, cached: bool) -> Transcr
         sermon_id=sermon.id,
         transcript_id=transcript.id,
         title=sermon.title,
+        file_hash=sermon.file_hash,
         cached=cached,
         engine=transcript.engine,
         model=transcript.model,
