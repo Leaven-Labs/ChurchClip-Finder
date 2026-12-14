@@ -28,21 +28,42 @@ max_seconds = 45
 [finder]
 candidates_proposed = 15
 candidates_shown = 8
+# Score = standalone + hook + payoff from the cold read; tune with the golden set.
+weight_standalone = 1.0
+weight_hook = 1.0
+weight_payoff = 1.0
+
+# Prompt versions in src/churchclips/finder/prompts/. Every run records them.
+[finder.prompt_versions]
+system = "v1"
+map = "v1"
+candidates = "v1"
+coldread = "v1"
+consistency = "v1"
 
 [llm]
 provider = "anthropic"        # or openai_compatible (LM Studio, Ollama)
 
+# Claude credentials: `ant auth login` (Console sign-in) or ANTHROPIC_API_KEY.
 [llm.anthropic]
 model = "claude-sonnet-5-5"
+effort = "high"               # sermon map and candidates: low, medium, high, xhigh, max
+coldread_effort = "low"       # cold read and consistency check
+max_tokens = 32000
+refusal_fallback = true       # retry a policy decline on the API's default fallback model
 
 [llm.openai_compatible]
-base_url = "http://localhost:1234/v1"
-model = ""
+base_url = "http://localhost:1234/v1"   # LM Studio's default
+model = ""                    # the model name the server shows
+max_tokens = 32000            # reasoning models need room to think (M0 spike)
+timeout_seconds = 1800
 
 # US dollars per million tokens, for cost estimates.
 [llm.prices.claude-sonnet-5-5]
 input_per_mtok = 2.0
 output_per_mtok = 10.0
+cache_read_per_mtok = 0.10
+cache_write_per_mtok = 2.50
 
 [web]
 host = "127.0.0.1"

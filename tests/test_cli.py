@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 from typer.testing import CliRunner
 
 from churchclips import __version__
@@ -22,18 +21,6 @@ def test_version() -> None:
     result = runner.invoke(app, ["--version"])
     assert result.exit_code == 0
     assert __version__ in result.output
-
-
-@pytest.mark.parametrize(
-    ("args", "milestone"),
-    [
-        (["find", "sermon.mp4", "--provider", "anthropic"], "M3"),
-    ],
-)
-def test_placeholders_say_not_implemented(args: list[str], milestone: str) -> None:
-    result = runner.invoke(app, args)
-    assert result.exit_code == 1
-    assert milestone in result.output
 
 
 def test_bad_config_exits_with_message(tmp_path: Path) -> None:

@@ -14,6 +14,8 @@ from churchclips.core.settings import Settings
 from churchclips.eval.golden import GoldenSermon, load_golden_dir
 from churchclips.eval.matching import MATCH_THRESHOLD, SermonScore, score_sermon
 from churchclips.finder import Finder
+from churchclips.finder.llm_finder import FinderRun, LLMFinder
+from churchclips.finder.service import run_and_store
 from churchclips.segment import Sentence, format_timecode
 
 
@@ -41,6 +43,8 @@ class EvalOutcome:
     settings: dict[str, Any]
     sermons: list[SermonOutcome]
     report_path: Path | None = None
+    finder_runs: list[int] = field(default_factory=list)
+    """Ids of the LLM finder runs this eval made (one per sermon)."""
 
     @property
     def scored(self) -> list[SermonOutcome]:
@@ -57,6 +61,34 @@ class EvalOutcome:
     @property
     def found_at_k(self) -> float | None:
         return self.found / self.golden_clips if self.golden_clips else None
+
+
+def _add_usage(outcome: EvalOutcome, run: FinderRun) -> None:
+    usage = outcome.settings.setdefault(
+        "usage",
+        {
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "cache_read_tokens": 0,
+            "cache_write_tokens": 0,
+            "reasoning_tokens": 0,
+            "calls": 0,
+            "estimated_cost": 0.0,
+        },
+    )
+    for key in (
+        "input_tokens",
+        "output_tokens",
+        "cache_read_tokens",
+        "cache_write_tokens",
+        "reasoning_tokens",
+        "calls",
+    ):
+        usage[key] += getattr(run.usage, key)
+    if run.cost is None or usage["estimated_cost"] is None:
+        usage["estimated_cost"] = None
+    else:
+        usage["estimated_cost"] = round(usage["estimated_cost"] + run.cost, 6)
 
 
 def sentences_of(sermon: Sermon) -> list[Sentence]:
@@ -128,6 +160,7 @@ def run_eval(
         "clips": settings.clips.model_dump(),
         "finder": describe() if callable(describe) else {},
     }
+    # settings is shared with the outcome so usage added during the run is recorded.
     outcome = EvalOutcome(
         run_id=None,
         created_at=datetime.now(UTC),
@@ -159,7 +192,19 @@ def run_eval(
                     result.skipped = "the sermon has no transcript yet"
                     continue
                 result.warnings = _check_clips(golden, settings, sermon.duration_seconds)
-                candidates = finder.find(result.sentences, shown=shown)[:shown]
+                if isinstance(finder, LLMFinder):
+                    stored = run_and_store(session, finder, sermon, shown=shown)
+                    outcome.finder_runs.append(stored.run_id)
+                    if stored.finder_run is None:
+                        result.skipped = f"the finder failed (run {stored.run_id}): {stored.error}"
+                        continue
+                    _add_usage(outcome, stored.finder_run)
+                    candidates = stored.finder_run.shown[:shown]
+                else:
+                    audio = Path(sermon.audio_path) if sermon.audio_path else None
+                    candidates = finder.find(result.sentences, shown=shown, audio_path=audio)[
+                        :shown
+                    ]
                 result.score = score_sermon([c.span for c in golden.clips], candidates, threshold)
 
         if write_report:
@@ -179,7 +224,7 @@ def run_eval(
                     golden_clips=outcome.golden_clips,
                     found=outcome.found,
                     found_at_k=outcome.found_at_k,
-                    results=_results_json(outcome),
+                    results={**_results_json(outcome), "_finder_runs": outcome.finder_runs},
                     report_path=str(outcome.report_path) if outcome.report_path else None,
                 )
                 session.add(row)

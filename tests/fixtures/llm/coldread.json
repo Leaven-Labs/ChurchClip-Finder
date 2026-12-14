@@ -1,0 +1,58 @@
+[
+ {
+  "gist": "A keeper keeps a light for ships he never meets.",
+  "standalone": 5,
+  "hook": 4,
+  "payoff": 5,
+  "misread_risk": "none",
+  "reason": "Clear on its own."
+ },
+ {
+  "gist": "Someone said yes anyway.",
+  "standalone": 3,
+  "hook": 3,
+  "payoff": 3,
+  "misread_risk": "none",
+  "reason": "Clear on its own."
+ },
+ {
+  "gist": "Everyone is welcome.",
+  "standalone": 4,
+  "hook": 4,
+  "payoff": 4,
+  "misread_risk": "none",
+  "reason": "Clear on its own."
+ },
+ {
+  "gist": "Everyone is really welcome.",
+  "standalone": 4,
+  "hook": 5,
+  "payoff": 4,
+  "misread_risk": "none",
+  "reason": "Clear on its own."
+ },
+ {
+  "gist": "You have to earn love.",
+  "standalone": 4,
+  "hook": 4,
+  "payoff": 4,
+  "misread_risk": "high",
+  "reason": "Sounds like his own view."
+ },
+ {
+  "gist": "Try harder this week.",
+  "standalone": 4,
+  "hook": 4,
+  "payoff": 4,
+  "misread_risk": "none",
+  "reason": "Clear on its own."
+ },
+ {
+  "gist": "Go out in grace.",
+  "standalone": 4,
+  "hook": 3,
+  "payoff": 5,
+  "misread_risk": "none",
+  "reason": "Clear on its own."
+ }
+]

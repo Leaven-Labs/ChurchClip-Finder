@@ -22,7 +22,7 @@ Read `ROADMAP.md` for the plan. Work one milestone (or part of one) per session,
 - Prompts live in `src/churchclips/finder/prompts/` as versioned files (`name_vN.md`). Never edit a released version in place; add `vN+1`. Every run records the prompt versions it used.
 - Providers sit behind interfaces: `transcribe/` (faster-whisper; mlx-whisper on Apple Silicon) and `llm/` (anthropic, openai_compatible). Keep the `llm/` interface the same shape as ChurchRadio Manager's so it can become a shared package.
 - Validate every model response with Pydantic. Retry once on invalid output, then fail the run with a clear message. Never keep a partial run as if it succeeded.
-- Secrets: the Anthropic key comes from the `ANTHROPIC_API_KEY` environment variable. Never write keys to the repo, config files or logs.
+- Secrets: Claude credentials come from the Anthropic SDK itself: the `ANTHROPIC_API_KEY` environment variable, or else the Console sign-in made with `ant auth login`. The app never reads, stores or logs either. Never write keys or tokens to the repo, config files or logs.
 - Model prices live in config, not code.
 
 ## Testing

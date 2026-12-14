@@ -1,0 +1,30 @@
+[
+ {
+  "consistent": true,
+  "reason": "Matches."
+ },
+ {
+  "consistent": true,
+  "reason": "Matches."
+ },
+ {
+  "consistent": true,
+  "reason": "Matches."
+ },
+ {
+  "consistent": true,
+  "reason": "Matches."
+ },
+ {
+  "consistent": true,
+  "reason": "Matches."
+ },
+ {
+  "consistent": false,
+  "reason": "Says to try harder; the sermon says grace comes first."
+ },
+ {
+  "consistent": true,
+  "reason": "Matches."
+ }
+]

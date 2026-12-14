@@ -21,8 +21,8 @@ uv run pytest
 uv run ruff check .
 ```
 
-The Anthropic key is read from the `ANTHROPIC_API_KEY` environment variable,
-never from the config file.
+Claude is reached with your Anthropic Console sign-in or an API key, never with
+anything in the config file: see "Finding clips" below.
 
 ## Transcribing
 
@@ -47,5 +47,46 @@ mlx-whisper after `uv sync --extra mlx`. Neither is the default: see
 Until M3 the only finder is the baseline: evenly spread ~30-second windows. See
 [golden/README.md](golden/README.md) for marking clips.
 
-Status: M1 (transcripts) and M2 (golden set and evaluation) done. `find` is a
-placeholder until milestone M3.
+## Finding clips
+
+```
+uv run churchclips llm check                       # can the model be reached? (free)
+uv run churchclips find "path/to/sermon.mp4"       # or the sermon's hash
+uv run churchclips eval golden/ --finder llm       # score it against the golden set
+```
+
+`find` runs three passes over the stored transcript: a sermon map, about 15
+candidate clips, and a cold read of each clip on its own text only. Code cuts
+each clip from the transcript, rejects ones that break the rules (length,
+excluded parts, a setup without its answer), drops ones a first-time listener
+could misread, and shows the best 8. Every run, with its tokens and estimated
+cost, is kept in the database.
+
+**Claude.** The default model is `claude-sonnet-5-5`, a few cents per sermon.
+You need an Anthropic Console account, which is separate from a claude.ai plan
+and billed for API use. A claude.ai subscription can't pay for API calls from
+other apps; Max, Ultra and Team plans include monthly API credits that you can
+claim for a Console organization (claude.ai → Settings → Billing). Sign in once,
+in your own terminal:
+
+```
+brew install anthropics/tap/ant
+ant auth login
+```
+
+The app finds that sign-in by itself; no key to create or paste. An
+`ANTHROPIC_API_KEY` environment variable works too and takes precedence. If you
+also use Claude Code and it warns that its own login is expiring, run `/login`
+there first, or it may switch to this Console sign-in and bill that organization.
+
+Refusal fallback is on: if Claude declines a request for policy reasons, the API
+retries it on its default fallback model (`refusal_fallback = false` under
+`[llm.anthropic]` turns this off).
+
+**A local model.** Any OpenAI-compatible server works, such as LM Studio:
+set `provider = "openai_compatible"` and the model name under
+`[llm.openai_compatible]`, or pass `--provider openai_compatible --model NAME`.
+Nothing leaves the building. Reasoning models need a large output budget
+(`max_tokens = 32000` by default). A built-in model download is planned (ROADMAP M3.5).
+
+Status: M1 (transcripts), M2 (golden set and evaluation) and M3 (the finder) done.

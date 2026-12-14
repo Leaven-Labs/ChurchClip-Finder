@@ -1,0 +1,43 @@
+{
+ "big_idea": "Grace meets people before they are ready.",
+ "points": [
+  {
+   "label": "Grace comes first",
+   "start": 4,
+   "end": 19
+  },
+  {
+   "label": "Answering the doubter",
+   "start": 20,
+   "end": 39
+  },
+  {
+   "label": "Living it this week",
+   "start": 40,
+   "end": 59
+  }
+ ],
+ "stories": [
+  {
+   "label": "The lighthouse keeper",
+   "start": 4,
+   "end": 9
+  }
+ ],
+ "setups": [
+  {
+   "summary": "Maybe you think you must earn it",
+   "raise_start": 20,
+   "raise_end": 21,
+   "answer_start": 22,
+   "answer_end": 24
+  }
+ ],
+ "excluded": [
+  {
+   "start": 0,
+   "end": 3,
+   "reason": "scripture reading"
+  }
+ ]
+}

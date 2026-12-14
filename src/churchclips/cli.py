@@ -21,11 +21,6 @@ def _settings(ctx: typer.Context) -> Settings:
     return ctx.obj
 
 
-def _not_yet(milestone: str) -> None:
-    typer.echo(f"Not implemented yet (ROADMAP milestone {milestone}).", err=True)
-    raise typer.Exit(code=1)
-
-
 def _version(value: bool) -> None:
     if value:
         typer.echo(__version__)
@@ -89,17 +84,108 @@ def transcribe(
     typer.echo(f"  took        {summary.transcribe_seconds:.0f} s to transcribe")
 
 
+def _llm_finder(settings: Settings, provider: str | None, model: str | None):  # type: ignore[no-untyped-def]
+    from churchclips.finder.llm_finder import LLMFinder
+    from churchclips.llm import LLMError, get_provider
+
+    try:
+        return LLMFinder(settings, get_provider(settings, provider, model))
+    except LLMError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+
+
 @app.command()
 def find(
-    target: Annotated[str, typer.Argument(help="Sermon video or sermon id.")],
+    ctx: typer.Context,
+    target: Annotated[str, typer.Argument(help="Sermon video, or its hash (12+ characters).")],
     provider: Annotated[
         Literal["anthropic", "openai_compatible"] | None,
         typer.Option(help="LLM provider. Default: from config."),
     ] = None,
     model: Annotated[str | None, typer.Option(help="Model name. Default: from config.")] = None,
 ) -> None:
-    """Find candidate clips in a transcribed sermon."""
-    _not_yet("M3")
+    """Find candidate clips in a sermon (transcribing it first if needed)."""
+    from churchclips.core.database import make_engine, make_session_factory, upgrade_database
+    from churchclips.core.log import setup_logging
+    from churchclips.core.sermons import SermonNotFound, find_sermon
+    from churchclips.finder.service import run_and_store
+    from churchclips.ingest import AudioError
+    from churchclips.llm import LLMError
+    from churchclips.segment import format_timecode
+    from churchclips.transcribe import TranscriptionError
+    from churchclips.transcribe.pipeline import transcribe_video
+
+    setup_logging()
+    settings = _settings(ctx)
+    finder = _llm_finder(settings, provider, model)
+    video = Path(target).expanduser()
+    if video.is_file():
+        try:
+            transcribe_video(settings, video)  # cached when already transcribed
+        except (TranscriptionError, AudioError) as exc:
+            typer.echo(str(exc), err=True)
+            raise typer.Exit(code=1) from exc
+    upgrade_database(settings)
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine)() as session:
+            try:
+                sermon = find_sermon(session, target)
+            except SermonNotFound as exc:
+                typer.echo(str(exc), err=True)
+                raise typer.Exit(code=1) from exc
+            if not sermon.transcripts:
+                typer.echo("That sermon has no transcript yet.", err=True)
+                raise typer.Exit(code=1)
+            try:
+                stored = run_and_store(
+                    session, finder, sermon, shown=settings.finder.candidates_shown
+                )
+            except LLMError as exc:
+                typer.echo(str(exc), err=True)
+                raise typer.Exit(code=1) from exc
+    finally:
+        engine.dispose()
+
+    if stored.finder_run is None:
+        typer.echo(f"Run {stored.run_id} failed: {stored.error}", err=True)
+        raise typer.Exit(code=1)
+    run = stored.finder_run
+    typer.echo(f"Run {stored.run_id}: {sermon.title} ({run.provider} {run.model})")
+    if run.sermon_map:
+        typer.echo(f"Big idea: {run.sermon_map.big_idea}")
+    typer.echo("")
+    for item in sorted((a for a in run.assessed if a.rank), key=lambda a: a.rank or 0):
+        p, c = item.proposal, item.cold_read
+        assert item.cut_start is not None and item.cut_end is not None and c is not None
+        typer.echo(
+            f"{item.rank}. {format_timecode(item.cut_start)} - {format_timecode(item.cut_end)}"
+            f" ({item.length:.1f} s)  {p.kind}  {p.title}"
+        )
+        typer.echo(
+            f"   standalone {c.standalone}, hook {c.hook}, payoff {c.payoff}"
+            f" (score {item.score:g}); sentences {p.start}-{p.end}"
+        )
+        typer.echo(f"   Why: {p.why}")
+        for flag in item.flags:
+            typer.echo(f"   Flag: {flag}")
+    rejected = sum(1 for a in run.assessed if a.rejected)
+    dropped = sum(1 for a in run.assessed if a.dropped and not a.rank)
+    u = run.usage
+    cost = f"${run.cost:.3f}" if run.cost is not None else "cost unknown (no price in config)"
+    typer.echo("")
+    typer.echo(
+        f"{len(run.assessed)} proposed, {rejected} failed checks, {dropped} left out, "
+        f"{len(run.shown)} shown."
+    )
+    typer.echo(
+        f"{u.calls} calls, {u.input_tokens + u.cache_read_tokens + u.cache_write_tokens} input "
+        f"tokens ({u.cache_read_tokens} from cache), {u.output_tokens} output; {cost}; "
+        f"{run.seconds:.0f} s."
+    )
+    if run.answered_by - {run.model}:
+        typer.echo(f"Some answers came from a fallback model: {', '.join(sorted(run.answered_by))}")
 
 
 @app.command("eval")
@@ -107,8 +193,15 @@ def eval_(
     ctx: typer.Context,
     golden_dir: Annotated[Path, typer.Argument(help="Folder of golden-set YAML files.")],
     finder: Annotated[
-        Literal["baseline"], typer.Option(help="Finder to score. M3 adds the LLM finder.")
+        Literal["baseline", "llm"], typer.Option(help="Finder to score.")
     ] = "baseline",
+    provider: Annotated[
+        Literal["anthropic", "openai_compatible"] | None,
+        typer.Option(help="LLM provider for --finder llm. Default: from config."),
+    ] = None,
+    model: Annotated[
+        str | None, typer.Option(help="Model for --finder llm. Default: from config.")
+    ] = None,
     shown: Annotated[
         int | None,
         typer.Option(min=1, help="Candidates shown per sermon. Default: from config (8)."),
@@ -121,7 +214,13 @@ def eval_(
 
     settings = _settings(ctx)
     k = shown or settings.finder.candidates_shown
-    chosen = BaselineFinder(settings.clips.target_seconds, settings.clips.max_seconds)
+    if finder == "llm":
+        from churchclips.core.log import setup_logging
+
+        setup_logging()
+        chosen = _llm_finder(settings, provider, model)
+    else:
+        chosen = BaselineFinder(settings.clips.target_seconds, settings.clips.max_seconds)
     try:
         outcome = run_eval(settings, golden_dir, chosen, shown=k)
     except GoldenError as exc:
@@ -137,6 +236,13 @@ def eval_(
     typer.echo(f"{finder}: found@{k}")
     for sermon, total, found_count, rate in summary_rows(outcome):
         typer.echo(f"  {sermon:<24} {found_count:>3} of {total:<3} {rate:>5}")
+    usage = outcome.settings.get("usage")
+    if usage:
+        cost = usage["estimated_cost"]
+        typer.echo(
+            f"LLM usage: {usage['calls']} calls, estimated cost "
+            + (f"${cost:.3f}" if cost is not None else "unknown")
+        )
     typer.echo(f"Run {outcome.run_id}. Report: {outcome.report_path}")
 
 
@@ -169,6 +275,29 @@ def sentences(
                 )
     finally:
         engine.dispose()
+
+
+llm_app = typer.Typer(help="The language model the finder uses.")
+app.add_typer(llm_app, name="llm")
+
+
+@llm_app.command("check")
+def llm_check(
+    ctx: typer.Context,
+    provider: Annotated[
+        Literal["anthropic", "openai_compatible"] | None,
+        typer.Option(help="Default: from config."),
+    ] = None,
+    model: Annotated[str | None, typer.Option(help="Default: from config.")] = None,
+) -> None:
+    """Check that the model can be reached and accepts our credentials (no charge)."""
+    from churchclips.llm import LLMError, get_provider
+
+    try:
+        typer.echo(get_provider(_settings(ctx), provider, model).check())
+    except LLMError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
 
 
 golden_app = typer.Typer(help="Golden-set files: the clips a person would have picked.")
