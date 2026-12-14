@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from churchclips.segment import Sentence
@@ -48,6 +49,9 @@ def candidate_from_sentences(
 class Finder(Protocol):
     name: str
 
-    def find(self, sentences: Sequence[Sentence], *, shown: int) -> list[Candidate]:
-        """Candidates for one sermon, best first. At most ``shown`` are scored."""
+    def find(
+        self, sentences: Sequence[Sentence], *, shown: int, audio_path: Path | None = None
+    ) -> list[Candidate]:
+        """Candidates for one sermon, best first. At most ``shown`` are scored.
+        ``audio_path`` is the sermon's 16 kHz WAV, for finders that look at the audio."""
         ...

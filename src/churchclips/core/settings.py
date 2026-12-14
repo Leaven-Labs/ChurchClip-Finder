@@ -8,8 +8,9 @@ Where the config file comes from, first match wins:
 4. otherwise the built-in defaults.
 
 Relative paths in the file are resolved against the file's own folder.
-Secrets never come from the config file: the Anthropic key is read from the
-``ANTHROPIC_API_KEY`` environment variable only.
+Secrets never come from the config file: the Anthropic SDK reads the
+``ANTHROPIC_API_KEY`` environment variable, or else the Console sign-in made with
+``ant auth login``.
 """
 
 from __future__ import annotations
@@ -89,24 +90,56 @@ class ClipSettings(_Section):
         return self
 
 
+PROMPT_NAMES = ("system", "map", "candidates", "coldread", "consistency")
+
+
 class FinderSettings(_Section):
     candidates_proposed: int = Field(default=15, ge=1)
     candidates_shown: int = Field(default=8, ge=1)
+    prompt_versions: dict[str, str] = Field(
+        default_factory=lambda: {
+            "system": "v1",
+            "map": "v1",
+            "candidates": "v1",
+            "coldread": "v1",
+            "consistency": "v1",
+        }
+    )
+    """Which version of each prompt in finder/prompts/ to use; every run records them."""
+    weight_standalone: float = Field(default=1.0, ge=0)
+    weight_hook: float = Field(default=1.0, ge=0)
+    weight_payoff: float = Field(default=1.0, ge=0)
 
     @model_validator(mode="after")
     def _shown_le_proposed(self) -> Self:
         if self.candidates_shown > self.candidates_proposed:
             raise ValueError("finder: candidates_shown cannot exceed candidates_proposed")
+        missing = set(PROMPT_NAMES) - set(self.prompt_versions)
+        if missing:
+            raise ValueError(f"finder.prompt_versions is missing {sorted(missing)}")
         return self
+
+
+Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
 
 class AnthropicSettings(_Section):
     model: str = "claude-sonnet-5-5"
+    effort: Effort = "high"
+    """Effort for the sermon map and candidates passes."""
+    coldread_effort: Effort = "low"
+    """Effort for the cold read and consistency check (short, one clip at a time)."""
+    max_tokens: int = Field(default=32_000, ge=1024)
+    refusal_fallback: bool = True
+    """Let the API retry a policy decline on its default fallback model."""
 
 
 class OpenAICompatibleSettings(_Section):
     base_url: str = "http://localhost:1234/v1"
     model: str = ""
+    max_tokens: int = Field(default=32_000, ge=256)
+    """Reasoning models spend most of this on thinking (M0 spike)."""
+    timeout_seconds: float = Field(default=1800, gt=0)
 
 
 class ModelPrice(_Section):
@@ -114,6 +147,10 @@ class ModelPrice(_Section):
 
     input_per_mtok: float = Field(ge=0)
     output_per_mtok: float = Field(ge=0)
+    cache_read_per_mtok: float | None = Field(default=None, ge=0)
+    """Defaults to the input price."""
+    cache_write_per_mtok: float | None = Field(default=None, ge=0)
+    """Defaults to the input price."""
 
 
 class LLMSettings(_Section):
@@ -122,7 +159,12 @@ class LLMSettings(_Section):
     openai_compatible: OpenAICompatibleSettings = OpenAICompatibleSettings()
     prices: dict[str, ModelPrice] = Field(
         default_factory=lambda: {
-            "claude-sonnet-5-5": ModelPrice(input_per_mtok=2.0, output_per_mtok=10.0),
+            "claude-sonnet-5-5": ModelPrice(
+                input_per_mtok=2.0,
+                output_per_mtok=10.0,
+                cache_read_per_mtok=0.10,
+                cache_write_per_mtok=2.50,
+            ),
         }
     )
 
@@ -145,7 +187,11 @@ class Settings(_Section):
 
 
 def anthropic_api_key() -> str | None:
-    """The Anthropic API key from the environment, or None. Never read from config."""
+    """The Anthropic API key from the environment, or None. Never read from config.
+
+    Without a key, the Anthropic SDK falls back to the Console sign-in made with
+    ``ant auth login``; the app never stores either.
+    """
     return os.environ.get(ANTHROPIC_KEY_ENV_VAR) or None
 
 

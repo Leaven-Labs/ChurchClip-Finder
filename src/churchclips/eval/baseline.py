@@ -6,6 +6,7 @@ The real finder must clearly beat this to be worth having.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import Path
 
 from churchclips.finder import Candidate, candidate_from_sentences
 from churchclips.segment import Sentence
@@ -18,7 +19,12 @@ class BaselineFinder:
         self.target = target_seconds
         self.max = max_seconds
 
-    def find(self, sentences: Sequence[Sentence], *, shown: int) -> list[Candidate]:
+    def describe(self) -> dict[str, float]:
+        return {"target_seconds": self.target, "max_seconds": self.max}
+
+    def find(
+        self, sentences: Sequence[Sentence], *, shown: int, audio_path: Path | None = None
+    ) -> list[Candidate]:
         if not sentences or shown < 1:
             return []
         t0, t1 = sentences[0].start, sentences[-1].end

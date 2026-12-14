@@ -150,7 +150,7 @@ Then a separate short call compares the `gist` with the sermon map's `big_idea` 
 - Show the top 8.
 - Cut points: the clip starts at the later of (midpoint of the pause before its first word) and (first word start − 0.3 s). It ends at the earlier of (midpoint of the pause after its last word) and (last word end + 0.6 s). Never cut inside a word.
 - When the pause is short (under about 0.25 s), snap the cut to the quietest point in the audio between the two words, and consider a short fade. In M0, three end cuts at the pause midpoint picked up the first sound of the next sentence.
-- When audible laughter follows a clip's last sentence, extend the end through it, up to a limit (for example 3 s), so the moment can breathe.
+- When audible laughter follows a clip's last sentence, extend the end through it, up to a limit (for example 3 s), so the moment can breathe. *Deferred from M3 to the audio hints work (Later): it needs laughter detection.*
 
 ### 4.8 Review and export (phase 1)
 
@@ -213,7 +213,7 @@ When past decisions are used as examples (M5), never use examples from the sermo
 | Cloud model | `claude-sonnet-5-5` |
 | Local endpoint | `http://localhost:1234/v1` (LM Studio) |
 | Review page | binds to 127.0.0.1 |
-| API key | `ANTHROPIC_API_KEY` environment variable; never in the repo or config file |
+| Claude credentials | Console sign-in with `ant auth login`, or the `ANTHROPIC_API_KEY` environment variable; never in the repo or config file. A claude.ai plan can't pay for API calls (Max, Ultra and Team plans include API credits that can be claimed to a Console organization) |
 
 **Cost.** A 20-minute sermon is roughly 4,000–5,000 tokens of transcript. All passes together should come to a few cents per sermon at Sonnet 5.5 list prices ($2 input / $10 output per million tokens, December 2026). Keep prices in config, not code.
 
@@ -281,6 +281,14 @@ Each milestone ends in something usable on its own.
 ### M3 — The finder
 - LLM providers (Anthropic and OpenAI-compatible); passes 1–3 with versioned prompts; validators; ranking and variety; token and cost logging; `churchclips find`.
 - Evaluate Claude vs one local model vs the baseline on the golden set.
+
+### M3.5 — Built-in local model
+For churches without LM Studio: the app downloads and runs a local model itself.
+- `churchclips llm install` offers a small catalog of local models (for example Gemma 4 and Qwen 4 family sizes), each with its download size, memory need, license and checksum.
+- It recommends one from the machine's specs (total RAM, unified memory on Apple Silicon, NVIDIA VRAM, free disk), leaving headroom for Whisper (about 3.5 GB), the app and the OS.
+- It downloads llama.cpp's `llama-server` for the platform and the chosen model, with progress and checksum checks.
+- `provider = "builtin"` starts the server on 127.0.0.1 when the finder needs it and stops it afterwards. It speaks the same OpenAI-compatible API as LM Studio, so the finder is unchanged.
+- The catalog's recommendations are the local models that score well on the golden set in M3's eval.
 
 ### M4 — Review page and export
 - The review page and exports described in 4.8.

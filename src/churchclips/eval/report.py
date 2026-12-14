@@ -85,6 +85,23 @@ def _sermon_section(s: SermonOutcome, k: int) -> list[str]:
     return lines
 
 
+def _finder_lines(outcome: EvalOutcome) -> list[str]:
+    info = outcome.settings.get("finder") or {}
+    if "model" not in info:
+        return []
+    versions = ", ".join(f"{k} {v}" for k, v in (info.get("prompt_versions") or {}).items())
+    line = f"Finder: {info.get('provider')} {info['model']}; prompts {versions}."
+    usage = outcome.settings.get("usage")
+    if usage:
+        cost = usage.get("estimated_cost")
+        line += (
+            f" {usage['calls']} calls, {usage['input_tokens']} input + "
+            f"{usage['cache_read_tokens']} cached + {usage['output_tokens']} output tokens; "
+            + (f"estimated ${cost:.3f}." if cost is not None else "cost unknown.")
+        )
+    return [line, ""]
+
+
 def render_report(outcome: EvalOutcome) -> str:
     k = outcome.shown
     run = f"Run {outcome.run_id}" if outcome.run_id is not None else "Unrecorded run"
@@ -95,6 +112,7 @@ def render_report(outcome: EvalOutcome) -> str:
         f"sermon. A golden clip is found when one shown candidate covers at least "
         f"{percent(outcome.threshold)} of it.",
         "",
+        *_finder_lines(outcome),
         f"| Sermon | Golden clips | Found | found@{k} |",
         "|---|---:|---:|---:|",
     ]

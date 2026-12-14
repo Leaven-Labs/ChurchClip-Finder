@@ -1,0 +1,92 @@
+{
+ "candidates": [
+  {
+   "start": 56,
+   "end": 59,
+   "kind": "closing",
+   "idea": "go in grace",
+   "why": "Works alone: go in grace.",
+   "title": "Go in grace"
+  },
+  {
+   "start": 4,
+   "end": 9,
+   "kind": "story",
+   "idea": "lighthouse",
+   "why": "Works alone: lighthouse.",
+   "title": "The lighthouse keeper"
+  },
+  {
+   "start": 10,
+   "end": 15,
+   "kind": "one-liner",
+   "idea": "but he said",
+   "why": "Works alone: but he said.",
+   "title": "But he said yes"
+  },
+  {
+   "start": 18,
+   "end": 23,
+   "kind": "reframe",
+   "idea": "earning it",
+   "why": "Works alone: earning it.",
+   "title": "You can't earn it"
+  },
+  {
+   "start": 41,
+   "end": 48,
+   "kind": "application",
+   "idea": "long one",
+   "why": "Works alone: long one.",
+   "title": "A long application"
+  },
+  {
+   "start": 26,
+   "end": 31,
+   "kind": "question",
+   "idea": "who is welcome",
+   "why": "Works alone: who is welcome.",
+   "title": "Who is welcome?"
+  },
+  {
+   "start": 27,
+   "end": 32,
+   "kind": "question",
+   "idea": "who is welcome 2",
+   "why": "Works alone: who is welcome 2.",
+   "title": "Who is really welcome?"
+  },
+  {
+   "start": 34,
+   "end": 39,
+   "kind": "reframe",
+   "idea": "misread",
+   "why": "Works alone: misread.",
+   "title": "Easily misheard"
+  },
+  {
+   "start": 50,
+   "end": 55,
+   "kind": "application",
+   "idea": "off message",
+   "why": "Works alone: off message.",
+   "title": "Off message"
+  },
+  {
+   "start": 2,
+   "end": 7,
+   "kind": "other",
+   "idea": "reading",
+   "why": "Works alone: reading.",
+   "title": "The reading"
+  },
+  {
+   "start": 70,
+   "end": 75,
+   "kind": "other",
+   "idea": "nowhere",
+   "why": "Works alone: nowhere.",
+   "title": "Out of range"
+  }
+ ]
+}

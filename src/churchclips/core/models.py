@@ -97,3 +97,93 @@ class EvalRun(Base):
     results: Mapped[dict[str, Any]] = mapped_column(JSON)
     """Per sermon: counts, miss and surprise time ranges, or why it was skipped."""
     report_path: Mapped[str | None] = mapped_column(Text)
+
+
+class Run(Base):
+    """One run of the LLM finder on one transcript. A failed run keeps only this row."""
+
+    __tablename__ = "runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sermon_id: Mapped[int] = mapped_column(ForeignKey("sermons.id", ondelete="CASCADE"))
+    transcript_id: Mapped[int] = mapped_column(ForeignKey("transcripts.id", ondelete="CASCADE"))
+    provider: Mapped[str] = mapped_column(String(50))
+    model: Mapped[str] = mapped_column(String(200))
+    answered_by: Mapped[list[str]] = mapped_column(JSON)
+    """Models that answered; differs from ``model`` when a refusal fallback ran."""
+    prompt_versions: Mapped[dict[str, str]] = mapped_column(JSON)
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cache_read_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cache_write_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    reasoning_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    calls: Mapped[int] = mapped_column(Integer, default=0)
+    estimated_cost: Mapped[float | None] = mapped_column(Float)
+    """US dollars from the prices in config; None when the model has no price."""
+    status: Mapped[str] = mapped_column(String(20))
+    """succeeded or failed."""
+    error: Mapped[str | None] = mapped_column(Text)
+    seconds: Mapped[float | None] = mapped_column(Float)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    sermon_map: Mapped[SermonMapRow | None] = relationship(
+        back_populates="run", cascade="all, delete-orphan", uselist=False
+    )
+    candidates: Mapped[list[CandidateRow]] = relationship(
+        back_populates="run", cascade="all, delete-orphan", order_by="CandidateRow.start_index"
+    )
+
+
+class SermonMapRow(Base):
+    __tablename__ = "sermon_maps"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), unique=True)
+    big_idea: Mapped[str] = mapped_column(Text)
+    points: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    stories: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    setups: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    excluded: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+
+    run: Mapped[Run] = relationship(back_populates="sermon_map")
+
+
+class CandidateRow(Base):
+    """A candidate clip: a sentence range, with times and text from the transcript."""
+
+    __tablename__ = "candidates"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"))
+    start_index: Mapped[int] = mapped_column(Integer)
+    end_index: Mapped[int] = mapped_column(Integer)
+    start_time: Mapped[float | None] = mapped_column(Float)
+    """Cut point (ROADMAP 4.7). None when the model's indices were invalid."""
+    end_time: Mapped[float | None] = mapped_column(Float)
+    text: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(30))
+    idea: Mapped[str] = mapped_column(Text)
+    why: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    scores: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    """standalone, hook, payoff and the weighted total."""
+    gist: Mapped[str | None] = mapped_column(Text)
+    misread_risk: Mapped[str | None] = mapped_column(String(10))
+    misread_reason: Mapped[str | None] = mapped_column(Text)
+    consistent: Mapped[bool | None] = mapped_column()
+    consistency_reason: Mapped[str | None] = mapped_column(Text)
+    flags: Mapped[list[str]] = mapped_column(JSON)
+    failed_check: Mapped[str | None] = mapped_column(Text)
+    """Validator rejection (ROADMAP 4.5)."""
+    left_out: Mapped[str | None] = mapped_column(Text)
+    """Passed the checks but not shown: cold read, consistency, duplicate or ranking."""
+    rank: Mapped[int | None] = mapped_column(Integer)
+    """1 = best; None when not shown."""
+    status: Mapped[str] = mapped_column(String(20), default="proposed")
+    """proposed, approved or rejected (by a person, M4)."""
+    decision_reason: Mapped[str | None] = mapped_column(Text)
+    edited_start_index: Mapped[int | None] = mapped_column(Integer)
+    edited_end_index: Mapped[int | None] = mapped_column(Integer)
+
+    run: Mapped[Run] = relationship(back_populates="candidates")
