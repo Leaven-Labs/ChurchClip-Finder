@@ -4,7 +4,8 @@
 # ANTHROPIC_API_KEY environment variable.
 
 [paths]
-data_dir = "data"
+# data_dir = "~/Movies/ChurchClips"   # default: Movies (Mac) or Videos (Windows),
+#                                      # next to the sermon videos
 # database = "data/churchclips.db"
 # models_dir = "..."          # built-in models; default: the app-data folder
 
@@ -33,6 +34,11 @@ candidates_shown = 8
 weight_standalone = 1.0
 weight_hook = 1.0
 weight_payoff = 1.0
+
+# Past decisions shown to a candidates prompt that uses examples (v2), never from
+# the sermon being found or scored.
+examples_approved = 5
+examples_rejected = 5
 
 # Prompt versions in src/churchclips/finder/prompts/. Every run records them.
 [finder.prompt_versions]

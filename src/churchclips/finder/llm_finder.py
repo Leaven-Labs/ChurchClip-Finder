@@ -15,7 +15,8 @@ import numpy as np
 from churchclips.core.settings import PROMPT_NAMES, Settings
 from churchclips.finder.base import Candidate, candidate_from_sentences
 from churchclips.finder.cutpoints import cut_points
-from churchclips.finder.prompts import fill, load_prompt
+from churchclips.finder.examples import Example, render_examples
+from churchclips.finder.prompts import PromptError, fill, load_prompt
 from churchclips.finder.ranking import Rankable, rank
 from churchclips.finder.schemas import (
     CandidateList,
@@ -106,10 +107,20 @@ class _Tracking:
 class LLMFinder:
     name = "llm"
 
-    def __init__(self, settings: Settings, provider: Provider) -> None:
+    def __init__(
+        self, settings: Settings, provider: Provider, prompts: dict[str, str] | None = None
+    ) -> None:
+        """``prompts`` overrides some of the configured prompt versions, e.g.
+        {"candidates": "v2"}."""
         self.settings = settings
         self.provider = provider
-        self.versions = {n: settings.finder.prompt_versions[n] for n in PROMPT_NAMES}
+        unknown = set(prompts or {}) - set(PROMPT_NAMES)
+        if unknown:
+            raise PromptError(
+                f"No prompt named {', '.join(sorted(unknown))}: use {', '.join(PROMPT_NAMES)}."
+            )
+        chosen = {**settings.finder.prompt_versions, **(prompts or {})}
+        self.versions = {n: chosen[n] for n in PROMPT_NAMES}
         self.prompts = {n: load_prompt(n, v) for n, v in self.versions.items()}
         self.last_run: FinderRun | None = None
 
@@ -120,6 +131,7 @@ class LLMFinder:
             "model": self.provider.model,
             "prompt_versions": self.versions,
             "candidates_proposed": s.finder.candidates_proposed,
+            "uses_examples": self.uses_examples,
             "weights": {
                 "standalone": s.finder.weight_standalone,
                 "hook": s.finder.weight_hook,
@@ -138,8 +150,17 @@ class LLMFinder:
     ) -> list[Candidate]:
         return self.run(sentences, shown=shown, audio_path=audio_path).shown
 
+    @property
+    def uses_examples(self) -> bool:
+        return "{examples}" in self.prompts["candidates"]
+
     def run(
-        self, sentences: Sequence[Sentence], *, shown: int, audio_path: Path | None = None
+        self,
+        sentences: Sequence[Sentence],
+        *,
+        shown: int,
+        audio_path: Path | None = None,
+        examples: list[Example] | None = None,
     ) -> FinderRun:
         started = time.perf_counter()
         run = FinderRun(
@@ -177,6 +198,12 @@ class LLMFinder:
             max_seconds=f"{clips.max_seconds:g}",
             target_seconds=f"{clips.target_seconds:g}",
         )
+        if self.uses_examples:
+            task = fill(task, examples=render_examples(examples or []))
+            run.settings["examples"] = [
+                {"candidate": e.candidate_id, "sermon": e.sermon_id, "decision": e.decision}
+                for e in examples or []
+            ]
         sermon_map_json = run.sermon_map.model_dump_json(indent=1)
         proposals = ask(
             provider,

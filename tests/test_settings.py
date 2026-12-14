@@ -29,6 +29,19 @@ def test_defaults_match_roadmap() -> None:
     assert (price.input_per_mtok, price.output_per_mtok) == (2.0, 10.0)
 
 
+def test_platform_data_folders() -> None:
+    from churchclips.core.settings import data_dir_for
+
+    home = Path("/home/x")
+    assert data_dir_for("darwin", home) == home / "Movies" / "ChurchClips"
+    assert data_dir_for("win32", home) == home / "Videos" / "ChurchClips"
+    assert data_dir_for("linux", home) == home / "Videos" / "ChurchClips"
+
+
+def test_tests_never_use_the_real_data_folder() -> None:
+    assert Settings().paths.data_dir == Path.cwd() / "data"  # tmp_path, from conftest
+
+
 def test_no_config_file_gives_defaults() -> None:
     assert load_settings() == Settings()
 

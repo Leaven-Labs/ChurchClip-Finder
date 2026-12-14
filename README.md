@@ -126,5 +126,29 @@ as ProRes, get a small preview copy made once. Nothing is posted anywhere.
 
 The page answers only on 127.0.0.1 and refuses requests made by other web sites.
 
+## Learning the church's taste
+
+Approvals and rejections on the review page, with their reasons, can teach the
+finder what this church picks. Version 2 of the candidates prompt shows the model
+up to 5 approved and 5 rejected clips from **other** sermons (never the one being
+worked on):
+
+```
+uv run churchclips find "path/to/sermon.mp4" --prompt candidates=v2
+uv run churchclips eval golden/ --finder llm --compare candidates=v2
+```
+
+`--compare` scores both prompt versions on the golden set and writes one report
+with both results side by side. v1 stays the default until that comparison
+shows v2 finds more of the clips you would pick.
+
+## Where things are kept
+
+Everything the app makes (the database, audio, finder runs, reports and exports)
+goes in `ChurchClips` in your Movies folder on a Mac, or Videos on Windows, next
+to the sermon videos. Set `data_dir` under `[paths]` to keep it elsewhere.
+Built-in models live in the app-data folder instead, because they are large.
+
 Status: M1 (transcripts), M2 (golden set and evaluation), M3 (the finder), M3.5
-(built-in local model) and M4 (review page and export) done.
+(built-in local model), M4 (review page and export) and M5 (learning the
+church's taste) built. The v1/v2 comparison waits for the golden set.
