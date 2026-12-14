@@ -108,4 +108,23 @@ app-data folder, then shows the two config lines that switch the finder to it
 (`provider = "builtin"`). The server runs only while the finder needs it, on
 127.0.0.1.
 
-Status: M1 (transcripts), M2 (golden set and evaluation) and M3 (the finder) done.
+## Reviewing and exporting
+
+```
+uv run churchclips serve                 # http://127.0.0.1:8000
+uv run churchclips export "path/to/sermon.mp4" --mp4
+```
+
+The review page lists each sermon's candidates, best first, with why each one
+works, its cold-read scores, any flags, and its transcript. **Play** plays exactly
+that range of the original video. **Approve**, or **Reject** with a reason. Move
+a clip's start or end by one sentence: the checks run again at once, and a clip
+that fails one (too long, a setup without its answer) can't be approved until
+it's fixed. Export the approved clips as a JSON or CSV cut list, or as one
+frame-accurate MP4 per clip (`data/exports/`). Videos browsers can't play, such
+as ProRes, get a small preview copy made once. Nothing is posted anywhere.
+
+The page answers only on 127.0.0.1 and refuses requests made by other web sites.
+
+Status: M1 (transcripts), M2 (golden set and evaluation), M3 (the finder), M3.5
+(built-in local model) and M4 (review page and export) done.

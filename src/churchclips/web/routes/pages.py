@@ -1,0 +1,79 @@
+"""The sermon list and the review page."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse
+from sqlalchemy import select
+
+from churchclips.core.models import Run, Sermon
+from churchclips.export.render import BROWSER_CODECS, probe_codec
+from churchclips.ingest import AudioError, find_ffmpeg
+from churchclips.review.service import REJECT_REASONS, load_run, sermon_map_of
+from churchclips.web.app import templates
+from churchclips.web.routes.common import ffprobe_path, not_found, session_for, settings_of
+
+router = APIRouter()
+
+
+@router.get("/", response_class=HTMLResponse)
+def sermons(request: Request) -> HTMLResponse:
+    with session_for(request) as session:
+        rows = []
+        for sermon in session.scalars(select(Sermon).order_by(Sermon.id.desc())):
+            run = session.scalars(
+                select(Run)
+                .where(Run.sermon_id == sermon.id, Run.status == "succeeded")
+                .order_by(Run.id.desc())
+            ).first()
+            shown = sum(1 for c in run.candidates if c.rank) if run else 0
+            approved = sum(1 for c in run.candidates if c.status == "approved") if run else 0
+            rows.append({"sermon": sermon, "run": run, "shown": shown, "approved": approved})
+        return templates.TemplateResponse(request, "sermons.html", {"rows": rows})
+
+
+def _codec(request: Request, sermon: Sermon) -> str | None:
+    """Read the video codec once, the first time the sermon is reviewed."""
+    if sermon.video_codec is None and Path(sermon.source_path).is_file():
+        try:
+            ffprobe = ffprobe_path(find_ffmpeg(settings_of(request)))
+            sermon.video_codec = probe_codec(ffprobe, Path(sermon.source_path)) or "unknown"
+        except (AudioError, OSError):
+            return None
+    return sermon.video_codec
+
+
+@router.get("/sermons/{sermon_id}", response_class=HTMLResponse)
+def review(request: Request, sermon_id: int, run: int | None = None) -> HTMLResponse:
+    with session_for(request) as session:
+        try:
+            view = load_run(session, sermon_id, run)
+        except LookupError:
+            raise not_found("Sermon") from None
+        sermon = view.sermon
+        codec = _codec(request, sermon)
+        session.commit()
+        video_exists = Path(sermon.source_path).is_file()
+        needs_proxy = (
+            video_exists
+            and codec not in BROWSER_CODECS
+            and not (sermon.proxy_path and Path(sermon.proxy_path).is_file())
+        )
+        jobs = request.app.state.jobs
+        context = {
+            "view": view,
+            "sermon": sermon,
+            "big_idea": sermon_map_of(view.run).big_idea if view.run else None,
+            "video_exists": video_exists,
+            "needs_proxy": needs_proxy,
+            "codec": codec,
+            "reasons": REJECT_REASONS,
+            "proxy_job": jobs.find("proxy", str(sermon.id)),
+            "export_job": jobs.find("export", str(view.run.id)) if view.run else None,
+            "approved": sum(1 for c in view.run.candidates if c.status == "approved")
+            if view.run
+            else 0,
+        }
+        return templates.TemplateResponse(request, "review.html", context)

@@ -1,0 +1,59 @@
+{% set edited = c.edited_start_index is not none %}
+{% set first = c.edited_start_index if c.edited_start_index is not none else c.start_index %}
+{% set last = c.edited_end_index if c.edited_end_index is not none else c.end_index %}
+<article id="cand-{{ c.id }}" class="card candidate {{ c.status }}">
+  <div class="head">
+    {% if c.rank %}<span class="rank">{{ c.rank }}</span>{% endif %}
+    <span>{{ c.start_time | tc }} – {{ c.end_time | tc }}</span>
+    {% if c.start_time is not none %}<span>{{ "%.1f" | format(c.end_time - c.start_time) }} s</span>{% endif %}
+    <span class="pill kind">{{ c.kind }}</span>
+    {% if c.status == "approved" %}<span class="pill ok">Approved</span>
+    {% elif c.status == "rejected" %}<span class="pill no">Rejected</span>{% endif %}
+    {% if edited %}<span class="pill">nudged</span>{% endif %}
+  </div>
+  <div class="title">{{ c.title }}</div>
+  <p class="why">{{ c.why }}</p>
+  {% if error %}<p class="notice no">{{ error }}</p>{% endif %}
+  {% if c.failed_check %}<p class="notice no">Fails a check: {{ c.failed_check }}</p>{% endif %}
+  {% if c.left_out and not c.failed_check %}<p class="small muted">Left out: {{ c.left_out }}</p>{% endif %}
+  {% if c.decision_reason %}<p class="small muted">{{ c.decision_reason }}</p>{% endif %}
+  {% if c.scores %}<p class="scores">Cold read: stands alone {{ c.scores.standalone }}/5 · hook {{ c.scores.hook }}/5 · payoff {{ c.scores.payoff }}/5{% if c.misread_risk and c.misread_risk != "none" %} · misread risk {{ c.misread_risk }}{% endif %}</p>{% endif %}
+  {% for f in c.flags %}<span class="pill warn">{{ f }}</span>{% endfor %}
+  <details {% if open %}open{% endif %}>
+    <summary>Transcript, sentences {{ first }}–{{ last }}{% if c.gist %} · what a first-time listener hears{% endif %}</summary>
+    {% if c.gist %}<p class="small"><em>{{ c.gist }}</em></p>{% endif %}
+    <div class="text">{{ c.text }}</div>
+  </details>
+  <div class="actions">
+    {% if c.start_time is not none %}
+    <button class="play" data-start="{{ c.start_time }}" data-end="{{ c.end_time }}" data-label="{{ c.title }} · {{ c.start_time | tc }} – {{ c.end_time | tc }}">▶ Play</button>
+    {% endif %}
+    {% if c.status == "proposed" %}
+    <form hx-post="/candidates/{{ c.id }}/decide" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML">
+      <input type="hidden" name="action" value="approve">
+      <button class="primary" {% if c.failed_check %}disabled title="Fix the failed check first"{% endif %}>Approve</button>
+    </form>
+    <form hx-post="/candidates/{{ c.id }}/decide" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML">
+      <input type="hidden" name="action" value="reject">
+      <select name="reason" aria-label="Why reject">
+        <option value="">Reject because…</option>
+        {% for key, label in reasons.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+      </select>
+      <input type="text" name="note" placeholder="Note (needed for Other)" size="16">
+      <button>Reject</button>
+    </form>
+    {% else %}
+    <form hx-post="/candidates/{{ c.id }}/decide" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML">
+      <input type="hidden" name="action" value="undo"><button>Undo</button>
+    </form>
+    {% endif %}
+    {% if c.start_time is not none %}
+    <span class="nudge">Start
+      {% for d, label in [(-1, "−1"), (1, "+1")] %}<button class="mini" hx-post="/candidates/{{ c.id }}/nudge" hx-vals='{"edge": "start", "delta": {{ d }}}' hx-target="#cand-{{ c.id }}" hx-swap="outerHTML" title="Move the start by one sentence">{{ label }}</button>{% endfor %}
+    </span>
+    <span class="nudge">End
+      {% for d, label in [(-1, "−1"), (1, "+1")] %}<button class="mini" hx-post="/candidates/{{ c.id }}/nudge" hx-vals='{"edge": "end", "delta": {{ d }}}' hx-target="#cand-{{ c.id }}" hx-swap="outerHTML" title="Move the end by one sentence">{{ label }}</button>{% endfor %}
+    </span>
+    {% endif %}
+  </div>
+</article>

@@ -1,14 +1,109 @@
 from __future__ import annotations
 
+import csv
+import io
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from churchclips import __version__
+from churchclips.core.database import make_engine, make_session_factory, upgrade_database
+from churchclips.core.models import CandidateRow, Run, Sermon, Transcript
+from churchclips.core.models import Sentence as SentenceRow
 from churchclips.core.settings import Settings
+from churchclips.export.render import render_clip
+from churchclips.finder.llm_finder import LLMFinder
+from churchclips.finder.service import run_and_store
 from churchclips.web.app import create_app
+from tests.finder_fixture import recorded, synthetic_sentences
+
+VIDEO = bytes(range(256)) * 400  # stands in for a video file: only bytes are served
 
 
 def client(settings: Settings) -> TestClient:
-    return TestClient(create_app(settings))
+    return TestClient(create_app(settings), base_url="http://127.0.0.1")
+
+
+def seed(settings: Settings, tmp_path: Path) -> tuple[int, int]:
+    """A synthetic sermon with a recorded finder run. Returns (sermon id, run id)."""
+    upgrade_database(settings)
+    video = tmp_path / "sermon.mp4"
+    video.write_bytes(VIDEO)
+    engine = make_engine(settings)
+    try:
+        sessions = make_session_factory(engine)
+        with sessions.begin() as session:
+            sermon = Sermon(
+                title="Synthetic sermon",
+                source_path=str(video),
+                file_hash="ab" * 32,
+                file_size=len(VIDEO),
+                duration_seconds=400.0,
+                video_codec="h264",
+            )
+            sermon.transcripts.append(
+                Transcript(
+                    engine="fake",
+                    model="fake",
+                    settings={},
+                    language="en",
+                    words=[],
+                    transcribe_seconds=1.0,
+                    sentences=[
+                        SentenceRow(
+                            index=s.index,
+                            start=s.start,
+                            end=s.end,
+                            text=s.text,
+                            pause_before=s.pause_before,
+                            pause_after=s.pause_after,
+                            first_word=s.first_word,
+                            last_word=s.last_word,
+                        )
+                        for s in synthetic_sentences()
+                    ],
+                )
+            )
+            session.add(sermon)
+        with sessions() as session:
+            sermon = session.scalars(select(Sermon)).one()
+            stored = run_and_store(session, LLMFinder(settings, recorded()), sermon, shown=8)
+            return sermon.id, stored.run_id
+    finally:
+        engine.dispose()
+
+
+def candidate_id(settings: Settings, start: int, end: int) -> int:
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine)() as session:
+            return session.scalars(
+                select(CandidateRow.id).where(
+                    CandidateRow.start_index == start, CandidateRow.end_index == end
+                )
+            ).one()
+    finally:
+        engine.dispose()
+
+
+def candidate(settings: Settings, cid: int) -> CandidateRow:
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine)() as session:
+            c = session.get(CandidateRow, cid)
+            assert c is not None
+            session.expunge(c)
+            return c
+    finally:
+        engine.dispose()
+
+
+# --- basics ------------------------------------------------------------------------------
 
 
 def test_health(settings: Settings) -> None:
@@ -17,13 +112,19 @@ def test_health(settings: Settings) -> None:
     assert response.json() == {"status": "ok", "version": __version__}
 
 
-def test_index_loads_htmx_from_local_static(settings: Settings) -> None:
-    c = client(settings)
-    page = c.get("/")
+def test_empty_sermon_list_explains_how_to_start(settings: Settings) -> None:
+    page = client(settings).get("/")
     assert page.status_code == 200
-    assert "/static/htmx.min.js" in page.text
-    assert 'hx-get="/partials/status"' in page.text
-    assert c.get("/static/htmx.min.js").status_code == 200
+    assert "No sermons yet" in page.text
+    assert "/static/htmx.min.js" in page.text and "/static/app.css" in page.text
+
+
+def test_static_theme_and_fonts(settings: Settings) -> None:
+    c = client(settings)
+    css = c.get("/static/app.css").text
+    assert "--accent: #d4572a" in css and "prefers-color-scheme: dark" in css
+    assert c.get("/static/fonts/fraunces-latin-opsz-normal.woff2").status_code == 200
+    assert c.get("/static/review.js").status_code == 200
 
 
 def test_status_partial(settings: Settings) -> None:
@@ -31,3 +132,281 @@ def test_status_partial(settings: Settings) -> None:
     assert fragment.status_code == 200
     assert "anthropic" in fragment.text
     assert "<html" not in fragment.text
+
+
+# --- local-only protection ---------------------------------------------------------------
+
+
+def test_other_host_names_are_refused(settings: Settings) -> None:
+    app = create_app(settings)
+    assert TestClient(app, base_url="http://evil.example").get("/health").status_code == 403
+    assert TestClient(app, base_url="http://localhost").get("/health").status_code == 200
+
+
+def test_cross_site_posts_are_refused(settings: Settings, tmp_path: Path) -> None:
+    seed(settings, tmp_path)
+    cid = candidate_id(settings, 4, 9)
+    c = client(settings)
+    refused = c.post(
+        f"/candidates/{cid}/decide",
+        data={"action": "approve"},
+        headers={"Origin": "https://evil.example"},
+    )
+    assert refused.status_code == 403
+    assert candidate(settings, cid).status == "proposed"
+    same = c.post(
+        f"/candidates/{cid}/decide",
+        data={"action": "approve"},
+        headers={"Origin": "http://127.0.0.1:8000"},
+    )
+    assert same.status_code == 200
+
+
+# --- pages --------------------------------------------------------------------------------
+
+
+def test_sermon_list_and_review_page(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, run_id = seed(settings, tmp_path)
+    c = client(settings)
+    listing = c.get("/").text
+    assert "Synthetic sermon" in listing and f'href="/sermons/{sermon_id}"' in listing
+
+    page = c.get(f"/sermons/{sermon_id}").text
+    assert "Grace meets people before they are ready." in page  # big idea
+    order = [page.index(t) for t in ("The lighthouse keeper", "Who is really welcome?",
+                                     "Go in grace", "But he said yes")]  # fmt: skip
+    assert order == sorted(order)  # best first
+    assert 'class="why">Works alone: lighthouse.</p>' in page
+    assert "opens with a connective" in page
+    assert "4 other candidates" not in page  # 7 others: 4 failed checks, 3 left out
+    assert "7 other candidates" in page
+    assert "without its whole answer" in page
+    assert f'src="/media/sermons/{sermon_id}/video"' in page
+    assert f"/runs/{run_id}/clips.csv" in page
+    assert 'data-start="22.75"' in page  # cut point from the transcript
+
+
+def test_unknown_sermon(settings: Settings) -> None:
+    assert client(settings).get("/sermons/999").status_code == 404
+
+
+# --- video --------------------------------------------------------------------------------
+
+
+def test_video_supports_byte_ranges(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    c = client(settings)
+    url = f"/media/sermons/{sermon_id}/video"
+    whole = c.get(url)
+    assert whole.status_code == 200 and whole.content == VIDEO
+    assert whole.headers["content-type"] == "video/mp4"
+    part = c.get(url, headers={"Range": "bytes=100-199"})
+    assert part.status_code == 206
+    assert part.content == VIDEO[100:200]
+    assert part.headers["content-range"] == f"bytes 100-199/{len(VIDEO)}"
+    assert c.get(url, headers={"Range": f"bytes={len(VIDEO) + 10}-"}).status_code == 416
+    assert c.get("/media/sermons/999/video").status_code == 404
+
+
+def test_changed_or_missing_video_is_refused(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    c = client(settings)
+    (tmp_path / "sermon.mp4").write_bytes(VIDEO + b"more")
+    assert c.get(f"/media/sermons/{sermon_id}/video").status_code == 409
+    (tmp_path / "sermon.mp4").unlink()
+    assert c.get(f"/media/sermons/{sermon_id}/video").status_code == 404
+    assert "no longer at" in c.get(f"/sermons/{sermon_id}").text
+
+
+# --- decisions -----------------------------------------------------------------------------
+
+
+def test_approve_reject_and_undo(settings: Settings, tmp_path: Path) -> None:
+    seed(settings, tmp_path)
+    cid = candidate_id(settings, 4, 9)
+    c = client(settings)
+    response = c.post(f"/candidates/{cid}/decide", data={"action": "approve"})
+    card = response.text
+    assert "Approved" in card and "<html" not in card
+    assert response.headers["HX-Trigger"] == "decided"
+    assert candidate(settings, cid).status == "approved"
+    run_id = candidate(settings, cid).run_id
+    panel = c.get(f"/runs/{run_id}/export-panel").text
+    assert "1 approved" in panel and 'hx-trigger="decided from:body"' in panel
+
+    c.post(f"/candidates/{cid}/decide", data={"action": "undo"})
+    missing = c.post(f"/candidates/{cid}/decide", data={"action": "reject"}).text
+    assert "Choose why" in missing
+    other = c.post(f"/candidates/{cid}/decide", data={"action": "reject", "reason": "other"}).text
+    assert "Say why" in other
+    c.post(
+        f"/candidates/{cid}/decide",
+        data={"action": "reject", "reason": "weak_ending", "note": "trails off"},
+    )
+    row = candidate(settings, cid)
+    assert (row.status, row.decision_reason) == ("rejected", "Weak ending: trails off")
+
+
+def test_failed_check_cant_be_approved(settings: Settings, tmp_path: Path) -> None:
+    seed(settings, tmp_path)
+    cid = candidate_id(settings, 18, 23)  # setup without its answer
+    card = client(settings).post(f"/candidates/{cid}/decide", data={"action": "approve"}).text
+    assert "t approve: plays setup" in card
+    assert candidate(settings, cid).status == "proposed"
+
+
+def test_nudge_rechecks_and_uses_transcript_times(settings: Settings, tmp_path: Path) -> None:
+    seed(settings, tmp_path)
+    sentences = synthetic_sentences()
+    c = client(settings)
+
+    # 18-23 plays the setup (20-21) without its answer (22-24); one more sentence fixes it.
+    cid = candidate_id(settings, 18, 23)
+    card = c.post(f"/candidates/{cid}/nudge", data={"edge": "end", "delta": 1}).text
+    row = candidate(settings, cid)
+    assert (row.edited_start_index, row.edited_end_index) == (18, 24)
+    assert row.failed_check is None
+    assert row.end_time == pytest.approx(sentences[24].end + 0.25)
+    assert row.text.endswith(sentences[24].text)
+    assert "nudged" in card and "Fails a check" not in card
+    assert c.post(f"/candidates/{cid}/decide", data={"action": "approve"}).status_code == 200
+    assert candidate(settings, cid).status == "approved"
+
+    # Moving the end back undoes the fix, re-checks and un-approves.
+    c.post(f"/candidates/{cid}/nudge", data={"edge": "end", "delta": -1})
+    row = candidate(settings, cid)
+    assert row.status == "proposed"
+    assert "without its whole answer" in (row.failed_check or "")
+    assert row.edited_start_index is None  # back to the original proposal
+
+
+def test_nudge_limits(settings: Settings, tmp_path: Path) -> None:
+    seed(settings, tmp_path)
+    cid = candidate_id(settings, 56, 59)
+    c = client(settings)
+    past = c.post(f"/candidates/{cid}/nudge", data={"edge": "end", "delta": 1}).text
+    assert "past the start or end" in past
+    for _ in range(3):
+        c.post(f"/candidates/{cid}/nudge", data={"edge": "end", "delta": -1})
+    empty = c.post(f"/candidates/{cid}/nudge", data={"edge": "end", "delta": -1}).text
+    assert "at least one sentence" in empty
+
+
+# --- export --------------------------------------------------------------------------------
+
+
+def approve(settings: Settings, *ranges: tuple[int, int]) -> None:
+    c = client(settings)
+    for r in ranges:
+        c.post(f"/candidates/{candidate_id(settings, *r)}/decide", data={"action": "approve"})
+
+
+def test_cut_list_json_and_csv(settings: Settings, tmp_path: Path) -> None:
+    _, run_id = seed(settings, tmp_path)
+    approve(settings, (56, 59), (4, 9))
+    c = client(settings)
+    data = c.get(f"/runs/{run_id}/clips.json")
+    assert "attachment" in data.headers["content-disposition"]
+    clips = json.loads(data.text)["clips"]
+    assert [(x["number"], x["first_sentence"], x["last_sentence"]) for x in clips] == [
+        (1, 4, 9),
+        (2, 56, 59),
+    ]  # in sermon order
+    first = clips[0]
+    assert first["start"] == "00:00:22.8" and first["title"] == "The lighthouse keeper"
+    assert first["file"] == "01-the-lighthouse-keeper.mp4"
+    assert first["text"].startswith("Have you ever met a lighthouse keeper?")
+    rows = list(csv.DictReader(io.StringIO(c.get(f"/runs/{run_id}/clips.csv").text)))
+    assert [r["number"] for r in rows] == ["1", "2"]
+    assert rows[1]["kind"] == "closing"
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not on PATH")
+def test_render_clip_is_frame_accurate(tmp_path: Path) -> None:
+    ffmpeg = Path(shutil.which("ffmpeg") or "ffmpeg")
+    source = tmp_path / "src.mp4"
+    subprocess.run(
+        [
+            str(ffmpeg), "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=25",
+            "-f", "lavfi", "-i", "sine=frequency=440", "-t", "6", "-c:v", "libx264",
+            "-c:a", "aac", "-shortest", str(source),
+        ],
+        check=True,
+    )  # fmt: skip
+    out = render_clip(ffmpeg, source, 1.24, 4.36, tmp_path / "clip.mp4")
+    probe = subprocess.run(
+        [
+            str(ffmpeg.with_name("ffprobe")), "-v", "error", "-select_streams", "v:0",
+            "-count_frames", "-show_entries", "stream=nb_read_frames,width,height",
+            "-of", "json", str(out),
+        ],
+        capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    stream = json.loads(probe.stdout)["streams"][0]
+    assert (stream["width"], stream["height"]) == (320, 180)  # shape kept
+    assert abs(int(stream["nb_read_frames"]) - round(3.12 * 25)) <= 1
+
+
+def test_mp4_export_job(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, run_id = seed(settings, tmp_path)
+    approve(settings, (4, 9))
+    cuts: list[tuple[float, float, str]] = []
+
+    def fake_render(ffmpeg, source, start, end, dest):  # type: ignore[no-untyped-def]
+        cuts.append((start, end, dest.name))
+        dest.write_bytes(b"mp4")
+        return dest
+
+    monkeypatch.setattr("churchclips.export.render.render_clip", fake_render)
+    monkeypatch.setattr("churchclips.web.routes.export.find_ffmpeg", lambda s: Path("ffmpeg"))
+    c = client(settings)
+    started = c.post(f"/runs/{run_id}/export").text
+    job_id = int(started.split("/jobs/")[1].split('"')[0]) if "/jobs/" in started else None
+    import time
+
+    for _ in range(50):
+        if job_id is None or "Working" not in c.get(f"/jobs/{job_id}").text:
+            break
+        time.sleep(0.05)
+    final = c.get(f"/jobs/{job_id}").text if job_id else started
+    assert "1 clips and the cut list" in final
+    assert cuts == [(pytest.approx(22.75), pytest.approx(55.75), "01-the-lighthouse-keeper.mp4")]
+    out = settings.paths.data_dir / "exports" / f"synthetic-sermon-run{run_id}"
+    assert {p.name for p in out.iterdir()} == {
+        "clips.json",
+        "clips.csv",
+        "01-the-lighthouse-keeper.mp4",
+    }
+
+
+def test_export_with_nothing_approved_fails_clearly(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from churchclips.export.render import RenderError, export_run
+
+    _, run_id = seed(settings, tmp_path)
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine)() as session:
+            run = session.get(Run, run_id)
+            with pytest.raises(RenderError, match="No approved clips"):
+                export_run(run, tmp_path / "out")
+    finally:
+        engine.dispose()
+
+
+def test_cli_export_cut_list(settings: Settings, tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    from churchclips.cli import app
+
+    seed(settings, tmp_path)
+    runner = CliRunner()
+    nothing = runner.invoke(app, ["export", "ab" * 6])
+    assert nothing.exit_code == 1 and "No approved clips" in nothing.output
+    approve(settings, (4, 9))
+    result = runner.invoke(app, ["export", "ab" * 6, "--out", str(tmp_path / "cut")])
+    assert result.exit_code == 0, result.output
+    assert sorted(p.name for p in (tmp_path / "cut").iterdir()) == ["clips.csv", "clips.json"]

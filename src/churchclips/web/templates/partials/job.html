@@ -1,0 +1,12 @@
+{% if job %}
+<div class="job small" {% if job.status == "running" %}hx-get="/jobs/{{ job.id }}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+  {% if job.status == "running" %}
+  <div class="bar"><span style="width: {{ (job.progress * 100) | round(0) }}%"></span></div>
+  <span class="muted">Working… {{ job.message }}</span>
+  {% elif job.status == "done" %}
+  <p class="notice" style="background: var(--okbg); color: var(--ok)">{{ job.message or "Done." }}</p>
+  {% else %}
+  <p class="notice no">{{ job.message }}</p>
+  {% endif %}
+</div>
+{% endif %}

@@ -27,6 +27,10 @@ class Sermon(Base):
     file_size: Mapped[int] = mapped_column(Integer)
     audio_path: Mapped[str | None] = mapped_column(Text)
     duration_seconds: Mapped[float | None] = mapped_column(Float)
+    video_codec: Mapped[str | None] = mapped_column(String(50))
+    """Read with ffprobe the first time the review page opens."""
+    proxy_path: Mapped[str | None] = mapped_column(Text)
+    """A 720p H.264 copy for browsers, made only when the original won't play in one."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     transcripts: Mapped[list[Transcript]] = relationship(
@@ -127,6 +131,7 @@ class Run(Base):
     seconds: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
+    sermon: Mapped[Sermon] = relationship()
     sermon_map: Mapped[SermonMapRow | None] = relationship(
         back_populates="run", cascade="all, delete-orphan", uselist=False
     )
