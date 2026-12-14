@@ -59,8 +59,8 @@ def test_cpu_threads() -> None:
 
 def test_vocabulary_prompt() -> None:
     assert vocabulary_prompt(TranscribeSettings()) is None
-    s = TranscribeSettings(vocabulary=["Bethany", " Isaiah ", ""])
-    assert vocabulary_prompt(s) == "Bethany, Isaiah."
+    s = TranscribeSettings(vocabulary=["Galilee", " Isaiah ", ""])
+    assert vocabulary_prompt(s) == "Galilee, Isaiah."
 
 
 class FakeWhisperModel:
@@ -107,7 +107,7 @@ def test_faster_whisper_call(
     fake_model: type[FakeWhisperModel], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     stub_span(monkeypatch, (0.4, 1.8))
-    settings = TranscribeSettings(device="cpu", cpu_threads=4, vocabulary=["Bethany"])
+    settings = TranscribeSettings(device="cpu", cpu_threads=4, vocabulary=["Galilee"])
     result = FasterWhisperTranscriber(settings).transcribe(np.zeros(16_000, np.float32))
 
     assert fake_model.created == {
@@ -120,7 +120,7 @@ def test_faster_whisper_call(
     assert called["samples"] == 16_000
     assert called["beam_size"] == 5
     assert called["word_timestamps"] is True
-    assert called["initial_prompt"] == "Bethany."
+    assert called["initial_prompt"] == "Galilee."
     assert called["language"] == "en"
     # trim_ends: only the span from first to last speech, times on the original timeline.
     assert called["clip_timestamps"] == [0.4, 1.8]
@@ -136,7 +136,7 @@ def test_faster_whisper_call(
         "en",
     )
     assert result.settings["compute_type"] == "int8"
-    assert result.settings["initial_prompt"] == "Bethany."
+    assert result.settings["initial_prompt"] == "Galilee."
     assert result.settings["speech_span"] == [0.4, 1.8]
 
 
