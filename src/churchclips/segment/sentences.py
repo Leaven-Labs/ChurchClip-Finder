@@ -132,3 +132,33 @@ def format_timecode(seconds: float) -> str:
     minutes, rest = divmod(rest, 600)
     secs, tenth = divmod(rest, 10)
     return f"{hours:02d}:{minutes:02d}:{secs:02d}.{tenth}"
+
+
+def parse_timecode(value: str | float | int) -> float:
+    """``HH:MM:SS(.s)``, ``MM:SS(.s)`` or plain seconds -> seconds.
+
+    Raises ValueError for anything else, including minutes or seconds of 60 or more
+    after a colon.
+    """
+    if isinstance(value, bool):
+        raise ValueError(f"not a time: {value!r}")
+    if isinstance(value, int | float):
+        seconds = float(value)
+    else:
+        parts = value.strip().split(":")
+        if not 1 <= len(parts) <= 3 or any(not p.strip() for p in parts):
+            raise ValueError(f"not a time: {value!r} (use HH:MM:SS.s, MM:SS.s or seconds)")
+        try:
+            numbers = [float(p) for p in parts]
+        except ValueError:
+            raise ValueError(
+                f"not a time: {value!r} (use HH:MM:SS.s, MM:SS.s or seconds)"
+            ) from None
+        if any(n >= 60 for n in numbers[1:]) or (len(parts) == 3 and numbers[1] != int(numbers[1])):
+            raise ValueError(f"not a time: {value!r} (minutes and seconds must be under 60)")
+        seconds = 0.0
+        for n in numbers:
+            seconds = seconds * 60 + n
+    if seconds < 0 or seconds != seconds:  # negative or NaN
+        raise ValueError(f"not a time: {value!r}")
+    return seconds

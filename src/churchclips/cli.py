@@ -81,6 +81,7 @@ def transcribe(
     status = "cached, not transcribed again" if summary.cached else "transcribed"
     duration = format_timecode(summary.duration_seconds) if summary.duration_seconds else "unknown"
     typer.echo(f"Sermon {summary.sermon_id}: {summary.title} ({status})")
+    typer.echo(f"  hash        {summary.file_hash[:12]}")
     typer.echo(f"  length      {duration}")
     typer.echo(f"  engine      {summary.engine} {summary.model}")
     typer.echo(f"  words       {summary.words}")
@@ -103,10 +104,116 @@ def find(
 
 @app.command("eval")
 def eval_(
+    ctx: typer.Context,
     golden_dir: Annotated[Path, typer.Argument(help="Folder of golden-set YAML files.")],
+    finder: Annotated[
+        Literal["baseline"], typer.Option(help="Finder to score. M3 adds the LLM finder.")
+    ] = "baseline",
+    shown: Annotated[
+        int | None,
+        typer.Option(min=1, help="Candidates shown per sermon. Default: from config (8)."),
+    ] = None,
 ) -> None:
-    """Score the finder against the golden set."""
-    _not_yet("M2")
+    """Score a finder against the golden set and write a markdown report."""
+    from churchclips.eval import BaselineFinder, GoldenError
+    from churchclips.eval.report import summary_rows
+    from churchclips.eval.runner import run_eval
+
+    settings = _settings(ctx)
+    k = shown or settings.finder.candidates_shown
+    chosen = BaselineFinder(settings.clips.target_seconds, settings.clips.max_seconds)
+    try:
+        outcome = run_eval(settings, golden_dir, chosen, shown=k)
+    except GoldenError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+
+    for s in outcome.sermons:
+        if s.skipped:
+            typer.echo(f"Skipped {s.id}: {s.skipped}", err=True)
+    if not outcome.scored:
+        typer.echo("No golden sermon could be scored.", err=True)
+        raise typer.Exit(code=1)
+    typer.echo(f"{finder}: found@{k}")
+    for sermon, total, found_count, rate in summary_rows(outcome):
+        typer.echo(f"  {sermon:<24} {found_count:>3} of {total:<3} {rate:>5}")
+    typer.echo(f"Run {outcome.run_id}. Report: {outcome.report_path}")
+
+
+@app.command()
+def sentences(
+    ctx: typer.Context,
+    sermon: Annotated[str, typer.Argument(help="Sermon video, or its hash (12+ characters).")],
+) -> None:
+    """Print a transcribed sermon as numbered, timecoded sentences."""
+    from churchclips.core.database import make_engine, make_session_factory, upgrade_database
+    from churchclips.core.sermons import SermonNotFound, find_sermon
+    from churchclips.eval.runner import sentences_of
+    from churchclips.segment import format_timecode
+
+    settings = _settings(ctx)
+    upgrade_database(settings)
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine)() as session:
+            try:
+                found = find_sermon(session, sermon)
+            except SermonNotFound as exc:
+                typer.echo(str(exc), err=True)
+                raise typer.Exit(code=1) from exc
+            rows = sentences_of(found)
+            typer.echo(f"# {found.title} ({found.file_hash[:12]})")
+            for s in rows:
+                typer.echo(
+                    f"{s.index:4d}  {format_timecode(s.start)} - {format_timecode(s.end)}  {s.text}"
+                )
+    finally:
+        engine.dispose()
+
+
+golden_app = typer.Typer(help="Golden-set files: the clips a person would have picked.")
+app.add_typer(golden_app, name="golden")
+
+
+@golden_app.command("new")
+def golden_new(
+    ctx: typer.Context,
+    sermon: Annotated[str, typer.Argument(help="Sermon video, or its hash (12+ characters).")],
+    sermon_id: Annotated[
+        str, typer.Option("--id", help="Neutral id and file name, e.g. the date: 2026-11-29.")
+    ],
+    folder: Annotated[Path, typer.Option("--dir", help="Golden-set folder.")] = Path("golden"),
+) -> None:
+    """Write a golden-file skeleton for a transcribed sermon."""
+    import re
+
+    from churchclips.core.database import make_engine, make_session_factory, upgrade_database
+    from churchclips.core.sermons import SermonNotFound, find_sermon
+    from churchclips.eval.golden import golden_skeleton
+
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", sermon_id):
+        typer.echo("--id may use letters, digits, '.', '_' and '-' only.", err=True)
+        raise typer.Exit(code=2)
+    target = folder / f"{sermon_id}.yaml"
+    if target.exists():
+        typer.echo(f"{target} already exists; not overwriting it.", err=True)
+        raise typer.Exit(code=1)
+
+    settings = _settings(ctx)
+    upgrade_database(settings)
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine)() as session:
+            try:
+                file_hash = find_sermon(session, sermon).file_hash
+            except SermonNotFound as exc:
+                typer.echo(str(exc), err=True)
+                raise typer.Exit(code=1) from exc
+    finally:
+        engine.dispose()
+    folder.mkdir(parents=True, exist_ok=True)
+    target.write_text(golden_skeleton(sermon_id, file_hash), encoding="utf-8")
+    typer.echo(f"Wrote {target}. Add the clips you would pick; see golden/README.md.")
 
 
 @app.command()

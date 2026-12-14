@@ -14,7 +14,7 @@ runner = CliRunner()
 def test_help_lists_commands() -> None:
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0
-    for command in ("transcribe", "find", "eval", "serve"):
+    for command in ("transcribe", "find", "eval", "serve", "sentences", "golden"):
         assert command in result.output
 
 
@@ -28,7 +28,6 @@ def test_version() -> None:
     ("args", "milestone"),
     [
         (["find", "sermon.mp4", "--provider", "anthropic"], "M3"),
-        (["eval", "golden"], "M2"),
     ],
 )
 def test_placeholders_say_not_implemented(args: list[str], milestone: str) -> None:

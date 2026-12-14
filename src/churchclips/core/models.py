@@ -76,3 +76,24 @@ class Sentence(Base):
     last_word: Mapped[int] = mapped_column(Integer)
 
     transcript: Mapped[Transcript] = relationship(back_populates="sentences")
+
+
+class EvalRun(Base):
+    """One ``churchclips eval`` run: which finder, with what settings, and how it scored."""
+
+    __tablename__ = "eval_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    finder: Mapped[str] = mapped_column(String(100))
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON)
+    """Shown count, match threshold, clip lengths, model and prompt versions when used."""
+    golden_dir: Mapped[str] = mapped_column(Text)
+    sermons: Mapped[int] = mapped_column(Integer)
+    """Golden sermons scored (skipped ones are in results)."""
+    golden_clips: Mapped[int] = mapped_column(Integer)
+    found: Mapped[int] = mapped_column(Integer)
+    found_at_k: Mapped[float | None] = mapped_column(Float)
+    results: Mapped[dict[str, Any]] = mapped_column(JSON)
+    """Per sermon: counts, miss and surprise time ranges, or why it was skipped."""
+    report_path: Mapped[str | None] = mapped_column(Text)

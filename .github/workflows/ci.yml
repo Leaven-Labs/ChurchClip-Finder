@@ -1,7 +1,10 @@
 name: CI
 
+# Pull requests run CI once, through pull_request. Pushes to other branches would run
+# the same matrix a second time, and macOS minutes cost 10x on a private repository.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
