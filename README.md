@@ -88,7 +88,24 @@ set `provider = "openai_compatible"` and the model name under
 `[llm.openai_compatible]`, or pass `--provider openai_compatible --model NAME`.
 Nothing leaves the building. Reasoning models need a large output budget
 (`max_tokens = 64000` by default, a ceiling the model rarely reaches), so load the
-model in LM Studio with a context length of at least 80k. A built-in model download
-is planned (ROADMAP M3.5).
+model in LM Studio with a context length of at least 80k.
+
+**The built-in model.** Without LM Studio, the app can download and run a local
+model itself:
+
+```
+uv run churchclips llm install       # recommends a model for this computer, then downloads it
+uv run churchclips llm list          # what's installed
+uv run churchclips llm remove ID     # free the disk space again
+```
+
+`llm install` looks at the computer's memory (shared GPU memory on Apple
+Silicon, or an NVIDIA card's), keeps about 8 GB free for the system, Whisper and
+the app, and recommends the best model that fits: Qwen4 35B-A3B (needs a 64 GB
+machine), Gemma 4 31B, Gemma 4 12B or Gemma 4 E4B. It asks before downloading
+llama.cpp's `llama-server` and the model (5-36 GB, checksums verified) to the
+app-data folder, then shows the two config lines that switch the finder to it
+(`provider = "builtin"`). The server runs only while the finder needs it, on
+127.0.0.1.
 
 Status: M1 (transcripts), M2 (golden set and evaluation) and M3 (the finder) done.

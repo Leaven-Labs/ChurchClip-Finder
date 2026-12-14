@@ -6,6 +6,7 @@
 [paths]
 data_dir = "data"
 # database = "data/churchclips.db"
+# models_dir = "..."          # built-in models; default: the app-data folder
 
 [transcribe]
 provider = "faster_whisper"   # or mlx_whisper (Apple Silicon, needs the mlx extra)
@@ -42,7 +43,7 @@ coldread = "v1"
 consistency = "v1"
 
 [llm]
-provider = "anthropic"        # or openai_compatible (LM Studio, Ollama)
+provider = "anthropic"        # or openai_compatible (LM Studio, Ollama), or builtin
 
 # Claude credentials: `ant auth login` (Console sign-in) or ANTHROPIC_API_KEY.
 [llm.anthropic]
@@ -58,6 +59,14 @@ model = ""                    # the model name the server shows
 max_tokens = 64000            # a ceiling; reasoning models can think for 30k+ tokens.
                               # Load the model in LM Studio with a context of 80k or more.
 timeout_seconds = 1800
+
+# The built-in local model (`churchclips llm install` chooses and downloads it).
+[llm.builtin]
+model = ""                    # e.g. gemma-4-12b-qat
+context = 81920               # the transcript plus max_tokens must fit
+max_tokens = 64000
+reasoning_budget = -1         # cap on thinking tokens; -1 = no cap
+# server_build = "windows-x64-vulkan"   # default: chosen for this computer
 
 # US dollars per million tokens, for cost estimates.
 [llm.prices.claude-sonnet-5-5]

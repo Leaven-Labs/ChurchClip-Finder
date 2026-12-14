@@ -25,7 +25,11 @@ def get_provider(
         from churchclips.llm.openai_compatible import Local
 
         return Local(settings.llm.openai_compatible, model)
-    raise LLMError(f"Unknown LLM provider {which!r}: use anthropic or openai_compatible.")
+    if which == "builtin":
+        from churchclips.llm.builtin import Builtin
+
+        return Builtin(settings, model)
+    raise LLMError(f"Unknown LLM provider {which!r}: use anthropic, openai_compatible or builtin.")
 
 
 def estimate_cost(prices: dict[str, ModelPrice], model: str, usage: Usage) -> float | None:

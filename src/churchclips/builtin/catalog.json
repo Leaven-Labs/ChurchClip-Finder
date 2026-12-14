@@ -1,0 +1,158 @@
+{
+ "_comment": "Pinned downloads for `churchclips llm install`. Models are listed best first. Update by adding new pinned entries; never change a hash in place.",
+ "server": {
+  "name": "llama.cpp llama-server",
+  "tag": "b13269",
+  "license": "MIT",
+  "builds": {
+   "macos-arm64": {
+    "description": "Apple Silicon (Metal)",
+    "files": [
+     {
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13269/llama-b13269-bin-macos-arm64.tar.gz",
+      "sha256": "49f83d844a8cdeb0466e40c6abc5cc3c360c890643d8836b3b6c498f55344aaf",
+      "size": 17542085
+     }
+    ]
+   },
+   "windows-x64-cuda": {
+    "description": "Windows with an NVIDIA GPU (CUDA 12.4)",
+    "files": [
+     {
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13269/llama-b13269-bin-win-cuda-12.4-x64.zip",
+      "sha256": "ed10ef113d381b33a4aa66efdfacf762e43c47030b986d100893683ac771887b",
+      "size": 410465320
+     },
+     {
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13269/cudart-llama-bin-win-cuda-12.4-x64.zip",
+      "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
+      "size": 391443627
+     }
+    ]
+   },
+   "windows-x64-vulkan": {
+    "description": "Windows with an AMD or Intel GPU (Vulkan)",
+    "files": [
+     {
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13269/llama-b13269-bin-win-vulkan-x64.zip",
+      "sha256": "54d8616d3d0578d1244d015a2a8c3402da8acff10c6e5be25f439ba4f4ff48d9",
+      "size": 30464111
+     }
+    ]
+   },
+   "windows-x64-cpu": {
+    "description": "Windows, CPU only",
+    "files": [
+     {
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13269/llama-b13269-bin-win-cpu-x64.zip",
+      "sha256": "a3e2427a5b3ad338328836e5a1567b3b93a0ac03a80551a3dc129255c45e5a8a",
+      "size": 27236400
+     }
+    ]
+   },
+   "linux-x64-cuda": {
+    "description": "Linux with an NVIDIA GPU (CUDA 12.8)",
+    "files": [
+     {
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13269/llama-b13269-bin-ubuntu-cuda-12.8-x64.tar.gz",
+      "sha256": "ae51d5135440cf6f2030bb29013586048ae3d5b62f188456bdbfaa243b8af486",
+      "size": 253495183
+     }
+    ]
+   },
+   "linux-x64-vulkan": {
+    "description": "Linux with a GPU (Vulkan)",
+    "files": [
+     {
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13269/llama-b13269-bin-ubuntu-vulkan-x64.tar.gz",
+      "sha256": "465c994ed7210f3ed7ab4d79e7469e60dca1adb2bb48bbdb3cc7605629699ebc",
+      "size": 28712795
+     }
+    ]
+   },
+   "linux-x64-cpu": {
+    "description": "Linux, CPU only",
+    "files": [
+     {
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13269/llama-b13269-bin-ubuntu-x64.tar.gz",
+      "sha256": "b959b714177c61bd86e0bb227c930513e592ca2d27b84b35dbc81bf879e02bd4",
+      "size": 24235618
+     }
+    ]
+   },
+   "linux-arm64-cpu": {
+    "description": "Linux on ARM, CPU only",
+    "files": [
+     {
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13269/llama-b13269-bin-ubuntu-arm64.tar.gz",
+      "sha256": "45320ecbf1ace1bc87180f19fde7ee93c3b098a6cad04eaaa88909e3d31c9a53",
+      "size": 19735043
+     }
+    ]
+   }
+  }
+ },
+ "models": [
+  {
+   "id": "qwen4-35b-a3b",
+   "name": "Qwen4 35B-A3B (Q4_K_M)",
+   "family": "Qwen 4",
+   "repo": "lmstudio-community/Qwen4-35B-A3B-GGUF",
+   "revision": "bfb8d610311d828f233e15a756c7e99210ec1bf2",
+   "file": "Qwen4-35B-A3B-Q4_K_M.gguf",
+   "sha256": "f471cd0986419792f35f7f8459f710490375c91eec7960a3a72bbde8fd50b88b",
+   "size": 36078191840,
+   "license": "Apache-2.0",
+   "memory_gb": 42.0,
+   "memory_measured": false,
+   "notes": "Tested on three sermons in M3 (through LM Studio): all three produced candidates. Slow: 17-33 minutes per sermon.",
+   "url": "https://huggingface.co/lmstudio-community/Qwen4-35B-A3B-GGUF/resolve/bfb8d610311d828f233e15a756c7e99210ec1bf2/Qwen4-35B-A3B-Q4_K_M.gguf"
+  },
+  {
+   "id": "gemma-4-31b",
+   "name": "Gemma 4 31B (Q4_0)",
+   "family": "Gemma 4",
+   "repo": "ggml-org/gemma-4-31B-it-GGUF",
+   "revision": "f39d380138390ea246513ff0f087352f3cfc3a1b",
+   "file": "gemma-4-31B-it-Q4_0.gguf",
+   "sha256": "031dc1c5fa9c5a0abbf3c39c5173fb2af65f5ac2dc2a090268561d3c72dcd834",
+   "size": 17992313088,
+   "license": "Apache-2.0",
+   "memory_gb": 30.0,
+   "memory_measured": false,
+   "notes": "Not yet tested on sermons.",
+   "url": "https://huggingface.co/ggml-org/gemma-4-31B-it-GGUF/resolve/f39d380138390ea246513ff0f087352f3cfc3a1b/gemma-4-31B-it-Q4_0.gguf"
+  },
+  {
+   "id": "gemma-4-12b-qat",
+   "name": "Gemma 4 12B QAT (Q4_0)",
+   "family": "Gemma 4",
+   "repo": "lmstudio-community/gemma-4-12B-it-QAT-GGUF",
+   "revision": "aaec3dd9d1012557147a627142759994d1fd8d37",
+   "file": "gemma-4-12B-it-QAT-Q4_0.gguf",
+   "sha256": "f568ac5de71c8fcac5d5794494388ad94db9e18b4368ca897e21b30d2448eeec",
+   "size": 6975879008,
+   "license": "Apache-2.0",
+   "memory_gb": 15.0,
+   "memory_measured": true,
+   "notes": "Tested on one sermon on an Apple M2 Max (32 GB): 13 minutes, peak memory about 15 GB, 7 clips shown; 5 of its 15 proposals were over 45 seconds.",
+   "url": "https://huggingface.co/lmstudio-community/gemma-4-12B-it-QAT-GGUF/resolve/aaec3dd9d1012557147a627142759994d1fd8d37/gemma-4-12B-it-QAT-Q4_0.gguf"
+  },
+  {
+   "id": "gemma-4-e4b",
+   "name": "Gemma 4 E4B (Q4_0)",
+   "family": "Gemma 4",
+   "repo": "ggml-org/gemma-4-E4B-it-GGUF",
+   "revision": "8903cb408c7df39cde2ed15fac397e6d7be92951",
+   "file": "gemma-4-E4B-it-Q4_0.gguf",
+   "sha256": "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2",
+   "size": 4590807392,
+   "license": "Apache-2.0",
+   "memory_gb": 7.0,
+   "memory_measured": true,
+   "last_resort": true,
+   "notes": "Small: expect weaker clips. Tested on one sermon on an Apple M2 Max: 4 minutes, peak memory about 7 GB, 6 clips shown; 9 of its 15 proposals failed the checks (lengths, muddled setup ranges).",
+   "url": "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/8903cb408c7df39cde2ed15fac397e6d7be92951/gemma-4-E4B-it-Q4_0.gguf"
+  }
+ ]
+}
