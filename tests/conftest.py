@@ -13,6 +13,10 @@ def _isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("CHURCHCLIPS_CONFIG", raising=False)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.chdir(tmp_path)
+    # Never look at (or download into) the real models folder.
+    monkeypatch.setattr(
+        "churchclips.core.settings.default_models_dir", lambda: tmp_path / "app-models"
+    )
 
 
 @pytest.fixture

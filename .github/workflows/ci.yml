@@ -1,11 +1,16 @@
 name: CI
 
 # Pull requests run CI once, through pull_request. Pushes to other branches would run
-# the same matrix a second time, and macOS minutes cost 10x on a private repository.
+# the same matrix a second time.
+#
+# macOS runs only when started by hand ("Run workflow" on the Actions tab): macOS
+# minutes cost 10x on a private repository and the budget is limited. Every change is
+# tested on the development Mac before it is pushed (CLAUDE.md, Testing).
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        os: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["macos-latest", "windows-latest", "ubuntu-latest"]') || fromJSON('["windows-latest", "ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7

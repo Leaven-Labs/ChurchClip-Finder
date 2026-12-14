@@ -283,6 +283,7 @@ Each milestone ends in something usable on its own.
 - Evaluate Claude vs one local model vs the baseline on the golden set.
 
 ### M3.5 — Built-in local model
+*Built: `churchclips llm install`, `llm list`, `llm remove` and `provider = "builtin"`. Catalog: Qwen4 35B-A3B, Gemma 4 31B, Gemma 4 12B QAT and Gemma 4 E4B, pinned with checksums.*
 For churches without LM Studio: the app downloads and runs a local model itself.
 - `churchclips llm install` offers a small catalog of local models (for example Gemma 4 and Qwen 4 family sizes), each with its download size, memory need, license and checksum.
 - It recommends one from the machine's specs (total RAM, unified memory on Apple Silicon, NVIDIA VRAM, free disk), leaving headroom for Whisper (about 3.5 GB), the app and the OS.

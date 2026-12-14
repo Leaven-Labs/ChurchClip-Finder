@@ -43,6 +43,22 @@ class _Section(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+def default_models_dir() -> Path:
+    """Mac: ~/Library/Application Support/ChurchClips/models; Windows:
+    %LOCALAPPDATA%\\ChurchClips\\models; elsewhere: ~/.local/share/churchclips/models."""
+    import sys
+
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "ChurchClips" / "models"
+    if sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA")
+        root = Path(base) if base else Path.home() / "AppData" / "Local"
+        return root / "ChurchClips" / "models"
+    base = os.environ.get("XDG_DATA_HOME")
+    root = Path(base) if base else Path.home() / ".local" / "share"
+    return root / "churchclips" / "models"
+
+
 class PathSettings(_Section):
     data_dir: Path = Path("data")
     database: Path | None = None
@@ -51,6 +67,14 @@ class PathSettings(_Section):
     @property
     def database_path(self) -> Path:
         return self.database if self.database is not None else self.data_dir / "churchclips.db"
+
+    models_dir: Path | None = None
+    """Built-in local models and the llama.cpp server (5-36 GB each). Defaults to the
+    platform's app-data folder, outside the project."""
+
+    @property
+    def models_path(self) -> Path:
+        return self.models_dir if self.models_dir is not None else default_models_dir()
 
 
 class TranscribeSettings(_Section):
@@ -144,6 +168,23 @@ class OpenAICompatibleSettings(_Section):
     timeout_seconds: float = Field(default=1800, gt=0)
 
 
+class BuiltinSettings(_Section):
+    model: str = ""
+    """A model id from `churchclips llm install`, such as gemma-4-12b-qat."""
+    context: int = Field(default=81_920, ge=4096)
+    """Context the server allocates: the transcript plus max_tokens must fit."""
+    max_tokens: int = Field(default=64_000, ge=256)
+    reasoning_budget: int = Field(default=-1, ge=-1)
+    """Cap on thinking tokens for reasoning models; -1 is no cap."""
+    gpu_layers: int = Field(default=999, ge=0)
+    """Layers offloaded to the GPU; 0 runs on the CPU only."""
+    server_build: str | None = None
+    """Override the llama-server build, such as windows-x64-vulkan. Default: chosen
+    from this machine."""
+    startup_timeout_seconds: float = Field(default=600, gt=0)
+    timeout_seconds: float = Field(default=3600, gt=0)
+
+
 class ModelPrice(_Section):
     """US dollars per million tokens."""
 
@@ -156,9 +197,10 @@ class ModelPrice(_Section):
 
 
 class LLMSettings(_Section):
-    provider: Literal["anthropic", "openai_compatible"] = "anthropic"
+    provider: Literal["anthropic", "openai_compatible", "builtin"] = "anthropic"
     anthropic: AnthropicSettings = AnthropicSettings()
     openai_compatible: OpenAICompatibleSettings = OpenAICompatibleSettings()
+    builtin: BuiltinSettings = BuiltinSettings()
     prices: dict[str, ModelPrice] = Field(
         default_factory=lambda: {
             "claude-sonnet-5-5": ModelPrice(
@@ -258,6 +300,7 @@ def _resolve_paths(settings: Settings, base_dir: Path) -> Settings:
         update={
             "data_dir": _resolve(settings.paths.data_dir, base_dir),
             "database": _resolve(settings.paths.database, base_dir),
+            "models_dir": _resolve(settings.paths.models_dir, base_dir),
         }
     )
     transcribe = settings.transcribe.model_copy(

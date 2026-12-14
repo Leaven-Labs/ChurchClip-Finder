@@ -84,6 +84,13 @@ def transcribe(
     typer.echo(f"  took        {summary.transcribe_seconds:.0f} s to transcribe")
 
 
+def _close(provider: object) -> None:
+    """Stop anything a provider started (the built-in model's server)."""
+    close = getattr(provider, "close", None)
+    if callable(close):
+        close()
+
+
 def _llm_finder(settings: Settings, provider: str | None, model: str | None):  # type: ignore[no-untyped-def]
     from churchclips.finder.llm_finder import LLMFinder
     from churchclips.llm import LLMError, get_provider
@@ -100,7 +107,7 @@ def find(
     ctx: typer.Context,
     target: Annotated[str, typer.Argument(help="Sermon video, or its hash (12+ characters).")],
     provider: Annotated[
-        Literal["anthropic", "openai_compatible"] | None,
+        Literal["anthropic", "openai_compatible", "builtin"] | None,
         typer.Option(help="LLM provider. Default: from config."),
     ] = None,
     model: Annotated[str | None, typer.Option(help="Model name. Default: from config.")] = None,
@@ -147,6 +154,7 @@ def find(
                 raise typer.Exit(code=1) from exc
     finally:
         engine.dispose()
+        _close(finder.provider)
 
     if stored.finder_run is None:
         typer.echo(f"Run {stored.run_id} failed: {stored.error}", err=True)
@@ -196,7 +204,7 @@ def eval_(
         Literal["baseline", "llm"], typer.Option(help="Finder to score.")
     ] = "baseline",
     provider: Annotated[
-        Literal["anthropic", "openai_compatible"] | None,
+        Literal["anthropic", "openai_compatible", "builtin"] | None,
         typer.Option(help="LLM provider for --finder llm. Default: from config."),
     ] = None,
     model: Annotated[
@@ -226,6 +234,8 @@ def eval_(
     except GoldenError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
+    finally:
+        _close(getattr(chosen, "provider", None))
 
     for s in outcome.sermons:
         if s.skipped:
@@ -285,19 +295,192 @@ app.add_typer(llm_app, name="llm")
 def llm_check(
     ctx: typer.Context,
     provider: Annotated[
-        Literal["anthropic", "openai_compatible"] | None,
+        Literal["anthropic", "openai_compatible", "builtin"] | None,
         typer.Option(help="Default: from config."),
     ] = None,
     model: Annotated[str | None, typer.Option(help="Default: from config.")] = None,
 ) -> None:
     """Check that the model can be reached and accepts our credentials (no charge)."""
+    from churchclips.core.log import setup_logging
     from churchclips.llm import LLMError, get_provider
 
+    setup_logging()
+    chosen = None
     try:
-        typer.echo(get_provider(_settings(ctx), provider, model).check())
+        chosen = get_provider(_settings(ctx), provider, model)
+        typer.echo(chosen.check())
     except LLMError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
+    finally:
+        _close(chosen)
+
+
+@llm_app.command("install")
+def llm_install(
+    ctx: typer.Context,
+    model: Annotated[
+        str | None, typer.Argument(help="Model id. Default: the recommended one.")
+    ] = None,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Download without asking.")] = False,
+    build: Annotated[
+        str | None,
+        typer.Option(help="llama-server build, e.g. windows-x64-vulkan. Default: detected."),
+    ] = None,
+) -> None:
+    """Recommend a local model for this computer, then download it and llama.cpp's server."""
+    from churchclips.builtin.catalog import load_catalog
+    from churchclips.builtin.download import DownloadError
+    from churchclips.builtin.hardware import detect, platform_key
+    from churchclips.builtin.install import (
+        InstallError,
+        install_model,
+        install_server,
+        installed_models,
+    )
+    from churchclips.builtin.recommend import recommend
+
+    settings = _settings(ctx)
+    models_dir = settings.paths.models_path
+    catalog = load_catalog()
+    machine = detect(models_dir)
+    installed = {i.model.id for i in installed_models(models_dir, catalog)}
+    fits, choice, why = recommend(catalog, machine, installed)
+
+    typer.echo(f"This computer: {machine.describe()}")
+    typer.echo("")
+    typer.echo(f"  {'Model':<17} {'Download':>9}  {'Needs':>7}  Fit")
+    for fit in fits:
+        m = fit.model
+        mark = "*" if choice and fit.model.id == choice.model.id else " "
+        done = " (installed)" if m.id in installed else ""
+        need = ("" if m.memory_measured else "~") + f"{m.memory_gb:.0f} GB"
+        typer.echo(
+            f"{mark} {m.id:<17} {m.size_gb:>6.1f} GB  {need:>7}  {fit.status}: {fit.reason}{done}"
+        )
+    typer.echo("")
+    typer.echo(why)
+    for fit in fits:
+        if fit.model.notes:
+            typer.echo(f"  {fit.model.id}: {fit.model.notes}")
+    typer.echo("~ = estimated. All models are licensed Apache-2.0; llama.cpp is MIT.")
+
+    target = model or (choice.model.id if choice else None)
+    if target is None:
+        raise typer.Exit(code=1)
+    picked = next((f for f in fits if f.model.id == target), None)
+    if picked is None:
+        typer.echo(f"Unknown model {target!r}.", err=True)
+        raise typer.Exit(code=2)
+    if not picked.usable and picked.model.id not in installed:
+        typer.echo(f"{target} won't run well here ({picked.reason}).", err=True)
+        if not yes and not typer.confirm("Download it anyway?", default=False):
+            raise typer.Exit(code=1)
+    server_build = build or settings.llm.builtin.server_build or platform_key(machine)
+    if server_build is None:
+        typer.echo("There is no llama-server build for this computer.", err=True)
+        raise typer.Exit(code=1)
+    size = picked.model.size_gb
+    if picked.model.id not in installed and not yes:
+        prompt = (
+            f"Download {picked.model.name} ({size:.1f} GB) and llama-server "
+            f"({server_build}) to {models_dir}?"
+        )
+        if not typer.confirm(prompt, default=True):
+            raise typer.Exit(code=1)
+
+    try:
+        with _progress_bar("llama-server") as tick:
+            install_server(models_dir, catalog, server_build, tick)
+        with _progress_bar(picked.model.id) as tick:
+            install_model(models_dir, picked.model, tick)
+    except (DownloadError, InstallError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo("")
+    typer.echo(f"Installed {picked.model.name}. To use it, put this in churchclips.toml:")
+    typer.echo("")
+    typer.echo("  [llm]")
+    typer.echo('  provider = "builtin"')
+    typer.echo("")
+    typer.echo("  [llm.builtin]")
+    typer.echo(f'  model = "{picked.model.id}"')
+    if server_build != platform_key(machine):
+        typer.echo(f'  server_build = "{server_build}"')
+    typer.echo("")
+    typer.echo("Then check it with: churchclips llm check")
+
+
+class _ProgressBar:
+    def __init__(self, label: str) -> None:
+        self.label = label
+        self.bar = None
+        self.last = 0
+
+    def __call__(self, done: int, total: int) -> None:
+        if self.bar is None:
+            self.bar = typer.progressbar(length=total, label=self.label)
+            self.bar.__enter__()
+        self.bar.update(done - self.last)
+        self.last = done
+
+    def close(self) -> None:
+        if self.bar is not None:
+            self.bar.__exit__(None, None, None)
+
+
+class _progress_bar:
+    def __init__(self, label: str) -> None:
+        self.tick = _ProgressBar(label)
+
+    def __enter__(self) -> _ProgressBar:
+        return self.tick
+
+    def __exit__(self, *exc: object) -> None:
+        self.tick.close()
+
+
+@llm_app.command("list")
+def llm_list(ctx: typer.Context) -> None:
+    """Show the built-in models installed on this computer."""
+    from churchclips.builtin.catalog import load_catalog
+    from churchclips.builtin.install import installed_models
+
+    settings = _settings(ctx)
+    found = installed_models(settings.paths.models_path, load_catalog())
+    if not found:
+        typer.echo("No built-in models installed. See: churchclips llm install")
+        return
+    current = settings.llm.builtin.model
+    for item in found:
+        mark = " (in use)" if item.model.id == current else ""
+        typer.echo(f"{item.model.id:<17} {item.size_gb:5.1f} GB  {item.path}{mark}")
+
+
+@llm_app.command("remove")
+def llm_remove(
+    ctx: typer.Context,
+    model: Annotated[str, typer.Argument(help="Model id to delete from this computer.")],
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Delete without asking.")] = False,
+) -> None:
+    """Delete a downloaded built-in model to free disk space."""
+    from churchclips.builtin.catalog import load_catalog
+    from churchclips.builtin.install import remove_model
+
+    settings = _settings(ctx)
+    entry = load_catalog().model(model)
+    if entry is None:
+        typer.echo(f"Unknown model {model!r}.", err=True)
+        raise typer.Exit(code=2)
+    if not yes and not typer.confirm(
+        f"Delete {entry.name} ({entry.size_gb:.1f} GB)? It can be downloaded again later.",
+        default=False,
+    ):
+        raise typer.Exit(code=1)
+    if remove_model(settings.paths.models_path, entry):
+        typer.echo(f"Deleted {entry.name}.")
+    else:
+        typer.echo(f"{entry.name} was not installed.")
 
 
 golden_app = typer.Typer(help="Golden-set files: the clips a person would have picked.")
