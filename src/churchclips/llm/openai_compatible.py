@@ -46,6 +46,15 @@ class Local:
                 return json.load(response)
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")[:300] if exc.fp else ""
+            if "context" in detail.lower() and (
+                "length" in detail.lower() or "exceed" in detail.lower()
+            ):
+                raise LLMError(
+                    "The local model's context is too small for this sermon plus "
+                    f"max_tokens ({self.settings.max_tokens}). In LM Studio, load the model "
+                    "with a larger context length (80k or more), or lower "
+                    f"llm.openai_compatible.max_tokens. Server said: {detail}"
+                ) from None
             raise LLMError(f"The local model server answered {exc.code}: {detail}") from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise LLMError(

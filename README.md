@@ -87,6 +87,8 @@ retries it on its default fallback model (`refusal_fallback = false` under
 set `provider = "openai_compatible"` and the model name under
 `[llm.openai_compatible]`, or pass `--provider openai_compatible --model NAME`.
 Nothing leaves the building. Reasoning models need a large output budget
-(`max_tokens = 32000` by default). A built-in model download is planned (ROADMAP M3.5).
+(`max_tokens = 64000` by default, a ceiling the model rarely reaches), so load the
+model in LM Studio with a context length of at least 80k. A built-in model download
+is planned (ROADMAP M3.5).
 
 Status: M1 (transcripts), M2 (golden set and evaluation) and M3 (the finder) done.
