@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Sermons</h1>
+{% if not rows %}
+<div class="card">
+  <p>No sermons yet. Transcribe one and find its clips:</p>
+  <pre class="small">uv run churchclips transcribe "path/to/sermon.mp4"
+uv run churchclips find "path/to/sermon.mp4"</pre>
+</div>
+{% else %}
+<table class="list">
+  <thead><tr><th>Sermon</th><th>Length</th><th>Latest run</th><th>Shown</th><th>Approved</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td><strong>{{ r.sermon.title }}</strong><div class="muted small">{{ r.sermon.file_hash[:12] }}</div></td>
+    <td>{{ r.sermon.duration_seconds | tc }}</td>
+    <td>{% if r.run %}{{ r.run.model }}<div class="muted small">{{ r.run.created_at.strftime("%Y-%m-%d %H:%M") }}</div>{% else %}<span class="muted">not run yet</span>{% endif %}</td>
+    <td>{{ r.shown }}</td>
+    <td>{% if r.approved %}<span class="pill ok">{{ r.approved }}</span>{% else %}0{% endif %}</td>
+    <td>{% if r.run %}<a class="button" href="/sermons/{{ r.sermon.id }}">Review</a>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

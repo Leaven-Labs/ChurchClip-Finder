@@ -1,34 +1,66 @@
-"""The review page. Phase 1 binds to 127.0.0.1 by default and never publishes anything."""
+"""The review page. Binds to 127.0.0.1 by default and never publishes anything."""
 
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from churchclips import __version__
+from churchclips.core.database import make_engine, make_session_factory, upgrade_database
 from churchclips.core.settings import Settings, load_settings
+from churchclips.segment import format_timecode
+from churchclips.web.jobs import Jobs
 
 WEB_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=WEB_DIR / "templates")
+templates.env.filters["tc"] = lambda s: format_timecode(s) if s is not None else "–"  # noqa: RUF001
+
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _hostname(value: str) -> str:
+    return (urlsplit(f"//{value}").hostname or "").lower()
+
+
+def allowed_hosts(settings: Settings) -> set[str] | None:
+    """Hostnames the page answers to; None when bound to every interface."""
+    host = settings.web.host
+    if host in ("0.0.0.0", "::"):
+        return None
+    return LOCAL_HOSTS | {host.lower()}
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings if settings is not None else load_settings()
+    upgrade_database(settings)
     app = FastAPI(title="ChurchClips Finder", version=__version__)
     app.state.settings = settings
+    app.state.sessions = make_session_factory(make_engine(settings))
+    app.state.jobs = Jobs()
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
+    hosts = allowed_hosts(settings)
+
+    @app.middleware("http")
+    async def local_only(request: Request, call_next):  # type: ignore[no-untyped-def]
+        """Refuse requests for another host name (DNS rebinding) and form posts sent by
+        other web sites (cross-site requests)."""
+        host = _hostname(request.headers.get("host", ""))
+        if hosts is not None and host not in hosts:
+            return PlainTextResponse("Unknown host.", status_code=403)
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            origin = request.headers.get("origin")
+            if origin and _hostname(urlsplit(origin).netloc) != host:
+                return PlainTextResponse("Cross-site request refused.", status_code=403)
+        return await call_next(request)
 
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok", "version": __version__}
-
-    @app.get("/", response_class=HTMLResponse)
-    def index(request: Request) -> HTMLResponse:
-        return templates.TemplateResponse(request, "index.html", {"version": __version__})
 
     @app.get("/partials/status", response_class=HTMLResponse)
     def status(request: Request) -> HTMLResponse:
@@ -43,4 +75,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             },
         )
 
+    from churchclips.web.routes import actions, export, media, pages
+
+    for module in (pages, media, actions, export):
+        app.include_router(module.router)
     return app

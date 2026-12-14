@@ -529,6 +529,54 @@ def golden_new(
 
 
 @app.command()
+def export(
+    ctx: typer.Context,
+    sermon: Annotated[str, typer.Argument(help="Sermon video, or its hash (12+ characters).")],
+    mp4: Annotated[bool, typer.Option("--mp4", help="Also cut an MP4 per approved clip.")] = False,
+    run: Annotated[int | None, typer.Option(help="Run id. Default: the latest one.")] = None,
+    out: Annotated[
+        Path | None, typer.Option(help="Folder. Default: data/exports/<sermon>-run<id>.")
+    ] = None,
+) -> None:
+    """Export the approved clips: a cut list (JSON, CSV) and, with --mp4, the clips."""
+    from churchclips.core.database import make_engine, make_session_factory, upgrade_database
+    from churchclips.core.sermons import SermonNotFound, find_sermon
+    from churchclips.export.render import RenderError, export_dir, export_run
+    from churchclips.ingest import AudioError, find_ffmpeg
+    from churchclips.review.service import load_run
+
+    settings = _settings(ctx)
+    upgrade_database(settings)
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine)() as session:
+            try:
+                found = find_sermon(session, sermon)
+            except SermonNotFound as exc:
+                typer.echo(str(exc), err=True)
+                raise typer.Exit(code=1) from exc
+            view = load_run(session, found.id, run)
+            if view.run is None:
+                typer.echo("That sermon has no finished run.", err=True)
+                raise typer.Exit(code=1)
+            folder = out or export_dir(settings.paths.data_dir, view.run)
+
+            def progress(done: int, total: int, name: str) -> None:
+                if done < total:
+                    typer.echo(f"  cutting {done + 1} of {total}: {name}")
+
+            try:
+                ffmpeg = find_ffmpeg(settings) if mp4 else None
+                files = export_run(view.run, folder, ffmpeg, progress)
+            except (RenderError, AudioError) as exc:
+                typer.echo(str(exc), err=True)
+                raise typer.Exit(code=1) from exc
+    finally:
+        engine.dispose()
+    typer.echo(f"Wrote {len(files)} files to {folder}")
+
+
+@app.command()
 def serve(
     ctx: typer.Context,
     host: Annotated[str | None, typer.Option(help="Default: from config (127.0.0.1).")] = None,

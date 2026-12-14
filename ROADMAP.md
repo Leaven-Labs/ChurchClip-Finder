@@ -292,6 +292,7 @@ For churches without LM Studio: the app downloads and runs a local model itself.
 - The catalog's recommendations are the local models that score well on the golden set in M3's eval.
 
 ### M4 — Review page and export
+*Built: review page (`churchclips serve`), approve/reject with reasons, sentence nudges with re-checks, JSON/CSV cut lists and frame-accurate MP4s (`churchclips export`). Accent: coral `#d4572a`.*
 - The review page and exports described in 4.8.
 
 ### M5 — Learns the church's taste
