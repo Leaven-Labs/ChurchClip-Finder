@@ -364,3 +364,17 @@ def test_each_step_shows_how_long_it_has_run() -> None:
     assert running_for(job) == "3 min 05 s"
     step(job, "A: Proposing clips (2 of 3)")
     assert running_for(job).endswith(" s") and "min" not in running_for(job)
+
+
+def test_the_page_api_exposes_only_its_methods() -> None:
+    """pywebview hands every public attribute of the API object to the page and walks
+    into it on each page load; the window must stay private."""
+    import inspect
+
+    from churchclips.desktop import Api
+
+    api = Api()
+    api._window = object()
+    public = [n for n in dir(api) if not n.startswith("_")]
+    assert public == ["choose_video"]
+    assert all(inspect.ismethod(getattr(api, n)) for n in public)

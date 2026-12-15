@@ -83,14 +83,17 @@ class Api:
     """What the pages can ask of the app (window.pywebview.api in JavaScript)."""
 
     def __init__(self) -> None:
-        self.window = None
+        # Private on purpose: pywebview exposes every public attribute to the page and
+        # walks into it on each page load. A public window made it walk the whole
+        # window object from a background thread on every navigation.
+        self._window = None
 
     def choose_video(self) -> str | None:
         import webview
 
-        if self.window is None:
+        if self._window is None:
             return None
-        picked = self.window.create_file_dialog(
+        picked = self._window.create_file_dialog(
             webview.FileDialog.OPEN, directory=str(Path.home() / "Movies"), file_types=VIDEO_TYPES
         )
         return str(picked[0]) if picked else None
@@ -118,10 +121,18 @@ def run(settings: Settings) -> None:
 
     api = Api()
     webview.settings["ALLOW_DOWNLOADS"] = True
-    api.window = webview.create_window(
+    window = webview.create_window(
         APP_NAME, url, js_api=api, width=1280, height=900, min_size=(800, 600)
     )
-    api.window.events.loaded += lambda: listen_for_drops(api.window)  # each page
+    api._window = window
+
+    def on_loaded() -> None:  # each page
+        try:
+            listen_for_drops(window)
+        except Exception:  # a page left mid-load: drops work again on the next page
+            log.exception("Couldn't listen for dropped files on this page")
+
+    window.events.loaded += on_loaded
     try:
         webview.start(private_mode=False)
     finally:
