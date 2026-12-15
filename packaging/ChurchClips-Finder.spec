@@ -65,5 +65,7 @@ app = BUNDLE(
         "NSHighResolutionCapable": True,
         "NSRequiresAquaSystemAppearance": False,
         "LSApplicationCategoryType": "public.app-category.video",
+        "NSLocalNetworkUsageDescription": "ChurchClips Finder connects to LM Studio on "
+        "another computer on your network, when you choose it to find clips.",
     },
 )

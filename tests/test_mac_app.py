@@ -187,7 +187,7 @@ def test_lm_studio_unreachable_is_explained(monkeypatch: pytest.MonkeyPatch) -> 
 
     monkeypatch.setattr(model_status.urllib.request, "urlopen", refuse)
     options = client(load_settings()).get("/settings/model/lmstudio?lm_url=http://x:1234/v1").text
-    assert "Couldn't reach http://x:1234/v1" in options
+    assert "Nothing answered at http://x:1234/v1" in options  # refused: is the server on?
 
 
 def test_installing_a_builtin_model_runs_as_a_job(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -418,3 +418,42 @@ def test_adding_maps_transcribing_then_finding_onto_one_bar(
         seen.append(job.span[:2])  # type: ignore[index]
     assert seen[0][0] == pytest.approx(0.4) and seen[-1][1] == pytest.approx(1.0)
     assert all(earlier[1] == pytest.approx(later[0]) for earlier, later in itertools.pairwise(seen))
+
+
+@pytest.mark.parametrize(
+    ("typed", "url"),
+    [
+        ("192.0.2.10:1234", "http://192.0.2.10:1234/v1"),
+        ("192.0.2.10:1234/v1", "http://192.0.2.10:1234/v1"),
+        (" http://192.0.2.10:1234/v1/ ", "http://192.0.2.10:1234/v1"),
+        ("localhost:1234/", "http://localhost:1234/v1"),
+        ("https://lm.example.org/v1", "https://lm.example.org/v1"),
+    ],
+)
+def test_server_addresses_are_accepted_as_typed(typed: str, url: str) -> None:
+    from churchclips.web.model_status import normalize_base_url
+
+    assert normalize_base_url(typed) == url
+
+
+def test_loaded_lm_studio_models_come_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    from churchclips.web import model_status
+
+    answers = {
+        "http://x:1234/v1/models": {"data": [{"id": "a"}, {"id": "qwen4"}, {"id": "nomic-embed"}]},
+        "http://x:1234/api/v0/models": {
+            "data": [{"id": "a", "state": "not-loaded"}, {"id": "qwen4", "state": "loaded"}]
+        },
+    }
+    monkeypatch.setattr(model_status, "_get_json", lambda url, timeout: answers[url])
+    models = model_status.lmstudio_models("x:1234")
+    assert [(m.id, m.loaded) for m in models] == [("qwen4", True), ("a", False)]
+
+
+def test_unreachable_reasons_are_plain(monkeypatch: pytest.MonkeyPatch) -> None:
+    from churchclips.web.model_status import unreachable_reason
+
+    url = "http://192.0.2.10:1234/v1"
+    assert "start the server" in unreachable_reason(url, OSError("[Errno 61] Connection refused"))
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert "Local Network" in unreachable_reason(url, OSError("[Errno 65] No route to host"))

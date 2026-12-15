@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from html import escape
 
@@ -12,7 +13,13 @@ from churchclips.core.config_file import settings_file, update_config
 from churchclips.core.settings import SettingsError
 from churchclips.web.app import templates
 from churchclips.web.jobs import Job
-from churchclips.web.model_status import claude_signed_in, find_ant, lmstudio_models, status
+from churchclips.web.model_status import (
+    claude_signed_in,
+    find_ant,
+    lmstudio_models,
+    normalize_base_url,
+    status,
+)
 from churchclips.web.routes.common import settings_of
 
 router = APIRouter()
@@ -83,7 +90,7 @@ def save_model(
     if builtin_model:
         changes["llm.builtin"] = {"model": builtin_model}
     if lm_url.strip():
-        changes["llm.openai_compatible"] = {"base_url": lm_url.strip().rstrip("/")}
+        changes["llm.openai_compatible"] = {"base_url": normalize_base_url(lm_url)}
         if lm_model.strip():
             changes["llm.openai_compatible"]["model"] = lm_model.strip()
     if claude_model.strip():
@@ -120,21 +127,27 @@ def check_model(request: Request) -> HTMLResponse:
 
 @router.get("/settings/model/lmstudio", response_class=HTMLResponse)
 def lmstudio_options(request: Request, lm_url: str = "") -> HTMLResponse:
-    """The models an LM Studio (or other OpenAI-compatible) server offers, as options."""
-    url = (lm_url or settings_of(request).llm.openai_compatible.base_url).rstrip("/")
+    """The models an LM Studio (or other OpenAI-compatible) server offers, as options,
+    loaded ones first; a reason, in plain words, when it can't be reached."""
+    url = normalize_base_url(lm_url or settings_of(request).llm.openai_compatible.base_url)
     current = settings_of(request).llm.openai_compatible.model
     try:
-        names = lmstudio_models(url, timeout=5)
+        models = lmstudio_models(url, timeout=5)
     except OSError as exc:
         return HTMLResponse(
             f'<option value="{escape(current)}">{escape(current or "(none)")}</option>'
-            f"<option disabled>Couldn't reach {escape(url)}: {escape(str(exc))}</option>"
+            f"<option disabled>{escape(str(exc))}</option>",
+            headers={"HX-Trigger": json.dumps({"lmstudio-error": str(exc)})},
         )
+    if not models:
+        return HTMLResponse("<option disabled>LM Studio has no models yet</option>")
+    chosen = current if current in {m.id for m in models} else models[0].id
     options = "".join(
-        f'<option value="{escape(n)}"{" selected" if n == current else ""}>{escape(n)}</option>'
-        for n in names
+        f'<option value="{escape(m.id)}"{" selected" if m.id == chosen else ""}>'
+        f"{escape(m.id)}{'' if m.loaded in (True, None) else ' (not loaded yet)'}</option>"
+        for m in models
     )
-    return HTMLResponse(options or "<option disabled>No models loaded in LM Studio</option>")
+    return HTMLResponse(options, headers={"HX-Trigger": json.dumps({"lmstudio-ok": len(models)})})
 
 
 @router.post("/settings/model/install/{model_id}", response_class=HTMLResponse)
