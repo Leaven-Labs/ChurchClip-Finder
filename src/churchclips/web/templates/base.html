@@ -4,16 +4,49 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}ChurchClips Finder{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}">
+  <link rel="icon" href="{{ url_for('static', path='icon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}?v={{ app_version }}">
   <script src="{{ url_for('static', path='htmx.min.js') }}"></script>
 </head>
+{% set here = request.url.path %}
+{% macro navlink(href, label, on, icon, sub=False) -%}
+<a href="{{ href }}" class="{{ 'on' if on }}{{ ' sub' if sub }}"{% if on %} aria-current="page"{% endif %}>{% if icon %}{{ icon | safe }}{% endif %}{{ label }}</a>
+{%- endmacro %}
+{% set i_sermons %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor"/></svg>{% endset %}
+{% set i_add %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>{% endset %}
+{% set i_settings %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>{% endset %}
 <body>
-  <header class="top">
-    <a class="app" href="/">ChurchClips Finder</a>
-    <nav class="small"><a href="/">Sermons</a> · <a href="/golden">Golden set</a> · <a href="/settings">Settings</a></nav>
-    <span class="sub">Proposes clips; a person chooses. Nothing is posted from here.</span>
-  </header>
+<div class="frame">
+  <aside class="side">
+    <a class="brand" href="/">
+      <img src="{{ url_for('static', path='icon.svg') }}" alt="">
+      <span><b>ChurchClips Finder</b><small>{{ church_line() or "Sermon clips" }}</small></span>
+    </a>
+    <nav class="nav" aria-label="Pages">
+      {{ navlink("/", "Add a sermon", here in ("/", "/sermons/new"), i_add) }}
+      {{ navlink("/sermons", "Sermons", here == "/sermons" or (here.startswith("/sermons/") and here != "/sermons/new"), i_sermons) }}
+      {{ navlink("/settings", "Settings", here.startswith("/settings"), i_settings) }}
+      {% if here.startswith("/settings") %}
+      {{ navlink("/settings", "General", here == "/settings", "", True) }}
+      {{ navlink("/settings/models", "AI models", here.startswith("/settings/models"), "", True) }}
+      {% endif %}
+    </nav>
+    <div class="side-foot">
+      Version {{ app_version }}
+    </div>
+  </aside>
   <main>{% block content %}{% endblock %}</main>
-  {% block scripts %}{% endblock %}
+</div>
+<div id="drop-overlay" hidden>
+  <div class="drop-box">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>
+    <b class="in-app">Drop to add this sermon</b>
+    <b class="in-browser">Drag and drop works in the Mac app</b>
+    <span class="in-app muted">It's transcribed, then clips are found.</span>
+    <span class="in-browser muted">Here, use Add a sermon and the file's path.</span>
+  </div>
+</div>
+<script src="{{ url_for('static', path='drop.js') }}?v={{ app_version }}"></script>
+{% block scripts %}{% endblock %}
 </body>
 </html>

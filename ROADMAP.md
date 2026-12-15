@@ -315,7 +315,7 @@ For churches without LM Studio: the app downloads and runs a local model itself.
 - Marker export for the editor used for the weekly sermon edit.
 - Label each sermon with its church day using the `churchyear` package.
 - Offer approved clips to ChurchRadio Manager as short segments, through its clearance rules.
-- Mac app (signed and notarized) and Windows installer.
+- Mac app built (ad-hoc signed, with Add a sermon and model setup in the app); still to come: Developer ID signing and notarization, a Windows installer, and a GitHub release.
 
 ---
 

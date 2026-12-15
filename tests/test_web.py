@@ -113,7 +113,7 @@ def test_health(settings: Settings) -> None:
 
 
 def test_empty_sermon_list_explains_how_to_start(settings: Settings) -> None:
-    page = client(settings).get("/")
+    page = client(settings).get("/sermons")
     assert page.status_code == 200
     assert "No sermons yet" in page.text
     assert "/static/htmx.min.js" in page.text and "/static/app.css" in page.text
@@ -122,7 +122,8 @@ def test_empty_sermon_list_explains_how_to_start(settings: Settings) -> None:
 def test_static_theme_and_fonts(settings: Settings) -> None:
     c = client(settings)
     css = c.get("/static/app.css").text
-    assert "--accent: #d4572a" in css and "prefers-color-scheme: dark" in css
+    assert "--accent: #c9471f" in css and "prefers-color-scheme: dark" in css
+    assert c.get("/static/icon.svg").status_code == 200
     assert c.get("/static/fonts/fraunces-latin-opsz-normal.woff2").status_code == 200
     assert c.get("/static/review.js").status_code == 200
 
@@ -168,7 +169,7 @@ def test_cross_site_posts_are_refused(settings: Settings, tmp_path: Path) -> Non
 def test_sermon_list_and_review_page(settings: Settings, tmp_path: Path) -> None:
     sermon_id, run_id = seed(settings, tmp_path)
     c = client(settings)
-    listing = c.get("/").text
+    listing = c.get("/sermons").text
     assert "Synthetic sermon" in listing and f'href="/sermons/{sermon_id}"' in listing
 
     page = c.get(f"/sermons/{sermon_id}").text
@@ -215,7 +216,7 @@ def test_changed_or_missing_video_is_refused(settings: Settings, tmp_path: Path)
     assert c.get(f"/media/sermons/{sermon_id}/video").status_code == 409
     (tmp_path / "sermon.mp4").unlink()
     assert c.get(f"/media/sermons/{sermon_id}/video").status_code == 404
-    assert "no longer at" in c.get(f"/sermons/{sermon_id}").text
+    assert "has been removed from" in c.get(f"/sermons/{sermon_id}").text
 
 
 # --- decisions -----------------------------------------------------------------------------
@@ -410,3 +411,34 @@ def test_cli_export_cut_list(settings: Settings, tmp_path: Path) -> None:
     result = runner.invoke(app, ["export", "ab" * 6, "--out", str(tmp_path / "cut")])
     assert result.exit_code == 0, result.output
     assert sorted(p.name for p in (tmp_path / "cut").iterdir()) == ["clips.csv", "clips.json"]
+
+
+def test_home_is_add_a_sermon(settings: Settings) -> None:
+    page = client(settings).get("/").text
+    assert "Drag a sermon video here" in page
+    assert 'href="/golden"' not in page  # the golden set is for development, not the menu
+
+
+def test_removing_a_sermon_keeps_the_video(settings: Settings, tmp_path: Path) -> None:
+    from churchclips.core.models import Run, Sermon
+
+    sermon_id, _ = seed(settings, tmp_path)
+    c = client(settings)
+    with c.app.state.sessions() as session:  # type: ignore[attr-defined]
+        sermon = session.get(Sermon, sermon_id)
+        video = Path(sermon.source_path)
+        audio = settings.paths.data_dir / "audio" / "x.wav"
+        audio.parent.mkdir(parents=True, exist_ok=True)
+        audio.write_bytes(b"wav")
+        sermon.audio_path = str(audio)
+        session.commit()
+    video_existed = video.is_file()
+    assert "video removed" in c.get("/sermons").text or video_existed
+    r = c.post(f"/sermons/{sermon_id}/remove")
+    assert r.headers["HX-Redirect"] == "/sermons"
+    with c.app.state.sessions() as session:  # type: ignore[attr-defined]
+        assert session.get(Sermon, sermon_id) is None
+        assert session.query(Run).count() == 0
+    assert not audio.exists()  # the app's own copy is gone
+    assert video.is_file() == video_existed  # the video itself is never touched
+    assert c.post(f"/sermons/{sermon_id}/remove").status_code == 404

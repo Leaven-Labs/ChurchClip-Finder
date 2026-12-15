@@ -65,7 +65,7 @@ def test_settings_page_saves_and_applies(settings: Settings, tmp_path: Path) -> 
         data={"min_seconds": "20", "target_seconds": "40", "max_seconds": "60"},
     ).text
     assert "Saved." in saved and 'name="target_seconds" value="40"' in saved
-    assert "checked" not in saved  # learning stays off unless ticked
+    assert 'name="learn_from_decisions" value="true" >' in saved  # off unless ticked
     assert load_settings().clips.max_seconds == 60  # found again by the CLI
     assert c.app.state.settings.clips.max_seconds == 60  # applied without a restart  # type: ignore[attr-defined]
 
@@ -78,7 +78,7 @@ def test_settings_page_saves_and_applies(settings: Settings, tmp_path: Path) -> 
             "learn_from_decisions": "true",
         },
     ).text
-    assert "checked" in learning
+    assert 'name="learn_from_decisions" value="true" checked>' in learning
     assert load_settings().finder.learn_from_decisions is True
 
 

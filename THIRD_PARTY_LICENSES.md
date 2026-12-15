@@ -54,3 +54,25 @@ the preacher in vertical clips. MIT License:
 > HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
 > CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE
 > OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## ffmpeg (in the Mac app only)
+
+The Mac app contains an ffmpeg 7.1.1 built from the unchanged sources at
+https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz by `packaging/build_ffmpeg_mac.sh`, with
+no GPL or non-free parts (`--disable-autodetect`, no `--enable-gpl`). ffmpeg is licensed
+under the GNU Lesser General Public License 2.1 or later; its license text is inside the
+app at `Contents/Resources/ffmpeg/LICENSE-ffmpeg-LGPL-2.1.txt`. ChurchClips Finder runs
+it as a separate program.
+
+## pywebview (in the Mac app only)
+
+The app window uses pywebview (github.com/r0x0r/pywebview), BSD 3-Clause License,
+Copyright (c) 2014-2017, Roman Sirokov.
+
+## Python packages in the Mac app
+
+The app bundles the Python packages this project depends on (see `uv.lock`), each under
+its own license, including faster-whisper and CTranslate2 (MIT), onnxruntime (MIT),
+FastAPI and Starlette (MIT), Uvicorn (BSD-3-Clause), SQLAlchemy and Alembic (MIT),
+Pydantic (MIT), Pillow (MIT-CMU), PyAV (BSD-3-Clause, with its own LGPL ffmpeg
+libraries), and the Anthropic SDK (MIT).

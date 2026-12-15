@@ -260,7 +260,7 @@ class VerticalSettings(_Section):
     normalize_loudness: bool = True
     """Even out the volume for social platforms (-14 LUFS)."""
     follow_preacher: bool = True
-    """Move the 9:16 window with the preacher (face tracking) instead of holding it
+    """Move the 9:16 window with the speaker (face tracking) instead of holding it
     still. Each clip can switch it off."""
 
 

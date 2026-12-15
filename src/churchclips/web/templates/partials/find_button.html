@@ -1,0 +1,10 @@
+<div id="find-{{ sermon.id }}">
+  {% set fjob = find_job if find_job is defined else None %}
+  {% if fjob %}{% with job = fjob %}{% include "partials/job.html" %}{% endwith %}{% endif %}
+  {% if not fjob or fjob.status != "running" %}
+  <p class="actions">
+    <button class="primary" hx-post="/sermons/{{ sermon.id }}/find" hx-target="#find-{{ sermon.id }}" hx-swap="innerHTML">Find clips</button>
+    <span class="small muted">with {{ model_label }} · <a href="/settings/models">change</a></span>
+  </p>
+  {% endif %}
+</div>

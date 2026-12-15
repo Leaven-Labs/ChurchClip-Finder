@@ -30,7 +30,7 @@ Read `ROADMAP.md` for the plan. Work one milestone (or part of one) per session,
 - Before every push, run `uv run ruff check .`, `uv run ruff format --check .` and `uv run pytest` on the development Mac, and say so in the PR. CI runs Ubuntu and Windows automatically; macOS only when started by hand (GitHub minutes are limited).
 - No network and no model downloads in CI. Mock providers; use recorded transcripts and recorded LLM responses in `tests/fixtures/`.
 - Segmentation, validators, cut points, matching and metrics get unit tests with hand-built fixtures. Validator and ranking tests must include: a clip that starts with "But he…", a setup without its answer, a 46-second clip, overlapping candidates, and invalid JSON from the model.
-- The golden set is never committed: it lives in the data folder (`~/Movies/ChurchClips/golden/` by default) and is marked on the review app's Golden set page. `golden/` in the repo only documents the format.
+- The golden set is never committed: it lives in the data folder (`~/Movies/ChurchClips/golden/` by default) and is marked on the review app's golden set page at `/golden` (left out of the menu; only development uses it). `golden/` in the repo only documents the format.
 - When past decisions are used as prompt examples, never include examples from the sermon being evaluated.
 
 ## Commands
@@ -40,6 +40,8 @@ uv run churchclips transcribe <video>
 uv run churchclips find <video-or-sermon-id> [--provider anthropic|openai_compatible] [--model NAME]
 uv run churchclips eval [--finder llm] [--compare candidates=v2]
 uv run churchclips serve        # review page, binds to 127.0.0.1 by default
+uv run --extra app churchclips app   # the same pages in a Mac app window
+uv run --group build --extra app python packaging/build_mac.py   # build the .app and .dmg (after packaging/build_ffmpeg_mac.sh)
 uv run pytest
 uv run ruff check .
 ```

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import itertools
 import logging
+import math
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -22,6 +24,15 @@ class Job:
     progress: float = 0.0
     message: str = ""
     result: list[str] = field(default_factory=list)
+    link: str | None = None
+    """Where to go when the job is done (e.g. the new sermon's review page)."""
+    link_label: str = "Open"
+    stage_since: float = field(default_factory=time.monotonic)
+    span: tuple[float, float, float] | None = None
+    """The current step's share of the bar (start, end) and its usual length in seconds."""
+    """When the current step began (the page shows how long it has run)."""
+    needs_model: bool = False
+    """It failed because no model is set up or reachable: the page links to AI models."""
 
 
 class Jobs:
@@ -30,11 +41,16 @@ class Jobs:
         self._ids = itertools.count(1)
         self._lock = threading.Lock()
 
+    def all(self) -> list[Job]:
+        return list(self._jobs.values())
+
     def get(self, job_id: int) -> Job | None:
         return self._jobs.get(job_id)
 
     def find(self, kind: str, key: str) -> Job | None:
-        return next((j for j in self._jobs.values() if (j.kind, j.key) == (kind, key)), None)
+        """The latest job for this (a retry replaces an earlier, finished one)."""
+        matches = [j for j in self._jobs.values() if (j.kind, j.key) == (kind, key)]
+        return matches[-1] if matches else None
 
     def start(self, kind: str, key: str, work: Callable[[Job], None]) -> Job:
         with self._lock:
@@ -54,3 +70,37 @@ class Jobs:
 
         threading.Thread(target=run, daemon=True, name=f"{kind}-{job.id}").start()
         return job
+
+
+def step(
+    job: Job,
+    message: str,
+    start: float | None = None,
+    end: float | None = None,
+    expected: float = 120,
+) -> None:
+    """Show a new step on the page and restart its clock. With start and end, the step
+    covers that stretch of the progress bar."""
+    if message != job.message:
+        job.message = message
+        job.stage_since = time.monotonic()
+    if start is not None and end is not None:
+        job.progress = start
+        job.span = (start, end, expected) if end > start else None
+
+
+def shown_progress(job: Job) -> float:
+    """Where the bar stands: exact at each step's start, then easing toward the step's
+    end (never reaching it) until the step finishes, so a long step still moves."""
+    if job.status != "running":
+        return 1.0 if job.status == "done" else job.progress
+    if job.span is None:
+        return job.progress
+    start, end, expected = job.span
+    elapsed = max(0.0, time.monotonic() - job.stage_since)
+    return start + (end - start) * 0.95 * (1 - math.exp(-elapsed / max(expected, 1)))
+
+
+def running_for(job: Job) -> str:
+    seconds = int(time.monotonic() - job.stage_since)
+    return f"{seconds // 60} min {seconds % 60:02d} s" if seconds >= 60 else f"{seconds} s"

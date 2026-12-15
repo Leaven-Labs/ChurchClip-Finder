@@ -1,10 +1,13 @@
 {% extends "base.html" %}
 {% block title %}{{ sermon.title }} · ChurchClips Finder{% endblock %}
 {% block content %}
-<p class="small"><a href="/">Sermons</a></p>
+<p class="crumbs"><a href="/sermons">Sermons</a></p>
 <h1>{{ sermon.title }}</h1>
 {% if not view.run %}
-<div class="card"><p>No finished run for this sermon yet. Run <code>churchclips find {{ sermon.file_hash[:12] }}</code>.</p></div>
+<div class="card">
+  <p>This sermon is transcribed, but no clips have been found yet{% if view.runs %} (the last try stopped){% endif %}.</p>
+  {% include "partials/find_button.html" %}
+</div>
 {% else %}
 <div class="review">
   <aside class="player">
@@ -17,7 +20,7 @@
       <div id="proxy-job">{% with job = proxy_job %}{% include "partials/job.html" %}{% endwith %}</div>
       {% if not proxy_job %}<button class="primary" hx-post="/sermons/{{ sermon.id }}/proxy" hx-target="#proxy-job">Make a preview copy</button>{% endif %}
       {% else %}
-      <p class="notice no">The video is no longer at {{ sermon.source_path }}.</p>
+      <p class="notice warn">The video has been removed from {{ sermon.source_path }}. The transcript, clips and your decisions are kept; playing clips and making new ones need the video back in that place.</p>
       {% endif %}
     </div>
     <div class="card">
@@ -32,6 +35,10 @@
         </select>
       </form>
       {% endif %}</p>
+      <details class="small"><summary>Find clips again</summary>
+        <p class="muted">A new run with the model chosen in AI models; this run and your decisions on it stay.</p>
+        {% include "partials/find_button.html" %}
+      </details>
     </div>
     {% include "partials/export_panel.html" %}
   </aside>

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Add a sermon · ChurchClips Finder{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>Add a sermon</h1></div>
+<p class="lead">Pick this week's sermon video. The app transcribes it (a few minutes), then finds clips. You can leave this page; it keeps going.</p>
+{% if status.ready %}
+<p class="modelline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>
+  <span>Clips will be found with <b>{{ status.label }}</b></span> <a href="/settings/models">Change</a></p>
+{% else %}
+<div class="notice warn"><b>Set up a model first.</b> {{ status.detail }} The sermon can still be transcribed now, and clips found later from its page.
+  <a class="button" href="/settings/models">AI models</a></div>
+{% endif %}
+<div class="card">
+  <div class="dropzone">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>
+    <b>Drag a sermon video here</b>
+    <span class="muted small" id="drop-hint">Or anywhere in the window, from Finder. Several at once is fine.</span>
+    <div class="row" id="choose-row" hidden><button type="button" class="primary" id="choose-video-big">Choose a video…</button></div>
+  </div>
+</div>
+<div id="add-jobs">
+  {% for job in jobs %}<div class="card">{% include "partials/job.html" %}</div>{% endfor %}
+</div>
+<div class="card videos">
+  <h2>Videos not added yet</h2>
+  <p class="muted small">From {% for f in folders %}<code>{{ f }}</code>{% if not loop.last %}, {% endif %}{% endfor %}, newest first.</p>
+  {% for v in videos %}
+  <form hx-post="/sermons/new" hx-target="#add-jobs" hx-swap="afterbegin" class="actions" style="justify-content: space-between">
+    <input type="hidden" name="path" value="{{ v }}">
+    <span><span class="name">{{ v.name }}</span><br><span class="muted small">{{ v.parent }}</span></span>
+    <button class="primary">Add</button>
+  </form>
+  {% else %}
+  <p class="muted">No new videos in {% for f in folders %}<code>{{ f }}</code>{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+  {% endfor %}
+</div>
+<div class="card">
+  <h2>Somewhere else</h2>
+  <form hx-post="/sermons/new" hx-target="#add-jobs" hx-swap="afterbegin" class="actions">
+    <input type="text" name="path" id="other-path" placeholder="Full path to the video file" style="flex: 1; min-width: 20rem" required>
+    <button type="button" id="choose-video" hidden>Choose…</button>
+    <button class="primary">Add</button>
+  </form>
+  <p class="small muted" id="path-tip">Tip: in Finder, select the file and press Option-Command-C to copy its path, then paste it here.</p>
+<script>
+  // In the Mac app, a real file picker.
+  if (!window.pywebview) {
+    document.getElementById("drop-hint").textContent = "Drag and drop works in the Mac app. In a browser, use a video below or paste its path.";
+  }
+  window.addEventListener("pywebviewready", function () {
+    document.getElementById("drop-hint").textContent = "Or anywhere in the window, from Finder. Several at once is fine.";
+    document.getElementById("choose-row").hidden = false;
+    document.getElementById("choose-video-big").addEventListener("click", function () {
+      window.pywebview.api.choose_video().then(function (path) {
+        if (path) window.churchclipsDropped([path]);
+      });
+    });
+    var button = document.getElementById("choose-video");
+    button.hidden = false;
+    document.getElementById("path-tip").hidden = true;
+    button.addEventListener("click", function () {
+      window.pywebview.api.choose_video().then(function (path) {
+        if (path) document.getElementById("other-path").value = path;
+      });
+    });
+  });
+</script>
+</div>
+{% endblock %}

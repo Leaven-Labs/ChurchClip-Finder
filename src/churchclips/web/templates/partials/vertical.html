@@ -9,8 +9,8 @@
   <label class="follow"><input type="checkbox" {% if v.follow %}checked{% endif %}
       hx-post="/candidates/{{ c.id }}/vertical" hx-vals='js:{follow: event.target.checked ? "true" : "false"}'
       hx-target="#cand-{{ c.id }}" hx-swap="outerHTML" hx-indicator="#follow-{{ c.id }}">
-    Follow the preacher as he moves</label>
-  <span id="follow-{{ c.id }}" class="htmx-indicator small muted">Finding him in the clip…</span>
+    Follow the speaker as they move</label>
+  <span id="follow-{{ c.id }}" class="htmx-indicator small muted">Finding the speaker in the clip…</span>
   {% if v.follow and v.preview %}
   <div class="follow-preview">
     {% for p in v.preview %}
@@ -23,9 +23,9 @@
     </figure>
     {% endfor %}
   </div>
-  <p class="small muted">Found him in {{ (v.found * 100) | round | int }}% of the clip.{% if not v.followable %} That's too little to follow: the window will hold still where the slider puts it.{% endif %}</p>
+  <p class="small muted">Found the speaker in {{ (v.found * 100) | round | int }}% of the clip.{% if not v.followable %} That's too little to follow: the window will hold still where the slider puts it.{% endif %}</p>
   {% endif %}
-  <label class="small muted">{% if v.follow %}Starting position: slide onto the preacher where the clip begins{% else %}Framing: slide to put the preacher in the window{% endif %}
+  <label class="small muted">{% if v.follow %}Starting position: slide onto the speaker where the clip begins{% else %}Framing: slide to put the speaker in the window{% endif %}
     <input type="range" name="crop_x" min="0" max="1" step="0.005" value="{{ v.crop }}" class="crop-slider"
            hx-post="/candidates/{{ c.id }}/vertical" hx-trigger="change" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML"></label>
   <form hx-post="/candidates/{{ c.id }}/vertical" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML" class="vfields">

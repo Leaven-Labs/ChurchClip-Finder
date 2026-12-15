@@ -1,38 +1,35 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Sermons</h1>
-<div class="card small">
-  <p class="caps">Learning from your decisions: {{ "on" if learning else "off" }}</p>
-  {% if learning %}
-  <p>New runs show the finder up to 5 clips you approved and 5 you rejected, with your reasons, from <em>other</em> sermons, as examples of what you pick. Your decisions stay on this computer.</p>
-  {% else %}
-  <p>The finder doesn't use your approvals and rejections. To let it learn what you pick from your decisions on other sermons, add this to {% if config_file %}<code>{{ config_file }}</code>{% else %}<code>churchclips.toml</code>{% endif %}:</p>
-  <pre>[finder]
-learn_from_decisions = true</pre>
-  <p class="muted">Your decisions stay on this computer either way.</p>
-  {% endif %}
+<div class="pagehead"><h1>Sermons</h1><a class="button primary" href="/">Add a sermon</a></div>
+<div class="card">
+  <div class="row">
+    <div class="grow"><b>Learning from your decisions: {{ "on" if learning else "off" }}</b>
+    <div class="muted small">{% if learning %}New runs show the finder up to 5 clips you approved and 5 you rejected, with your reasons, from <em>other</em> sermons, as examples of what you pick.{% else %}The finder doesn't use your approvals and rejections. Turn it on in Settings to let it learn what you pick.{% endif %} Your decisions stay on this computer.</div></div>
+    <a class="button" href="/settings">Settings</a>
+  </div>
 </div>
+<p class="small muted">You can delete a sermon's video once its clips are made; the app keeps the transcript and clip list. Remove a sermon here to take it out of the app altogether.</p>
 {% if not rows %}
 <div class="card">
-  <p>No sermons yet. Transcribe one and find its clips:</p>
-  <pre class="small">uv run churchclips transcribe "path/to/sermon.mp4"
-uv run churchclips find "path/to/sermon.mp4"</pre>
+  <p>No sermons yet. <a href="/">Add one</a>: the app transcribes it and finds its clips.</p>
 </div>
 {% else %}
-<table class="list">
+<div class="scroll"><table class="list">
   <thead><tr><th>Sermon</th><th>Length</th><th>Latest run</th><th>Shown</th><th>Approved</th><th></th></tr></thead>
   <tbody>
   {% for r in rows %}
   <tr>
-    <td><strong>{{ r.sermon.title }}</strong><div class="muted small">{{ r.sermon.file_hash[:12] }}</div></td>
+    <td><strong>{{ r.sermon.title }}</strong>{% if not r.video %} <span class="badge">video removed</span>{% endif %}<div class="muted small">Added {{ r.sermon.created_at.strftime("%b") }} {{ r.sermon.created_at.day }}, {{ r.sermon.created_at.year }}</div></td>
     <td>{{ r.sermon.duration_seconds | tc }}</td>
     <td>{% if r.run %}{{ r.run.model }}<div class="muted small">{{ r.run.created_at.strftime("%Y-%m-%d %H:%M") }}</div>{% else %}<span class="muted">not run yet</span>{% endif %}</td>
     <td>{{ r.shown }}</td>
     <td>{% if r.approved %}<span class="pill ok">{{ r.approved }}</span>{% else %}0{% endif %}</td>
-    <td>{% if r.run %}<a class="button" href="/sermons/{{ r.sermon.id }}">Review</a>{% endif %}</td>
+    <td>{% if r.run %}<a class="button" href="/sermons/{{ r.sermon.id }}">Review</a>{% elif r.video %}<a class="button" href="/sermons/{{ r.sermon.id }}">Find clips</a>{% endif %}
+      <button class="mini danger" hx-post="/sermons/{{ r.sermon.id }}/remove"
+        hx-confirm="Remove “{{ r.sermon.title }}” from the app? Its transcript, clips and your decisions on them are deleted, with the app's own copy of the audio. The video and any clips you exported stay where they are.">Remove</button></td>
   </tr>
   {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% endif %}
 {% endblock %}

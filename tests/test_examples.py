@@ -301,9 +301,9 @@ def test_pages_say_whether_learning_is_on(settings: Settings, two_sermons, tmp_p
 
     a, _ = two_sermons
     off = TestClient(create_app(settings), base_url="http://127.0.0.1")
-    listing = off.get("/").text
+    listing = off.get("/sermons").text
     assert "Learning from your decisions: off" in listing
-    assert "learn_from_decisions = true" in listing
+    assert "Turn it on in Settings" in listing
     assert "Didn't use your past decisions" in off.get(f"/sermons/{a}").text
 
     on_settings = settings_from_dict(
@@ -319,5 +319,5 @@ def test_pages_say_whether_learning_is_on(settings: Settings, two_sermons, tmp_p
     finally:
         engine.dispose()
     on = TestClient(create_app(on_settings), base_url="http://127.0.0.1")
-    assert "Learning from your decisions: on" in on.get("/").text
+    assert "Learning from your decisions: on" in on.get("/sermons").text
     assert "Learned from 3 of your past decisions on other sermons" in on.get(f"/sermons/{a}").text

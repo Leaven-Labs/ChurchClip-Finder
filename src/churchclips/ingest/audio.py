@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 import wave
 from pathlib import Path
 
@@ -25,13 +26,33 @@ class AudioError(RuntimeError):
     """ffmpeg is missing, failed, or produced audio in an unexpected format."""
 
 
+def bundled_ffmpeg() -> Path | None:
+    """The ffmpeg inside the Mac app (Contents/Resources/ffmpeg), when running as the app."""
+    if not getattr(sys, "frozen", False):
+        return None
+    name = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
+    executable = Path(sys.executable).resolve()
+    for folder in (
+        executable.parents[1] / "Resources" / "ffmpeg",  # Contents/MacOS/.. on a Mac
+        Path(getattr(sys, "_MEIPASS", executable.parent)) / "ffmpeg",
+        executable.parent / "ffmpeg",
+    ):
+        if (folder / name).is_file():
+            return folder / name
+    return None
+
+
 def find_ffmpeg(settings: Settings) -> Path:
-    """ffmpeg from config, else PATH, else Homebrew's usual places."""
+    """ffmpeg from config, else the one inside the app, else PATH, else Homebrew's usual
+    places."""
     configured = settings.transcribe.ffmpeg
     if configured is not None:
         if configured.is_file():
             return configured
         raise AudioError(f"ffmpeg not found at {configured} (transcribe.ffmpeg in the config).")
+    bundled = bundled_ffmpeg()
+    if bundled is not None:
+        return bundled
     on_path = shutil.which("ffmpeg")
     if on_path:
         return Path(on_path)
