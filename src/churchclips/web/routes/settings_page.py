@@ -51,6 +51,7 @@ def save_settings(
     v_end_card_line2: str = Form(""),
     v_normalize_loudness: bool = Form(False),
     v_follow_preacher: bool = Form(False),
+    updates_check: bool = Form(False),
 ) -> HTMLResponse:
     current = settings_of(request)
     path = settings_file(current)
@@ -75,6 +76,7 @@ def save_settings(
                     "normalize_loudness": v_normalize_loudness,
                     "follow_preacher": v_follow_preacher,
                 },
+                "updates": {"check": updates_check},
             },
         )
     except SettingsError as exc:
@@ -87,6 +89,7 @@ def save_settings(
             "clips": updated.clips,
             "finder": updated.finder,
             "vertical": updated.vertical,
+            "updates": updated.updates,
             "config_file": path,
         }
     )

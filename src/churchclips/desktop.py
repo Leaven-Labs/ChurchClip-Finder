@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import socket
 import sys
 import threading
@@ -74,9 +75,97 @@ def server_config(settings: Settings, port: int | None = None):  # type: ignore[
 
 
 def log_file() -> Path:
-    folder = Path.home() / "Library" / "Logs" if sys.platform == "darwin" else Path.home()
+    if sys.platform == "darwin":
+        folder = Path.home() / "Library" / "Logs"
+    elif sys.platform == "win32":
+        folder = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / APP_NAME / "logs"
+    else:
+        folder = Path.home() / ".local" / "state" / "churchclips"
     folder.mkdir(parents=True, exist_ok=True)
     return folder / f"{APP_NAME}.log"
+
+
+def selftest(settings: Settings, say) -> bool:  # type: ignore[no-untyped-def]
+    """Check the installed app's own pieces without opening a window: its version, data
+    folder, ffmpeg and H.264 encoder (one short clip is encoded and read back), and every
+    page of its server. Used by the release build; says "selftest: OK" or what failed."""
+    import subprocess
+    import tempfile
+    import threading
+    import urllib.request
+
+    import uvicorn
+    from PIL import Image
+
+    from churchclips import __version__
+    from churchclips.core.database import upgrade_database
+    from churchclips.export.encoders import available_encoders, h264_args
+    from churchclips.ingest.audio import bundled_ffmpeg, find_ffmpeg
+
+    ok = True
+
+    def fail(message: str) -> None:
+        nonlocal ok
+        ok = False
+        say(f"FAIL: {message}")
+
+    say(f"version {__version__}")
+    say(f"data dir = {settings.paths.data_dir}")
+    try:
+        ffmpeg = find_ffmpeg(settings)
+        say(f"ffmpeg = {ffmpeg}")
+        if getattr(sys, "frozen", False) and ffmpeg != bundled_ffmpeg():
+            fail("the app is not using the ffmpeg installed with it")
+        say("encoders: " + ", ".join(sorted(e for e in available_encoders(ffmpeg) if "264" in e)))
+        args = h264_args(ffmpeg)
+        say(f"H.264 encoder = {args[1]}")
+        with tempfile.TemporaryDirectory() as tmp:
+            frame = Path(tmp) / "frame.png"
+            Image.new("RGB", (1080, 1920), (212, 87, 42)).save(frame)
+            clip = Path(tmp) / "clip.mp4"
+            run = subprocess.run(
+                [str(ffmpeg), "-nostdin", "-v", "error", "-y", "-loop", "1", "-i", str(frame),
+                 "-t", "1", "-r", "30", *args, str(clip)],
+                capture_output=True, text=True, timeout=120,
+            )  # fmt: skip
+            if run.returncode != 0 or not clip.is_file():
+                fail(f"ffmpeg could not encode a test clip: {run.stderr.strip()[-300:]}")
+            else:
+                probe = ffmpeg.with_name("ffprobe" + ffmpeg.suffix)
+                info = subprocess.run(
+                    [str(probe), "-v", "error", "-select_streams", "v:0", "-show_entries",
+                     "stream=codec_name,width,height", "-of", "csv=p=0", str(clip)],
+                    capture_output=True, text=True, timeout=60,
+                ).stdout.strip()  # fmt: skip
+                say(f"test clip = {info}")
+                if not info.startswith("h264,1080,1920"):
+                    fail(f"the test clip is not 1080x1920 H.264 ({info})")
+    except Exception as exc:
+        fail(f"ffmpeg: {exc}")
+
+    try:
+        upgrade_database(settings)
+        config = server_config(settings)
+        server = uvicorn.Server(config)
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        deadline = time.monotonic() + 30
+        while not server.started and time.monotonic() < deadline:
+            time.sleep(0.05)
+        base = f"http://127.0.0.1:{config.port}"
+        for page in ("/", "/sermons", "/settings", "/settings/models", "/whats-new",
+                     "/static/app.css", "/static/icon.svg"):  # fmt: skip
+            with urllib.request.urlopen(base + page, timeout=30) as response:
+                say(f"page {page} = {response.status}")
+                if response.status != 200:
+                    fail(f"{page} answered {response.status}")
+        server.should_exit = True
+        thread.join(timeout=10)
+    except Exception as exc:
+        fail(f"server: {exc}")
+
+    say("selftest: OK" if ok else "selftest: FAILED")
+    return ok
 
 
 class Api:
@@ -108,6 +197,9 @@ def run(settings: Settings) -> None:
 
     upgrade_database(settings)
     config = server_config(settings)
+    from churchclips.web.app import check_for_updates_in_background
+
+    check_for_updates_in_background(config.app)
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True, name="server")
     thread.start()
@@ -141,8 +233,22 @@ def run(settings: Settings) -> None:
 
 
 def main() -> None:
-    """Entry point of the bundled app."""
+    """Entry point of the bundled app. ``--selftest [LOG]`` checks it without a window."""
     from churchclips.core.settings import load_settings
+
+    if "--selftest" in sys.argv:
+        at = sys.argv.index("--selftest")
+        target = Path(sys.argv[at + 1]) if len(sys.argv) > at + 1 else None
+        lines: list[str] = []
+
+        def say(line: str) -> None:
+            lines.append(line)
+            if sys.stdout is not None:
+                print(line, flush=True)
+            if target is not None:
+                target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        sys.exit(0 if selftest(load_settings(), say) else 1)
 
     logging.basicConfig(
         filename=log_file(),

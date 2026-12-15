@@ -64,7 +64,19 @@ under the GNU Lesser General Public License 2.1 or later; its license text is in
 app at `Contents/Resources/ffmpeg/LICENSE-ffmpeg-LGPL-2.1.txt`. ChurchClips Finder runs
 it as a separate program.
 
-## pywebview (in the Mac app only)
+## ffmpeg, OpenH264 and zlib (in the Windows app only)
+
+The Windows app contains an ffmpeg 7.1.1 cross-built by `packaging/build_ffmpeg_windows.sh` from
+the unchanged sources of ffmpeg (LGPL 2.1 or later), Cisco's OpenH264 2.7.0 (BSD-2-Clause,
+https://github.com/cisco/openh264) and zlib 1.3.1 (zlib license), with no GPL or non-free
+parts. Their license texts are installed beside it, in `ffmpeg\`. On Windows, H.264 is
+encoded with Windows' own Media Foundation encoder where it is present, else with OpenH264.
+
+## pythonnet (in the Windows app only)
+
+The Windows app window uses pythonnet (https://github.com/pythonnet/pythonnet), MIT License.
+
+## pywebview (in the Mac and Windows apps)
 
 The app window uses pywebview (github.com/r0x0r/pywebview), BSD 3-Clause License,
 Copyright (c) 2014-2017, Roman Sirokov.

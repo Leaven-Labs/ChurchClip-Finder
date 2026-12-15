@@ -49,6 +49,14 @@
     <label class="check"><input type="checkbox" name="v_normalize_loudness" value="true" {% if s.vertical.normalize_loudness %}checked{% endif %}> Even out the volume for social platforms</label>
   </div>
 </div>
+<div class="card">
+  <h2>Updates</h2>
+  <div class="rows">
+    <label class="check"><input type="checkbox" name="updates_check" value="true" {% if s.updates.check %}checked{% endif %}>
+      Tell me when a new version of ChurchClips Finder is out</label>
+  </div>
+  <p class="muted small" style="margin-top:8px">When the app starts, at most once a day, it reads the public list of releases on GitHub. Nothing about you or your sermons is sent.</p>
+</div>
 <p class="small muted">Saved in <code>{{ path }}</code>. Other options (folders, prompts) are in that file too: see <code>churchclips.example.toml</code>.</p>
 </form>
 {% endblock %}

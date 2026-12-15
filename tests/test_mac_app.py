@@ -457,3 +457,12 @@ def test_unreachable_reasons_are_plain(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "start the server" in unreachable_reason(url, OSError("[Errno 61] Connection refused"))
     monkeypatch.setattr(sys, "platform", "darwin")
     assert "Local Network" in unreachable_reason(url, OSError("[Errno 65] No route to host"))
+
+
+def test_media_foundation_is_used_only_where_it_works(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_encoders(monkeypatch, "h264_mf", "libopenh264", "aac")
+    encoders.encoder_works.cache_clear()
+    monkeypatch.setattr(encoders, "encoder_works", lambda ffmpeg, name: True)
+    assert encoders.h264_args(Path("C:/app/ffmpeg.exe"))[:2] == ["-c:v", "h264_mf"]
+    monkeypatch.setattr(encoders, "encoder_works", lambda ffmpeg, name: False)  # an "N" edition
+    assert encoders.h264_args(Path("C:/app/ffmpeg.exe"))[:2] == ["-c:v", "libopenh264"]

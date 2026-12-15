@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}What's new · ChurchClips Finder{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>What's new</h1></div>
+{% set update = available_update() %}
+{% if update %}<p class="notice warn">Version {{ update.version }} is out. <a class="button primary" href="{{ update.url }}" target="_blank" rel="noopener">Download it</a></p>{% endif %}
+<div class="card changelog">{{ changelog | safe }}</div>
+{% endblock %}

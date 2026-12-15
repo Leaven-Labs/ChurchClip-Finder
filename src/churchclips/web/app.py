@@ -36,6 +36,31 @@ templates.env.globals["church_line"] = _church_line
 templates.env.globals["running_for"] = running_for
 templates.env.globals["shown_progress"] = shown_progress
 
+
+@pass_context
+def _update(context):  # type: ignore[no-untyped-def]
+    """A newer version, if the background check found one."""
+    request = context.get("request")
+    state = getattr(getattr(request, "app", None), "state", None)
+    return getattr(state, "update", None)
+
+
+templates.env.globals["available_update"] = _update
+
+
+def check_for_updates_in_background(app: FastAPI) -> None:
+    """Ask GitHub for a newer version without holding up the app (the app and
+    ``churchclips serve`` call this; tests never do)."""
+    import threading
+
+    from churchclips.updates import check
+
+    def run() -> None:
+        app.state.update = check(app.state.settings)
+
+    threading.Thread(target=run, daemon=True, name="update-check").start()
+
+
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -58,6 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.sessions = make_session_factory(make_engine(settings))
     app.state.jobs = Jobs()
+    app.state.update = None
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     hosts = allowed_hosts(settings)
 

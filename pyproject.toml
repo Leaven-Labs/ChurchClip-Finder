@@ -1,6 +1,6 @@
 [project]
 name = "churchclips"
-version = "0.1.0"
+version = "0.0.0-alpha"
 description = "Finds short, self-contained clips in a church's weekly sermon video for a person to review."
 readme = "README.md"
 license = "MIT"
@@ -15,6 +15,7 @@ dependencies = [
     "httpx2>=2.18",
     "jinja2>=3.1",
     "numpy>=2",
+    "packaging>=24",
     "pillow>=11",
     "pydantic>=2.14",
     "python-multipart>=0.0.20",
@@ -33,7 +34,7 @@ mlx = [
     "mlx-whisper>=0.4 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
 ]
 app = [
-    "pywebview>=5.4 ; sys_platform == 'darwin'",
+    "pywebview>=5.4 ; sys_platform == 'darwin' or sys_platform == 'win32'",
 ]
 
 [dependency-groups]

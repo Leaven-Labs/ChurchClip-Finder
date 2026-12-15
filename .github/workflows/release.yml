@@ -1,0 +1,171 @@
+name: Release
+
+# Builds the Windows installer, installs it on a Windows machine and runs the app's
+# --selftest, then (when asked) puts it on a DRAFT GitHub release. Nothing is public until
+# someone presses Publish on the release page. The Mac disk image is built on a Mac
+# (packaging/build_mac.py) and uploaded to the same draft.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag, e.g. v0.0.0-alpha (must match the app's version)"
+        required: true
+      draft_release:
+        description: "Put the installer on a draft release"
+        type: boolean
+        default: true
+  # Pull requests that touch the packaging build and self-test the installer (no release).
+  pull_request:
+    paths:
+      - "packaging/**"
+      - ".github/workflows/release.yml"
+      - "src/churchclips/desktop.py"
+      - "pyproject.toml"
+
+permissions:
+  contents: read
+
+jobs:
+  ffmpeg-windows:
+    name: ffmpeg for Windows
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cached ffmpeg build
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: build/ffmpeg-win64
+          key: ffmpeg-win64-${{ hashFiles('packaging/build_ffmpeg_windows.sh') }}
+      - name: Build ffmpeg (LGPL, Media Foundation and OpenH264)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 nasm make pkg-config
+          packaging/build_ffmpeg_windows.sh build/ffmpeg-win64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-win64
+          path: build/ffmpeg-win64
+
+  windows:
+    name: Windows installer
+    needs: ffmpeg-windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra app --group build
+
+      - name: Check the version
+        shell: pwsh
+        run: |
+          $version = (uv run python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          $tag = "${{ inputs.version }}"
+          if ($tag -and "v$version" -ne $tag) { throw "The tag $tag does not match the app's version $version (pyproject.toml)." }
+          "APP_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Version $version"
+
+      - name: Build the program (PyInstaller)
+        shell: pwsh
+        run: |
+          uv run pyinstaller --noconfirm --clean --distpath dist --workpath build\pyinstaller packaging\ChurchClips-Finder.spec
+          if (-not (Test-Path "dist\ChurchClips Finder\ChurchClips Finder.exe")) { throw "PyInstaller did not make the program." }
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-win64
+          path: build/ffmpeg
+
+      - name: Check ffmpeg
+        shell: pwsh
+        run: |
+          Get-Content build\ffmpeg\README-ffmpeg.txt
+          $cfg = (& build\ffmpeg\ffmpeg.exe -hide_banner -buildconf 2>&1) -join "`n"
+          if ($cfg -match "enable-gpl" -or $cfg -match "enable-nonfree") { throw "This ffmpeg build is GPL or non-free. Not shipping it." }
+          $enc = (& build\ffmpeg\ffmpeg.exe -hide_banner -encoders 2>&1) -join "`n"
+          foreach ($e in "h264_mf", "libopenh264", "aac") { if ($enc -notmatch "\s$e\s") { throw "ffmpeg is missing the $e encoder." } }
+          $filters = (& build\ffmpeg\ffmpeg.exe -hide_banner -filters 2>&1) -join "`n"
+          foreach ($f in "overlay", "crop", "scale", "loudnorm", "sendcmd", "tpad", "afade", "apad", "fps") {
+              if ($filters -notmatch "\s$f\s") { throw "ffmpeg is missing the $f filter." }
+          }
+          & build\ffmpeg\ffmpeg.exe -v error -y -f lavfi -i "color=c=black:s=1080x1920:d=1" -c:v libopenh264 -b:v 10M "$env:RUNNER_TEMP\t.mp4"
+          if ($LASTEXITCODE -ne 0) { throw "ffmpeg could not encode H.264 with OpenH264." }
+
+      - name: Build the installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DAppVersion=$env:APP_VERSION" packaging\installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed." }
+          Get-Item dist\ChurchClips-Finder-Setup.exe | Select-Object Name, @{n='SizeMB';e={[math]::Round($_.Length/1MB,1)}}
+
+      # Install as a church volunteer would (for the current user), then let the installed
+      # program check itself: its version, the ffmpeg installed with it, an H.264 test clip,
+      # and every page. Then uninstall and check the user's data folder is kept.
+      - name: Install and self-test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dir = Join-Path $env:RUNNER_TEMP "ccf-install"
+          $p = Start-Process -FilePath dist\ChurchClips-Finder-Setup.exe -Wait -PassThru -ArgumentList `
+              "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$dir`"", "/LOG=`"$env:RUNNER_TEMP\setup.log`""
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log" | Write-Host; throw "Installer failed ($($p.ExitCode))." }
+          $exe = Join-Path $dir "ChurchClips Finder.exe"
+          if (-not (Test-Path $exe)) { throw "Installed program not found at $exe" }
+          $log = Join-Path $env:RUNNER_TEMP "selftest.log"
+          $p = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList "--selftest", "`"$log`""
+          if (-not (Test-Path $log)) { throw "The self-test wrote nothing (exit $($p.ExitCode))." }
+          $out = Get-Content $log -Raw
+          Write-Host $out
+          if ($p.ExitCode -ne 0 -or $out -notmatch "selftest: OK") { throw "The self-test failed." }
+          if ($out -notmatch [regex]::Escape("version $env:APP_VERSION")) { throw "The app does not know its version." }
+          if ($out -notmatch [regex]::Escape("ffmpeg = $dir\ffmpeg\ffmpeg.exe")) { throw "The app did not use the ffmpeg installed with it." }
+          $un = Get-ChildItem $dir -Filter "unins*.exe" | Select-Object -First 1
+          $p = Start-Process -FilePath $un.FullName -Wait -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+          if ($p.ExitCode -ne 0) { throw "Uninstall failed ($($p.ExitCode))." }
+          Start-Sleep -Seconds 3
+          if (Test-Path $exe) { throw "Uninstall left the program behind." }
+          if (-not (Test-Path (Join-Path $env:USERPROFILE "Videos\ChurchClips\churchclips.db"))) { throw "Uninstall removed the user's data (or the self-test did not make it)." }
+          Write-Host "Install, self-test and uninstall: PASS"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChurchClips-Finder-Setup
+          path: dist/ChurchClips-Finder-Setup.exe
+
+  draft-release:
+    name: Draft release
+    needs: windows
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.draft_release }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: ChurchClips-Finder-Setup
+          path: dist
+      - name: Create or update the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.version }}
+        run: |
+          version="${TAG#v}"
+          # The release notes: this version's part of the changelog.
+          awk -v v="## $version" '$0==v{on=1;next} /^## /{if(on)exit} on' src/churchclips/CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "No section '## $version' in CHANGELOG.md" >&2; exit 1; }
+          prerelease=""
+          case "$version" in *-*) prerelease="--prerelease" ;; esac
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/ChurchClips-Finder-Setup.exe --clobber
+          else
+            gh release create "$TAG" dist/ChurchClips-Finder-Setup.exe --draft $prerelease \
+              --target "$GITHUB_SHA" --title "ChurchClips Finder $version" --notes-file notes.md
+          fi

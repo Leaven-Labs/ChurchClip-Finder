@@ -1,6 +1,9 @@
-# PyInstaller spec for ChurchClips Finder.app (macOS, Apple Silicon).
-# Build with: uv run --group build --extra app python packaging/build_mac.py
+# PyInstaller spec for ChurchClips Finder: ChurchClips Finder.app on a Mac (Apple Silicon),
+# a "ChurchClips Finder" program folder on Windows (installer.iss packs it).
+# Mac:     uv run --group build --extra app python packaging/build_mac.py
+# Windows: .github/workflows/release.yml
 # ruff: noqa
+import sys
 import tomllib
 from pathlib import Path
 
@@ -17,14 +20,19 @@ datas = [
     (str(SRC / "builtin" / "catalog.json"), "churchclips/builtin"),
     (str(SRC / "vertical" / "models"), "churchclips/vertical/models"),
     (str(SRC / "core" / "migrations"), "churchclips/core/migrations"),
+    (str(SRC / "CHANGELOG.md"), "churchclips"),
 ]
 datas += collect_data_files("faster_whisper")  # the Silero VAD model
 binaries = collect_dynamic_libs("ctranslate2")
 hiddenimports = (
     collect_submodules("churchclips")
     + collect_submodules("uvicorn")
-    + ["webview.platforms.cocoa"]
+    + (["webview.platforms.cocoa"] if sys.platform == "darwin" else [])
+    + (["webview.platforms.winforms", "webview.platforms.edgechromium", "clr"] if sys.platform == "win32" else [])
 )
+if sys.platform == "win32":
+    datas += collect_data_files("webview")  # the WebView2 loader and pywebview's JavaScript
+    binaries += collect_dynamic_libs("webview")
 
 a = Analysis(
     [str(ROOT / "packaging" / "app_main.py")],
@@ -49,23 +57,25 @@ exe = EXE(
     name="ChurchClips Finder",
     console=False,
     argv_emulation=False,
-    target_arch="arm64",
+    target_arch="arm64" if sys.platform == "darwin" else None,
+    icon=str(ROOT / "packaging" / "icon.ico") if sys.platform == "win32" else None,
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="ChurchClips Finder")
-app = BUNDLE(
-    coll,
-    name="ChurchClips Finder.app",
-    icon=str(ROOT / "build" / "icon" / "ChurchClips.icns"),
-    bundle_identifier="org.leavenlabs.churchclips-finder",
-    version=VERSION,
-    info_plist={
-        "CFBundleDisplayName": "ChurchClips Finder",
-        "CFBundleShortVersionString": VERSION,
-        "LSMinimumSystemVersion": "14.0",
-        "NSHighResolutionCapable": True,
-        "NSRequiresAquaSystemAppearance": False,
-        "LSApplicationCategoryType": "public.app-category.video",
-        "NSLocalNetworkUsageDescription": "ChurchClips Finder connects to LM Studio on "
-        "another computer on your network, when you choose it to find clips.",
-    },
-)
+if sys.platform == "darwin":
+    app = BUNDLE(
+        coll,
+        name="ChurchClips Finder.app",
+        icon=str(ROOT / "build" / "icon" / "ChurchClips.icns"),
+        bundle_identifier="org.leavenlabs.churchclips-finder",
+        version=VERSION,
+        info_plist={
+            "CFBundleDisplayName": "ChurchClips Finder",
+            "CFBundleShortVersionString": VERSION,
+            "LSMinimumSystemVersion": "14.0",
+            "NSHighResolutionCapable": True,
+            "NSRequiresAquaSystemAppearance": False,
+            "LSApplicationCategoryType": "public.app-category.video",
+            "NSLocalNetworkUsageDescription": "ChurchClips Finder connects to LM Studio on "
+            "another computer on your network, when you choose it to find clips.",
+        },
+    )
