@@ -130,12 +130,14 @@ class LLMFinder:
         self.versions = {n: chosen[n] for n in PROMPT_NAMES}
         self.prompts = {n: load_prompt(n, v) for n, v in self.versions.items()}
         self.last_run: FinderRun | None = None
-        self.progress: Callable[[str], None] | None = None
+        self.progress: Callable[[str, float, float, float], None] | None = None
         """Told what the finder is doing (the app's progress line)."""
 
-    def _report(self, stage: str) -> None:
+    def _report(self, stage: str, start: float, end: float, expected: float) -> None:
+        """Tell the page what the finder is doing: the step's share of the finder's work
+        (start to end, 0 to 1) and roughly how many seconds it takes on a local model."""
         if self.progress is not None:
-            self.progress(stage)
+            self.progress(stage, start, end, expected)
 
     def describe(self) -> dict[str, Any]:
         s = self.settings
@@ -194,7 +196,7 @@ class LLMFinder:
 
         # Pass 1: sermon map.
         log.info("Pass 1: sermon map (%s)", self.provider.model)
-        self._report("Reading the whole sermon (1 of 3)")
+        self._report("Reading the whole sermon (1 of 3)", 0.0, 0.3, 180)
         run.sermon_map = ask(
             provider,
             LLMRequest("map", system, [transcript, self.prompts["map"]], {}, True),
@@ -206,7 +208,7 @@ class LLMFinder:
 
         # Pass 2: candidates.
         log.info("Pass 2: candidates")
-        self._report("Proposing clips (2 of 3)")
+        self._report("Proposing clips (2 of 3)", 0.3, 0.75, 300)
         task = fill(
             self.prompts["candidates"],
             count=self.settings.finder.candidates_proposed,
@@ -252,7 +254,13 @@ class LLMFinder:
         survivors = [a for a in run.assessed if a.rejected is None]
         log.info("Pass 3: cold read of %d candidates", len(survivors))
         for n, item in enumerate(survivors, start=1):
-            self._report(f"Checking each clip on its own (3 of 3): {n} of {len(survivors)}")
+            share = 0.25 / max(1, len(survivors))
+            self._report(
+                f"Checking each clip on its own (3 of 3): {n} of {len(survivors)}",
+                0.75 + share * (n - 1),
+                0.75 + share * n,
+                30,
+            )
             item.cold_read = ask(
                 provider,
                 LLMRequest(

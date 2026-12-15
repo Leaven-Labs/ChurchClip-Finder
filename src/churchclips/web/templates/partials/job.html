@@ -1,8 +1,9 @@
 {% if job %}
 <div class="job small" {% if job.status == "running" %}hx-get="/jobs/{{ job.id }}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
   {% if job.status == "running" %}
-  <div class="bar"><span style="width: {{ (job.progress * 100) | round(0) }}%"></span></div>
-  <span class="muted">Working… {{ job.message }}{% if job.progress %} ({{ (job.progress * 100) | round | int }}%){% endif %} · {{ running_for(job) }}</span>
+  {% set shown = shown_progress(job) %}
+  <div class="bar working" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ (shown * 100) | round | int }}"><span id="bar-{{ job.id }}" style="width: {{ '%.1f' | format(shown * 100) }}%"></span></div>
+  <span class="muted">Working… {{ job.message }} · {{ running_for(job) }}</span>
   {% if job.kind in ("add", "find") and "of 3" in job.message %}<div class="small muted">Each step reads the sermon and thinks it through; with a built-in model a step takes a few minutes. You can leave this page.</div>{% endif %}
   {% elif job.status == "done" %}
   <p class="notice ok">{{ job.message or "Done." }}</p>

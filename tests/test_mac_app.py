@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import itertools
 import json
 import sys
 import time
@@ -378,3 +379,42 @@ def test_the_page_api_exposes_only_its_methods() -> None:
     public = [n for n in dir(api) if not n.startswith("_")]
     assert public == ["choose_video"]
     assert all(inspect.ismethod(getattr(api, n)) for n in public)
+
+
+def test_the_bar_eases_through_a_step_and_jumps_at_its_end() -> None:
+    from churchclips.web.jobs import Job, shown_progress, step
+
+    job = Job(1, "find", "1")
+    step(job, "A: Reading the whole sermon (1 of 3)", 0.4, 0.58, 180)
+    assert shown_progress(job) == pytest.approx(0.4, abs=0.001)  # exact at the step's start
+    job.stage_since -= 180  # one usual step length later: well along, not at the end
+    middle = shown_progress(job)
+    assert 0.48 < middle < 0.58
+    job.stage_since -= 3600  # far past: still short of the next step's start
+    assert shown_progress(job) < 0.58
+    step(job, "A: Proposing clips (2 of 3)", 0.58, 0.85, 300)
+    assert shown_progress(job) == pytest.approx(0.58, abs=0.001)
+    job.status = "done"
+    assert shown_progress(job) == 1.0
+
+
+def test_adding_maps_transcribing_then_finding_onto_one_bar(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from churchclips.web.jobs import Job
+    from churchclips.web.routes import add
+
+    seen: list[tuple[float, float]] = []
+
+    job = Job(1, "add", "x")
+    # the finder's own 0-1 steps land on the bar's last 60% after transcribing
+    width = 1.0 - add.TRANSCRIBE_SHARE
+    for a, b in ((0.0, 0.3), (0.3, 0.75), (0.75, 1.0)):
+        from churchclips.web.jobs import step
+
+        step(
+            job, f"step {a}", add.TRANSCRIBE_SHARE + width * a, add.TRANSCRIBE_SHARE + width * b, 60
+        )
+        seen.append(job.span[:2])  # type: ignore[index]
+    assert seen[0][0] == pytest.approx(0.4) and seen[-1][1] == pytest.approx(1.0)
+    assert all(earlier[1] == pytest.approx(later[0]) for earlier, later in itertools.pairwise(seen))

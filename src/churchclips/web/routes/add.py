@@ -16,6 +16,8 @@ from churchclips.web.model_status import status as model_status
 from churchclips.web.routes.common import not_found, session_for, settings_of
 
 router = APIRouter()
+TRANSCRIBE_SHARE = 0.4
+"""Transcribing is about the first 40% of adding a sermon; finding clips the rest."""
 VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".mts", ".webm"}
 
 
@@ -53,13 +55,15 @@ class NoModelError(RuntimeError):
     """No model is set up to find clips (the transcript, if any, is kept)."""
 
 
-def find_clips(settings: Settings, sessions, sermon_id: int, job: Job, name: str) -> None:  # type: ignore[no-untyped-def]
+def find_clips(  # type: ignore[no-untyped-def]
+    settings: Settings, sessions, sermon_id: int, job: Job, name: str, start: float = 0.0
+) -> None:
     """Run the finder on a transcribed sermon, reporting progress on ``job``."""
     from churchclips.finder.llm_finder import LLMFinder
     from churchclips.finder.service import run_and_store
     from churchclips.llm import LLMError, get_provider
 
-    step(job, f"{name}: finding clips…")
+    step(job, f"{name}: finding clips…", start, start, 0)
     job.link, job.link_label = f"/sermons/{sermon_id}", "Open the sermon"
     try:
         provider = get_provider(settings)
@@ -67,7 +71,10 @@ def find_clips(settings: Settings, sessions, sermon_id: int, job: Job, name: str
         job.needs_model = True
         raise NoModelError(f"No model is ready to find clips: {exc}") from None
     finder = LLMFinder(settings, provider)
-    finder.progress = lambda stage: step(job, f"{name}: {stage}")
+    width = 1.0 - start
+    finder.progress = lambda stage, a, b, seconds: step(
+        job, f"{name}: {stage}", start + width * a, start + width * b, seconds
+    )
     try:
         with sessions() as session:
             sermon = session.get(Sermon, sermon_id)
@@ -150,13 +157,19 @@ def add_sermon(request: Request, path: str = Form(...)) -> HTMLResponse:
         from churchclips.transcribe.pipeline import transcribe_video
 
         def transcribing(stage: str, share: float | None) -> None:
-            step(job, f"{video.name}: {stage}")
-            job.progress = 0.6 * share if share is not None else job.progress
+            if share is None:
+                step(job, f"{video.name}: {stage}")
+            else:  # exact: how much of the sermon is transcribed
+                step(
+                    job,
+                    f"{video.name}: {stage}",
+                    TRANSCRIBE_SHARE * share,
+                    TRANSCRIBE_SHARE * share,
+                )
 
         summary = transcribe_video(settings, video, progress=transcribing)
-        job.progress = 0.6
         job.link, job.link_label = f"/sermons/{summary.sermon_id}", "Open the sermon"
-        find_clips(settings, sessions, summary.sermon_id, job, video.name)
+        find_clips(settings, sessions, summary.sermon_id, job, video.name, start=TRANSCRIBE_SHARE)
 
     job = request.app.state.jobs.start("add", str(video.resolve()), work)
     return templates.TemplateResponse(request, "partials/job.html", {"job": job})
