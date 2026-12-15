@@ -75,8 +75,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             },
         )
 
-    from churchclips.web.routes import actions, export, media, pages
+    from churchclips.web.routes import actions, export, golden, media, pages
 
-    for module in (pages, media, actions, export):
+    for module in (pages, media, actions, export, golden):
         app.include_router(module.router)
     return app

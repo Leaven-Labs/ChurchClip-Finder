@@ -226,7 +226,10 @@ def find(
 @app.command("eval")
 def eval_(
     ctx: typer.Context,
-    golden_dir: Annotated[Path, typer.Argument(help="Folder of golden-set YAML files.")],
+    golden_dir: Annotated[
+        Path | None,
+        typer.Argument(help="Folder of golden-set files. Default: <data folder>/golden."),
+    ] = None,
     finder: Annotated[
         Literal["baseline", "llm"], typer.Option(help="Finder to score.")
     ] = "baseline",
@@ -277,7 +280,9 @@ def eval_(
     outcomes = []
     try:
         for chosen in finders:
-            outcomes.append(run_eval(settings, golden_dir, chosen, shown=k))
+            outcomes.append(
+                run_eval(settings, golden_dir or settings.paths.golden_path, chosen, shown=k)
+            )
     except GoldenError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
@@ -553,7 +558,10 @@ def golden_new(
     sermon_id: Annotated[
         str, typer.Option("--id", help="Neutral id and file name, e.g. the date: 2026-11-29.")
     ],
-    folder: Annotated[Path, typer.Option("--dir", help="Golden-set folder.")] = Path("golden"),
+    folder: Annotated[
+        Path | None,
+        typer.Option("--dir", help="Golden-set folder. Default: <data folder>/golden."),
+    ] = None,
 ) -> None:
     """Write a golden-file skeleton for a transcribed sermon."""
     import re
@@ -565,6 +573,7 @@ def golden_new(
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", sermon_id):
         typer.echo("--id may use letters, digits, '.', '_' and '-' only.", err=True)
         raise typer.Exit(code=2)
+    folder = folder or _settings(ctx).paths.golden_path
     target = folder / f"{sermon_id}.yaml"
     if target.exists():
         typer.echo(f"{target} already exists; not overwriting it.", err=True)

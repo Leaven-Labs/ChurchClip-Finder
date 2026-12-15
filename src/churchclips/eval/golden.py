@@ -137,3 +137,37 @@ clips: []
 #    end: "00:12:36.0"
 #    note: "Short story with a clear turn; ends on a line that sums up the point"
 """
+
+
+def golden_for(folder: Path, file_hash: str) -> GoldenSermon | None:
+    """The golden file in the folder for the video with this hash, if any."""
+    if not folder.is_dir():
+        return None
+    for golden in load_golden_dir(folder):
+        if file_hash.startswith(golden.video_sha256):
+            return golden
+    return None
+
+
+def save_golden(golden: GoldenSermon, path: Path) -> Path:
+    """Write a golden file: times as timecodes, clips in time order."""
+    clips = sorted(golden.clips, key=lambda c: (c.start, c.end))
+    data = {
+        "sermon": golden.sermon,
+        "video_sha256": golden.video_sha256,
+        "clips": [
+            {"start": format_timecode(c.start), "end": format_timecode(c.end), "note": c.note}
+            for c in clips
+        ],
+    }
+    header = (
+        "# Golden clips for one sermon: the clips a person would have picked by hand.\n"
+        "# Kept on this computer. Written by `churchclips serve` (Golden set page); hand\n"
+        "# edits are fine. Times are HH:MM:SS.s, MM:SS.s or seconds.\n"
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = header + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=1000)
+    tmp = path.with_name(path.name + ".partial")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
+    return path

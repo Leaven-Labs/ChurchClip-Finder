@@ -42,17 +42,18 @@ mlx-whisper after `uv sync --extra mlx`. Neither is the default: see
 
 ## Measuring
 
-`churchclips eval golden/` scores a finder against the hand-picked clips in
-`golden/` (found@8, misses, surprises) and writes a report under `data/reports/`.
-Until M3 the only finder is the baseline: evenly spread ~30-second windows. See
-[golden/README.md](golden/README.md) for marking clips.
+`churchclips eval` scores a finder against the golden set: the clips you would
+have picked by hand, marked on the **Golden set** page of `churchclips serve`.
+It reports found@8, misses and surprises under the data folder's `reports/`.
+The baseline (evenly spread ~30-second windows) is the bar the finder must clear.
+The golden set stays on this computer; see [golden/README.md](golden/README.md).
 
 ## Finding clips
 
 ```
 uv run churchclips llm check                       # can the model be reached? (free)
 uv run churchclips find "path/to/sermon.mp4"       # or the sermon's hash
-uv run churchclips eval golden/ --finder llm       # score it against the golden set
+uv run churchclips eval --finder llm                # score it against the golden set
 ```
 
 `find` runs three passes over the stored transcript: a sermon map, about 15
@@ -145,7 +146,7 @@ whether it used your past decisions.
 To measure whether it helps, score both ways on the golden set:
 
 ```
-uv run churchclips eval golden/ --finder llm --compare candidates=v2
+uv run churchclips eval --finder llm --compare candidates=v2
 ```
 
 This writes one report with both results side by side. (Under the hood,
