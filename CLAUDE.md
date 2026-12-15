@@ -38,7 +38,7 @@ Read `ROADMAP.md` for the plan. Work one milestone (or part of one) per session,
 ```
 uv run churchclips transcribe <video>
 uv run churchclips find <video-or-sermon-id> [--provider anthropic|openai_compatible] [--model NAME]
-uv run churchclips eval golden/
+uv run churchclips eval golden/ [--finder llm] [--compare candidates=v2]
 uv run churchclips serve        # review page, binds to 127.0.0.1 by default
 uv run pytest
 uv run ruff check .

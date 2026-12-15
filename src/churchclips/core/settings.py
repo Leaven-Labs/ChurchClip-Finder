@@ -43,6 +43,17 @@ class _Section(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+def data_dir_for(platform: str, home: Path) -> Path:
+    """Mac: ~/Movies/ChurchClips; Windows and Linux: ~/Videos/ChurchClips."""
+    return home / ("Movies" if platform == "darwin" else "Videos") / "ChurchClips"
+
+
+def default_data_dir() -> Path:
+    import sys
+
+    return data_dir_for(sys.platform, Path.home())
+
+
 def default_models_dir() -> Path:
     """Mac: ~/Library/Application Support/ChurchClips/models; Windows:
     %LOCALAPPDATA%\\ChurchClips\\models; elsewhere: ~/.local/share/churchclips/models."""
@@ -60,7 +71,9 @@ def default_models_dir() -> Path:
 
 
 class PathSettings(_Section):
-    data_dir: Path = Path("data")
+    data_dir: Path = Field(default_factory=lambda: default_data_dir())
+    """Database, audio, runs, reports and exports. Defaults to a ChurchClips folder in
+    Movies (Mac) or Videos (Windows, Linux), next to the sermon videos."""
     database: Path | None = None
     """SQLite file. Defaults to ``<data_dir>/churchclips.db``."""
 
@@ -130,6 +143,13 @@ class FinderSettings(_Section):
         }
     )
     """Which version of each prompt in finder/prompts/ to use; every run records them."""
+    learn_from_decisions: bool = False
+    """Show the model this church's past approvals and rejections (from other sermons)
+    as examples of its taste. Off by default: each church decides. When on, the
+    candidates prompt switches to the version that uses examples."""
+    examples_approved: int = Field(default=5, ge=0)
+    """Approved past clips shown to a candidates prompt that uses examples (v2)."""
+    examples_rejected: int = Field(default=5, ge=0)
     weight_standalone: float = Field(default=1.0, ge=0)
     weight_hook: float = Field(default=1.0, ge=0)
     weight_payoff: float = Field(default=1.0, ge=0)
@@ -219,7 +239,8 @@ class WebSettings(_Section):
 
 
 class Settings(_Section):
-    paths: PathSettings = PathSettings()
+    # Built per Settings object, so the default data folder is read when settings load.
+    paths: PathSettings = Field(default_factory=PathSettings)
     transcribe: TranscribeSettings = TranscribeSettings()
     clips: ClipSettings = ClipSettings()
     finder: FinderSettings = FinderSettings()

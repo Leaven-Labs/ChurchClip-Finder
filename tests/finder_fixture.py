@@ -39,11 +39,15 @@ def synthetic_sentences() -> list[Sentence]:
 def answers(**overrides: list[str]) -> dict[str, list[str]]:
     """Recorded answers per pass; cold read and consistency are one per candidate."""
     data: dict[str, list[str]] = {
-        "map": [(FIXTURES / "map.json").read_text()],
-        "candidates": [(FIXTURES / "candidates.json").read_text()],
-        "coldread": [json.dumps(x) for x in json.loads((FIXTURES / "coldread.json").read_text())],
+        "map": [(FIXTURES / "map.json").read_text(encoding="utf-8")],
+        "candidates": [(FIXTURES / "candidates.json").read_text(encoding="utf-8")],
+        "coldread": [
+            json.dumps(x)
+            for x in json.loads((FIXTURES / "coldread.json").read_text(encoding="utf-8"))
+        ],
         "consistency": [
-            json.dumps(x) for x in json.loads((FIXTURES / "consistency.json").read_text())
+            json.dumps(x)
+            for x in json.loads((FIXTURES / "consistency.json").read_text(encoding="utf-8"))
         ],
     }
     data.update(overrides)

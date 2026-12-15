@@ -6,6 +6,7 @@ Reports quote the transcript, so they are written under the data folder, never t
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import Path
 
 from churchclips.eval.runner import EvalOutcome, SermonOutcome
 from churchclips.finder import Candidate
@@ -130,3 +131,73 @@ def render_report(outcome: EvalOutcome) -> str:
     for s in outcome.scored:
         lines += _sermon_section(s, k)
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _label(outcome: EvalOutcome) -> str:
+    versions = (outcome.settings.get("finder") or {}).get("prompt_versions") or {}
+    return ", ".join(f"{k} {v}" for k, v in versions.items()) or outcome.finder
+
+
+def _changed(a: EvalOutcome, b: EvalOutcome) -> str:
+    va = (a.settings.get("finder") or {}).get("prompt_versions") or {}
+    vb = (b.settings.get("finder") or {}).get("prompt_versions") or {}
+    diff = [
+        f"{k} {va.get(k)} → {vb.get(k)}"
+        for k in sorted(set(va) | set(vb))
+        if va.get(k) != vb.get(k)
+    ]
+    return "; ".join(diff) or "no prompt change"
+
+
+def render_comparison(a: EvalOutcome, b: EvalOutcome) -> str:
+    """Both runs side by side: found@k per sermon and overall, then each run's report."""
+    k = a.shown
+    scores_a = {s.id: s.score for s in a.scored}
+    scores_b = {s.id: s.score for s in b.scored}
+    lines = [
+        f"# Comparison: {_changed(a, b)}",
+        "",
+        f"Eval runs {a.run_id} (A: {_label(a)}) and {b.run_id} (B: {_label(b)}). "
+        "Examples of past decisions never come from the sermon being scored.",
+        "",
+        f"| Sermon | Golden clips | A found@{k} | B found@{k} | Change |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for sermon in sorted(set(scores_a) | set(scores_b)):
+        sa, sb = scores_a.get(sermon), scores_b.get(sermon)
+        total = (sa or sb).total if (sa or sb) else 0
+        fa = sa.found if sa else None
+        fb = sb.found if sb else None
+        change = f"{fb - fa:+d}" if fa is not None and fb is not None else "n/a"
+        lines.append(
+            f"| {sermon} | {total} | {fa if fa is not None else 'n/a'} | "
+            f"{fb if fb is not None else 'n/a'} | {change} |"
+        )
+    lines.append(
+        f"| **Overall** | {a.golden_clips} | {a.found} ({percent(a.found_at_k)}) | "
+        f"{b.found} ({percent(b.found_at_k)}) | {b.found - a.found:+d} |"
+    )
+    lines += [
+        "",
+        "With only a few sermons, these numbers are a guide, not proof. Read the misses.",
+        "",
+        "---",
+        "",
+        "# A",
+        "",
+        render_report(a).split("\n", 1)[1],
+        "---",
+        "",
+        "# B",
+        "",
+        render_report(b).split("\n", 1)[1],
+    ]
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def write_comparison(data_dir: Path, a: EvalOutcome, b: EvalOutcome) -> Path:
+    reports = data_dir / "reports"
+    reports.mkdir(parents=True, exist_ok=True)
+    path = reports / f"eval-{b.created_at:%Y%m%d-%H%M%S}-compare.md"
+    path.write_text(render_comparison(a, b), encoding="utf-8")
+    return path

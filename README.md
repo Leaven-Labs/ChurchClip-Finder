@@ -126,5 +126,39 @@ as ProRes, get a small preview copy made once. Nothing is posted anywhere.
 
 The page answers only on 127.0.0.1 and refuses requests made by other web sites.
 
+## Learning the church's taste
+
+The finder can learn what your team picks from the approvals and rejections you
+make on the review page. **It's off unless you turn it on**, and your decisions
+never leave this computer. To turn it on, add this to `churchclips.toml`:
+
+```
+[finder]
+learn_from_decisions = true
+```
+
+New runs then show the model up to 5 clips you approved and 5 you rejected, with
+your reasons, from **other** sermons (never the one being worked on). The
+sermon list says whether learning is on, and each run on the review page says
+whether it used your past decisions.
+
+To measure whether it helps, score both ways on the golden set:
+
+```
+uv run churchclips eval golden/ --finder llm --compare candidates=v2
+```
+
+This writes one report with both results side by side. (Under the hood,
+learning uses version 2 of the candidates prompt; `--prompt candidates=v2`
+tries it for a single run.)
+
+## Where things are kept
+
+Everything the app makes (the database, audio, finder runs, reports and exports)
+goes in `ChurchClips` in your Movies folder on a Mac, or Videos on Windows, next
+to the sermon videos. Set `data_dir` under `[paths]` to keep it elsewhere.
+Built-in models live in the app-data folder instead, because they are large.
+
 Status: M1 (transcripts), M2 (golden set and evaluation), M3 (the finder), M3.5
-(built-in local model) and M4 (review page and export) done.
+(built-in local model), M4 (review page and export) and M5 (learning the
+church's taste) built. The v1/v2 comparison waits for the golden set.

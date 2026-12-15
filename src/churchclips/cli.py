@@ -91,12 +91,38 @@ def _close(provider: object) -> None:
         close()
 
 
-def _llm_finder(settings: Settings, provider: str | None, model: str | None):  # type: ignore[no-untyped-def]
+PROMPT_HELP = "Use another prompt version for this run, e.g. candidates=v2 (repeatable)."
+
+
+def _parse_prompts(values: list[str] | None) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for value in values or []:
+        name, _, version = value.partition("=")
+        if not name.strip() or not version.strip():
+            typer.echo(
+                f"--prompt takes NAME=VERSION, e.g. candidates=v2 (got {value!r}).", err=True
+            )
+            raise typer.Exit(code=2)
+        out[name.strip()] = version.strip()
+    return out
+
+
+def _llm_finder(  # type: ignore[no-untyped-def]
+    settings: Settings,
+    provider: str | None,
+    model: str | None,
+    prompts: dict[str, str] | None = None,
+    llm=None,
+):
     from churchclips.finder.llm_finder import LLMFinder
+    from churchclips.finder.prompts import PromptError
     from churchclips.llm import LLMError, get_provider
 
     try:
-        return LLMFinder(settings, get_provider(settings, provider, model))
+        return LLMFinder(settings, llm or get_provider(settings, provider, model), prompts)
+    except PromptError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2) from exc
     except LLMError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
@@ -111,6 +137,7 @@ def find(
         typer.Option(help="LLM provider. Default: from config."),
     ] = None,
     model: Annotated[str | None, typer.Option(help="Model name. Default: from config.")] = None,
+    prompt: Annotated[list[str] | None, typer.Option("--prompt", help=PROMPT_HELP)] = None,
 ) -> None:
     """Find candidate clips in a sermon (transcribing it first if needed)."""
     from churchclips.core.database import make_engine, make_session_factory, upgrade_database
@@ -125,7 +152,7 @@ def find(
 
     setup_logging()
     settings = _settings(ctx)
-    finder = _llm_finder(settings, provider, model)
+    finder = _llm_finder(settings, provider, model, _parse_prompts(prompt))
     video = Path(target).expanduser()
     if video.is_file():
         try:
@@ -214,36 +241,68 @@ def eval_(
         int | None,
         typer.Option(min=1, help="Candidates shown per sermon. Default: from config (8)."),
     ] = None,
+    prompt: Annotated[list[str] | None, typer.Option("--prompt", help=PROMPT_HELP)] = None,
+    compare: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--compare",
+            help="Also score these prompt versions (e.g. candidates=v2) and report both.",
+        ),
+    ] = None,
 ) -> None:
     """Score a finder against the golden set and write a markdown report."""
     from churchclips.eval import BaselineFinder, GoldenError
-    from churchclips.eval.report import summary_rows
+    from churchclips.eval.report import write_comparison
     from churchclips.eval.runner import run_eval
 
     settings = _settings(ctx)
     k = shown or settings.finder.candidates_shown
+    prompts, versus = _parse_prompts(prompt), _parse_prompts(compare)
+    if (prompts or versus) and finder != "llm":
+        typer.echo("--prompt and --compare need --finder llm.", err=True)
+        raise typer.Exit(code=2)
+    finders = []
     if finder == "llm":
         from churchclips.core.log import setup_logging
 
         setup_logging()
-        chosen = _llm_finder(settings, provider, model)
+        first = _llm_finder(settings, provider, model, prompts)
+        finders.append(first)
+        if versus:
+            finders.append(
+                _llm_finder(settings, provider, model, {**prompts, **versus}, first.provider)
+            )
     else:
-        chosen = BaselineFinder(settings.clips.target_seconds, settings.clips.max_seconds)
+        finders.append(BaselineFinder(settings.clips.target_seconds, settings.clips.max_seconds))
+    outcomes = []
     try:
-        outcome = run_eval(settings, golden_dir, chosen, shown=k)
+        for chosen in finders:
+            outcomes.append(run_eval(settings, golden_dir, chosen, shown=k))
     except GoldenError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
     finally:
-        _close(getattr(chosen, "provider", None))
+        _close(getattr(finders[0], "provider", None))
 
-    for s in outcome.sermons:
+    for s in outcomes[0].sermons:
         if s.skipped:
             typer.echo(f"Skipped {s.id}: {s.skipped}", err=True)
-    if not outcome.scored:
+    if not outcomes[0].scored:
         typer.echo("No golden sermon could be scored.", err=True)
         raise typer.Exit(code=1)
-    typer.echo(f"{finder}: found@{k}")
+    for outcome in outcomes:
+        _print_outcome(outcome, k)
+    if len(outcomes) == 2:
+        path = write_comparison(settings.paths.data_dir, outcomes[0], outcomes[1])
+        typer.echo(f"Comparison report: {path}")
+
+
+def _print_outcome(outcome, k: int) -> None:  # type: ignore[no-untyped-def]
+    from churchclips.eval.report import summary_rows
+
+    versions = (outcome.settings.get("finder") or {}).get("prompt_versions")
+    label = outcome.finder + (f" (candidates {versions['candidates']})" if versions else "")
+    typer.echo(f"{label}: found@{k}")
     for sermon, total, found_count, rate in summary_rows(outcome):
         typer.echo(f"  {sermon:<24} {found_count:>3} of {total:<3} {rate:>5}")
     usage = outcome.settings.get("usage")

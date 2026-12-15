@@ -129,7 +129,9 @@ def test_failed_run_keeps_only_its_row(settings: Settings) -> None:
     assert stored.finder_run is None and "unusable twice" in (stored.error or "")
     from churchclips.finder.service import raw_answers_path
 
-    raw = json.loads(raw_answers_path(settings.paths.data_dir, stored.run_id).read_text())
+    raw = json.loads(
+        raw_answers_path(settings.paths.data_dir, stored.run_id).read_text(encoding="utf-8")
+    )
     assert [r["text"] for r in raw] == ["{", "{"]
     (run,) = rows(settings, Run)
     assert run.status == "failed"
@@ -178,7 +180,7 @@ def test_cli_eval_llm(settings: Settings, use_recorded: list, tmp_path: Path) ->
     )
     result = runner.invoke(app, ["eval", str(golden), "--finder", "llm"])
     assert result.exit_code == 0, result.output
-    assert "llm: found@8" in result.output
+    assert "llm (candidates v1): found@8" in result.output
     assert "1 of 2" in result.output
     assert "LLM usage: 16 calls" in result.output
     (eval_run,) = rows(settings, EvalRun)

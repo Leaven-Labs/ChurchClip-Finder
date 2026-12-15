@@ -9,6 +9,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from churchclips.core.models import CandidateRow, Run, Sermon, SermonMapRow, Transcript
+from churchclips.finder.examples import select_examples
 from churchclips.finder.llm_finder import FinderRun, LLMFinder
 from churchclips.llm import LLMError
 
@@ -104,7 +105,17 @@ def run_and_store(session: Session, finder: LLMFinder, sermon: Sermon, *, shown:
     audio = Path(sermon.audio_path) if sermon.audio_path else None
     error = None
     try:
-        run = finder.run(sentences_of(sermon), shown=shown, audio_path=audio)
+        examples = (
+            select_examples(
+                session,
+                exclude_sermon_id=sermon.id,  # never this sermon's own decisions
+                approved=finder.settings.finder.examples_approved,
+                rejected=finder.settings.finder.examples_rejected,
+            )
+            if finder.uses_examples
+            else None
+        )
+        run = finder.run(sentences_of(sermon), shown=shown, audio_path=audio, examples=examples)
     except LLMError as exc:
         error = str(exc)
         run = finder.last_run

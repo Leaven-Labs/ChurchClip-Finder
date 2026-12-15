@@ -338,7 +338,7 @@ def test_server_starts_on_localhost_and_stops(
         process = server.process
         assert process is not None and process.poll() is None
     assert process.poll() is not None  # stopped
-    args = json.loads(record.read_text())
+    args = json.loads(record.read_text(encoding="utf-8"))
     assert args[args.index("--host") + 1] == "127.0.0.1"
     assert args[args.index("--ctx-size") + 1] == "81920"
     assert "--no-webui" in args and "--offline" in args

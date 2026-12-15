@@ -17,6 +17,7 @@ def _isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(
         "churchclips.core.settings.default_models_dir", lambda: tmp_path / "app-models"
     )
+    monkeypatch.setattr("churchclips.core.settings.default_data_dir", lambda: tmp_path / "data")
 
 
 @pytest.fixture

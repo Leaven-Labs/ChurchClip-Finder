@@ -31,7 +31,16 @@ def sermons(request: Request) -> HTMLResponse:
             shown = sum(1 for c in run.candidates if c.rank) if run else 0
             approved = sum(1 for c in run.candidates if c.status == "approved") if run else 0
             rows.append({"sermon": sermon, "run": run, "shown": shown, "approved": approved})
-        return templates.TemplateResponse(request, "sermons.html", {"rows": rows})
+        current = settings_of(request)
+        return templates.TemplateResponse(
+            request,
+            "sermons.html",
+            {
+                "rows": rows,
+                "learning": current.finder.learn_from_decisions,
+                "config_file": current.config_file,
+            },
+        )
 
 
 def _codec(request: Request, sermon: Sermon) -> str | None:
@@ -72,6 +81,8 @@ def review(request: Request, sermon_id: int, run: int | None = None) -> HTMLResp
             "reasons": REJECT_REASONS,
             "proxy_job": jobs.find("proxy", str(sermon.id)),
             "export_job": jobs.find("export", str(view.run.id)) if view.run else None,
+            "learned_from": (view.run.settings or {}).get("examples") if view.run else None,
+            "learning": settings_of(request).finder.learn_from_decisions,
             "approved": sum(1 for c in view.run.candidates if c.status == "approved")
             if view.run
             else 0,

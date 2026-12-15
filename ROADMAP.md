@@ -296,6 +296,7 @@ For churches without LM Studio: the app downloads and runs a local model itself.
 - The review page and exports described in 4.8.
 
 ### M5 — Learns the church's taste
+*Built: `learn_from_decisions` (off by default; each church decides), candidates prompt v2 with past decisions from other sermons, `--prompt` and `eval --compare`.*
 - Approved and rejected clips, with their reasons, become examples in a new candidate prompt version. Evaluate before and after.
 
 **Phase 1 = M0 through M5:** a weekly tool that proposes clips, a person picks, and it exports cut lists and rough cuts.
