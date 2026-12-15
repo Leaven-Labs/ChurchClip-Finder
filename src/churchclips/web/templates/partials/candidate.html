@@ -56,4 +56,5 @@
     </span>
     {% endif %}
   </div>
+  {% if vertical and c.id in vertical %}{% include "partials/vertical.html" %}{% endif %}
 </article>

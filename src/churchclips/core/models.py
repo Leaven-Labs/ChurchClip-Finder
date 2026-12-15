@@ -30,6 +30,8 @@ class Sermon(Base):
     video_codec: Mapped[str | None] = mapped_column(String(50))
     """Read with ffprobe the first time the review page opens."""
     proxy_path: Mapped[str | None] = mapped_column(Text)
+    last_crop_x: Mapped[float | None] = mapped_column(Float)
+    """Where the 9:16 crop was last placed for this sermon (0 = left, 1 = right)."""
     """A 720p H.264 copy for browsers, made only when the original won't play in one."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
@@ -190,5 +192,15 @@ class CandidateRow(Base):
     decision_reason: Mapped[str | None] = mapped_column(Text)
     edited_start_index: Mapped[int | None] = mapped_column(Integer)
     edited_end_index: Mapped[int | None] = mapped_column(Integer)
+    crop_x: Mapped[float | None] = mapped_column(Float)
+    """Horizontal center of the 9:16 crop, 0 (left) to 1 (right)."""
+    caption_words: Mapped[list[str] | None] = mapped_column(JSON)
+    """A person's corrections of misheard words: one entry per transcript word."""
+    title_override: Mapped[str | None] = mapped_column(Text)
+    """The title a person chose for the vertical clip."""
+    follow_preacher: Mapped[bool | None] = mapped_column()
+    """Per-clip choice to follow the preacher; None means the setting's default."""
+    track: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    """The tracked window path and what it was computed for (times, crop start)."""
 
     run: Mapped[Run] = relationship(back_populates="candidates")

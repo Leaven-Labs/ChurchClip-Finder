@@ -2,11 +2,11 @@
 
 ChurchClips Finder finds short clips in a church's weekly sermon video. It transcribes the sermon with word timings, has a language model propose 20–45 second moments that stand on their own, checks them in code, and shows the best few to a person who picks. Part of Leaven Labs. MIT licensed.
 
-Read `ROADMAP.md` for the plan. Work one milestone (or part of one) per session, starting in plan mode. Phase 1 is **finding only**: do not add vertical rendering, captions or uploading until the roadmap says so.
+Read `ROADMAP.md` for the plan. Work one milestone (or part of one) per session, starting in plan mode. Phase 1 (finding, review, export) is done. Phase 2 adds vertical 9:16 clips with captions, a title and an end card. **Uploading and posting stay out** until the roadmap says so.
 
 ## Rules that are never broken
 
-1. **The pastor's words, exactly.** A clip is one contiguous range of the transcript. Never reorder, stitch, paraphrase, or generate speech or text in his voice.
+1. **The pastor's words, exactly.** A clip is one contiguous range of the transcript. Never reorder, stitch, paraphrase, or generate speech or text in his voice. Captions are the transcript's own words; a person may correct a misheard word one for one, never add, remove or reword.
 2. **The model points; the code cuts.** LLM output is sentence indices, labels and reasons, as JSON. Code pulls the words and times from the stored transcript. Never use timestamps or quoted text written by the model.
 3. **Context is checked.** Validators enforce the setup → answer rule from the sermon map (ROADMAP 4.5). The cold read (ROADMAP 4.6) must run with only the clip's own text in context, never the rest of the sermon.
 4. **A person chooses.** This app never posts or publishes anything.

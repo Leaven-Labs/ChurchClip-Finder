@@ -13,11 +13,23 @@ from churchclips.web.routes.common import not_found, sentences_of_run, session_f
 router = APIRouter()
 
 
-def _card(request: Request, c: CandidateRow, error: str | None = None) -> HTMLResponse:
+def _card(
+    request: Request,
+    c: CandidateRow,
+    error: str | None = None,
+    session=None,
+) -> HTMLResponse:
+    from churchclips.web.routes.vertical import vertical_context
+
+    vertical = (
+        {c.id: vertical_context(request, session, c)}
+        if session is not None and c.status == "approved"
+        else {}
+    )
     response = templates.TemplateResponse(
         request,
         "partials/candidate.html",
-        {"c": c, "reasons": REJECT_REASONS, "error": error, "open": True},
+        {"c": c, "reasons": REJECT_REASONS, "error": error, "open": True, "vertical": vertical},
     )
     if error is None:
         response.headers["HX-Trigger"] = "decided"  # the export panel refreshes its count
@@ -40,8 +52,8 @@ def decide_route(
             decide(session, candidate_id, action, reason, note)
         except ReviewError as exc:
             session.rollback()
-            return _card(request, c, str(exc))
-        return _card(request, c)
+            return _card(request, c, str(exc), session)
+        return _card(request, c, None, session)
 
 
 @router.post("/candidates/{candidate_id}/nudge", response_class=HTMLResponse)
@@ -57,5 +69,5 @@ def nudge_route(
             nudge(session, candidate_id, edge, delta, sentences, settings_of(request).clips)
         except ReviewError as exc:
             session.rollback()
-            return _card(request, c, str(exc))
-        return _card(request, c)
+            return _card(request, c, str(exc), session)
+        return _card(request, c, None, session)

@@ -243,6 +243,27 @@ class LLMSettings(_Section):
     )
 
 
+class VerticalSettings(_Section):
+    """9:16 clips for Shorts and Reels (phase 2). Each part can be turned off."""
+
+    captions: bool = True
+    """Burned-in captions, a few words at a time, the spoken word highlighted."""
+    title: bool = True
+    """The clip's title at the top for the first seconds."""
+    title_seconds: float = Field(default=3.0, gt=0)
+    end_card: bool = True
+    """A closing card pointing to the full sermon."""
+    end_card_line1: str = "Watch the full message"
+    end_card_line2: str = ""
+    """Your church or channel, e.g. a YouTube channel name."""
+    end_card_seconds: float = Field(default=3.0, gt=0)
+    normalize_loudness: bool = True
+    """Even out the volume for social platforms (-14 LUFS)."""
+    follow_preacher: bool = True
+    """Move the 9:16 window with the preacher (face tracking) instead of holding it
+    still. Each clip can switch it off."""
+
+
 class WebSettings(_Section):
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
@@ -255,6 +276,7 @@ class Settings(_Section):
     clips: ClipSettings = ClipSettings()
     finder: FinderSettings = FinderSettings()
     llm: LLMSettings = LLMSettings()
+    vertical: VerticalSettings = VerticalSettings()
     web: WebSettings = WebSettings()
 
     config_file: Path | None = None
