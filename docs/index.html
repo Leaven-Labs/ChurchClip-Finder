@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChurchClips Finder: short clips from your weekly sermon</title>
+<meta name="description" content="A free app for Mac and Windows that finds the moments in your weekly sermon video that work as short clips, and makes vertical versions with captions. You choose every clip; nothing is posted for you.">
+<meta property="og:title" content="ChurchClips Finder">
+<meta property="og:description" content="Find the moments in your sermon that work as short clips, and make them ready for Shorts and Reels.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://churchclipsfinder.leavenlabs.org/screenshots/review.png">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<style>
+  @font-face { font-family: "Fraunces"; src: url("fonts/fraunces-latin-opsz-normal.woff2") format("woff2");
+               font-weight: 100 900; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Instrument Sans"; src: url("fonts/instrument-sans-latin-wght-normal.woff2") format("woff2");
+               font-weight: 400 700; font-style: normal; font-display: swap; }
+  /* The app's own colours: coral and amber, with a deep rust. The look (type, gradient panels,
+     ruled lists) is shared with www.leavenlabs.org and the other Leaven Labs apps. */
+  :root {
+    --bg: #f8f5f3; --surface: #ffffff; --ink: #1c2330; --sub: #5f6b7a; --line: #e8e0db; --wash: #f2ece8;
+    --accent: #c9471f; --t1: #c9471f; --t2: #e0820f;
+    --g1: #8a2b14; --g2: #e0603a; --g3: #f2a33a; --spark: #ffd08a; --panel: #2a1712;
+    --shadow: 0 1px 2px rgba(48, 24, 16, .06), 0 18px 40px rgba(48, 24, 16, .12);
+    --p: .5; --page: 0; --glow: .75; --glint: var(--spark);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161211; --surface: #231d1b; --ink: #efe9e6; --sub: #a9a19c; --line: #3a302c; --wash: #1c1715;
+      --accent: #f08a5d; --t1: #f08a5d; --t2: #ffb55c;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 18px 40px rgba(0, 0, 0, .4); --glow: .6;
+    }
+  }
+  :root {
+    --grad: linear-gradient(120deg, var(--g1), var(--g2) 55%, var(--g3));
+    --display: "Fraunces", Georgia, "Times New Roman", serif;
+    --body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 var(--body);
+         -webkit-text-size-adjust: 100%; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  :focus-visible { outline: 3px solid var(--spark); outline-offset: 3px; border-radius: 6px; }
+  img { max-width: 100%; height: auto; display: block; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  h1, h2, h3 { font-family: var(--display); font-weight: 600; letter-spacing: -.02em; line-height: 1.1; margin: 0;
+               text-wrap: balance; }
+  p { margin: 0; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding-left: 20px; padding-right: 20px; }
+  .eyebrow { font-size: 13px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--sub);
+             margin-bottom: 12px; }
+  .eyebrow a { color: inherit; text-decoration: none; }
+  .eyebrow a:hover { text-decoration: underline; }
+  .gradtext { background: linear-gradient(100deg, transparent 42%, var(--glint) 50%, transparent 58%) 100% 0 / 250% 100% no-repeat,
+                          linear-gradient(100deg, var(--t1), var(--t2));
+              -webkit-background-clip: text; background-clip: text; color: transparent;
+              animation: sweep 7s ease-in-out 1s infinite; }
+  @keyframes sweep { 0%, 55% { background-position: 100% 0, 0 0; } 100% { background-position: 0% 0, 0 0; } }
+  .badge { display: inline-block; font: 600 12px/1 var(--body); letter-spacing: .06em; text-transform: uppercase;
+           padding: 6px 10px; border-radius: 999px; background: color-mix(in srgb, var(--g2) 16%, var(--surface));
+           color: var(--accent); vertical-align: middle; margin-left: 8px; }
+
+  /* top bar */
+  header.top .wrap { display: flex; align-items: center; gap: 12px 28px; flex-wrap: wrap; padding-top: 22px;
+                     padding-bottom: 22px; }
+  .brand { display: inline-flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none;
+           font: 600 22px/1 var(--display); letter-spacing: -.02em; margin-right: auto; }
+  .brand img { width: 40px; height: 40px; }
+  nav.links { display: flex; gap: 6px 26px; flex-wrap: wrap; font-weight: 500; font-size: 16px; }
+  nav.links a { color: var(--sub); text-decoration: none; }
+  nav.links a:hover { color: var(--ink); text-decoration: underline; }
+
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 13px 22px; border-radius: 12px;
+         font-weight: 600; text-decoration: none; color: var(--ink); background: var(--surface);
+         border: 1px solid var(--line); }
+  .btn:hover { border-color: var(--sub); }
+  .btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); position: relative; }
+  .btn.primary::after { content: ""; position: absolute; inset: auto 14px -5px; height: 12px; border-radius: 50%;
+                        background: var(--grad); filter: blur(12px); opacity: .8; z-index: -1; }
+  .btn svg { width: 20px; height: 20px; flex: none; }
+
+  .rule { height: 4px; background: var(--grad); margin-top: 84px; }
+  footer { color: var(--sub); font-size: 15px; }
+  footer .wrap { padding-top: 30px; padding-bottom: 48px; display: grid; gap: 8px; }
+  footer p { max-width: 80ch; }
+  footer .copy { color: var(--ink); font-weight: 600; }
+  .from { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none;
+          font: 600 19px/1 var(--display); letter-spacing: -.02em; margin-bottom: 10px; justify-self: start; }
+  .from svg { width: 15px; height: 30px; flex: none; }
+  .from span { font: 500 15px var(--body); letter-spacing: 0; color: var(--sub); }
+
+  /* hero: the words at the left, a vertical clip on a gradient panel at the right */
+  .hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 48px; align-items: center;
+          padding-top: 36px; padding-bottom: 56px; }
+  .hero h1 { font-size: clamp(2.4rem, 5.6vw, 4rem); }
+  .lead { font-size: clamp(1.08rem, 1.6vw, 1.25rem); color: var(--sub); max-width: 54ch; margin-top: 20px; }
+  .fine { color: var(--sub); font-size: 15px; margin-top: 18px; }
+  .panel { position: relative; isolation: isolate; overflow: hidden; border-radius: 32px; background: var(--grad);
+           padding: clamp(18px, 3vw, 34px); display: grid; place-items: center; min-height: 420px;
+           box-shadow: var(--shadow); }
+  .panel::before, .panel::after { content: ""; position: absolute; z-index: -1; border-radius: 50%; filter: blur(46px); }
+  .panel::before { width: 70%; height: 70%; left: -18%; top: -20%; background: var(--g3); opacity: .7;
+                   animation: drift 16s ease-in-out infinite alternate; }
+  .panel::after { width: 76%; height: 76%; right: -24%; bottom: -26%; background: var(--g1); opacity: .8;
+                  animation: drift 20s ease-in-out infinite alternate-reverse; }
+  @keyframes drift { to { transform: translate(14%, 10%) scale(1.15); } }
+  @media (prefers-reduced-motion: reduce) { .panel::before, .panel::after { animation: none; } }
+
+  /* The phone: a 9:16 clip with its title, a caption whose spoken word lights up, and the end card. */
+  .phone { position: relative; width: min(230px, 62vw); aspect-ratio: 9 / 16; border-radius: 28px; overflow: hidden;
+           background: radial-gradient(70% 50% at 30% 30%, #e26e46, transparent 70%),
+                       radial-gradient(60% 45% at 75% 22%, #f2a33a, transparent 70%),
+                       radial-gradient(80% 60% at 50% 95%, #8c321e, transparent 70%), #2a1c1a;
+           box-shadow: 0 0 0 7px rgba(255, 255, 255, .92), 0 24px 60px rgba(40, 10, 0, .45); }
+  .phone .title { position: absolute; top: 18px; left: 14px; right: 14px; padding: 7px 10px; border-radius: 10px;
+                  background: rgba(20, 14, 12, .55); color: #fff; font: 600 14px/1.25 var(--body); text-align: center; }
+  .phone .cap { position: absolute; left: 10px; right: 10px; bottom: 26%; text-align: center; color: #fff;
+                font: 700 22px/1.2 var(--body); text-shadow: 0 2px 6px rgba(0, 0, 0, .5); min-height: 2.4em; }
+  .phone .cap b { color: #ffb55c; }
+  .phone .end { position: absolute; inset: 0; display: grid; place-content: center; gap: 6px; text-align: center;
+                background: #1c2330; color: #fff; opacity: 0; transition: opacity .4s; padding: 20px; }
+  .phone .end strong { font: 600 22px/1.2 var(--display); }
+  .phone .end span { color: #f0b49b; font-size: 14px; }
+  .phone.ending .end { opacity: 1; }
+  .phone .crop { position: absolute; inset: 10px; pointer-events: none; }
+  .phone .crop i { position: absolute; width: 22px; height: 22px; border: 3px solid rgba(255, 255, 255, .75); }
+  .phone .crop i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; border-top-left-radius: 9px; }
+  .phone .crop i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; border-top-right-radius: 9px; }
+  .phone .crop i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; border-bottom-left-radius: 9px; }
+  .phone .crop i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; border-bottom-right-radius: 9px; }
+
+  .stage { background: var(--grad); border-radius: 28px; overflow: hidden;
+           padding: clamp(18px, 4vw, 48px) clamp(18px, 4vw, 48px) 0; }
+  .stage img, .split .shot img { width: 100%; border-radius: 10px 10px 0 0; box-shadow: 0 10px 40px rgba(40, 10, 0, .35); }
+
+  /* sections */
+  section.wrap { padding-top: 84px; }
+  .band { background: var(--wash); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+          margin-top: 84px; padding: 72px 0; }
+  h2 { font-size: clamp(1.9rem, 3.6vw, 2.6rem); }
+  h3 { font-size: 1.28rem; line-height: 1.2; }
+  .intro { color: var(--sub); max-width: 60ch; margin-top: 12px; }
+
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 36px;
+           counter-reset: step; list-style: none; padding: 0; margin: 40px 0 0; }
+  .steps li { border-top: 1px solid var(--line); padding: 20px 0 26px; counter-increment: step; display: grid;
+              gap: 8px; align-content: start; }
+  .steps li::before { content: counter(step); font: 600 2.7rem/1 var(--display); justify-self: start;
+                      background: linear-gradient(100deg, transparent 42%, var(--glint) 50%, transparent 58%)
+                                    calc((1 - var(--p)) * 100%) 0 / 250% 100% no-repeat,
+                                  linear-gradient(100deg, var(--t1), var(--t2));
+                      -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .steps p, .feat p { color: var(--sub); font-size: 16px; }
+
+  .feats { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 44px; margin-top: 40px; }
+  .feat { border-top: 1px solid var(--line); padding: 24px 0 28px; display: grid; gap: 8px; align-content: start; }
+  .feat svg { width: 26px; height: 26px; color: var(--accent); margin-bottom: 4px; }
+
+  .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; align-items: center; }
+  @media (min-width: 900px) { .split { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+                              .split.flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); } }
+  .split ul { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 8px; color: var(--sub); }
+  .split li { padding-left: 22px; position: relative; }
+  .split li::before { content: ""; position: absolute; left: 0; top: .72em; width: 10px; height: 3px;
+                      border-radius: 2px; background: var(--grad); }
+  .split li strong { color: var(--ink); }
+  .split .shot { background: var(--grad); border-radius: 24px; overflow: hidden;
+                 padding: clamp(16px, 3vw, 32px) clamp(16px, 3vw, 32px) 0; }
+
+  /* download: one dark panel, the same in both themes */
+  .dl { position: relative; isolation: isolate; overflow: hidden; margin-top: 84px; border-radius: 28px;
+        padding: clamp(26px, 5vw, 52px); color: #fff;
+        background: radial-gradient(60% 90% at calc(100% - var(--p) * 70%) calc(var(--p) * 40%), color-mix(in srgb, var(--g2) 60%, transparent), transparent 70%),
+                    radial-gradient(50% 80% at calc(var(--p) * 70%) calc(100% - var(--p) * 40%), color-mix(in srgb, var(--g3) 45%, transparent), transparent 70%),
+                    var(--panel); }
+  .dl p { color: #ecd9d0; max-width: 64ch; margin-top: 12px; }
+  .dl a { color: var(--spark); }
+  .os { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 28px 0 0; }
+  .os a { display: block; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .2);
+          border-radius: 16px; padding: 20px; text-decoration: none; color: #fff; }
+  .os a:hover { background: rgba(255, 255, 255, .14); border-color: var(--spark); }
+  .os strong { display: block; font: 600 1.35rem/1.2 var(--display); letter-spacing: -.02em; }
+  .os span { display: block; color: #ecd9d0; font-size: 15px; margin-top: 4px; }
+  .os code { display: block; margin-top: 12px; color: var(--spark); font-size: 13px; overflow-wrap: anywhere; }
+  .dl .btn.gold { background: var(--spark); border-color: var(--spark); color: #2a1712; position: relative; }
+  .dl .btn.ghost { background: transparent; border-color: rgba(255, 255, 255, .4); color: #fff; }
+  .dl .btn.ghost:hover { border-color: #fff; }
+  .dl .note { font-size: 15px; margin-top: 22px; }
+
+  @media (max-width: 860px) {
+    .hero { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 16px; }
+    .panel { min-height: 0; }
+    section.wrap, .band, .dl, .rule { margin-top: 0; }
+    section.wrap { padding-top: 60px; }
+    .band { margin-top: 60px; padding: 52px 0; }
+    .dl, .rule { margin-top: 60px; }
+  }
+
+  /* Motion (the script at the end gives each marked piece --p, and the page --page). */
+  .progress { position: fixed; inset: 0 0 auto; height: 3px; z-index: 11; background: var(--grad);
+              transform: scaleX(var(--page)); transform-origin: left; pointer-events: none; }
+  .halo { position: relative; isolation: isolate; min-width: 0;
+          --bell: calc(1 - max(2 * var(--p) - 1, 1 - 2 * var(--p))); }
+  .halo::before { content: ""; position: absolute; z-index: -1; inset: 10% 2% -4%; border-radius: 48px;
+                  background: linear-gradient(100deg, var(--g1), var(--g2), var(--g3), var(--g2), var(--g1));
+                  background-size: 300% 100%; background-position: calc(var(--p) * 100%) 0;
+                  filter: blur(42px); opacity: calc((.15 + var(--bell) * .85) * var(--glow));
+                  transform: translateY(calc(40px - var(--bell) * 22px)) scale(calc(.9 + var(--bell) * .12)); }
+  .btn.primary::after, .dl .btn.gold::after { animation: breathe 3.6s ease-in-out infinite alternate; }
+  @keyframes breathe { from { opacity: .35; transform: scaleX(.8); } to { opacity: 1; transform: scaleX(1.08); } }
+  .dl .btn.gold::after { content: ""; position: absolute; inset: auto 10px -7px; height: 16px; border-radius: 50%;
+                         background: var(--spark); filter: blur(14px); z-index: -1; }
+  @media (prefers-reduced-motion: reduce) {
+    .gradtext, .btn.primary::after, .dl .btn.gold::after { animation: none; }
+    .progress { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="progress" aria-hidden="true"></div>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="icon.svg" alt="" width="40" height="40">ChurchClips Finder</a>
+    <nav class="links" aria-label="Page">
+      <a href="#features">Features</a>
+      <a href="#download">Download</a>
+      <a href="https://github.com/Leaven-Labs/ChurchClip-Finder#readme">Guide</a>
+      <a href="https://github.com/Leaven-Labs/ChurchClip-Finder">Source code</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap hero">
+    <div>
+    <p class="eyebrow"><a href="https://www.leavenlabs.org">A Leaven Labs project</a></p>
+    <h1>The best moments of your sermon, ready for <span class="gradtext">Shorts and Reels</span></h1>
+    <p class="lead">ChurchClips Finder is a free app that reads your weekly sermon video, finds the 20 to 60 second
+      moments that stand on their own, and makes vertical clips with captions. You choose every clip.</p>
+    <div class="actions">
+      <a class="btn primary" href="#download">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg>
+        Download the alpha</a>
+      <a class="btn" href="https://github.com/Leaven-Labs/ChurchClip-Finder">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>
+        Source code</a>
+    </div>
+    <p class="fine">Free, for Mac and Windows. No account, nothing to pay. Your video never leaves your computer.</p>
+    </div>
+    <div class="panel">
+      <div class="phone" id="phone" role="img" aria-label="A vertical clip: the clip's title at the top, captions a few words at a time with the spoken word lit, and an end card">
+        <div class="crop" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <div class="title">Who is really welcome?</div>
+        <div class="cap" id="cap"><b>You</b> are welcome</div>
+        <div class="end"><strong>Watch the full message</strong><span>Grace Community Church</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="halo" data-scroll>
+    <div class="stage">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="screenshots/review-dark.png">
+        <img src="screenshots/review.png" width="2560" height="1600"
+             alt="A sermon's clips, best first: each with its time, kind, why it works, its cold-read scores, and buttons to play, approve, reject or nudge it, next to the video and the sermon's big idea">
+      </picture>
+    </div>
+    </div>
+  </div>
+
+  <section class="wrap" id="how">
+    <p class="eyebrow">How it works</p>
+    <h2>Sunday's sermon, Monday's clips</h2>
+    <p class="intro">The app does the watching and the cutting. A person makes every choice.</p>
+    <ol class="steps">
+      <li data-scroll><h3>Drop the sermon video</h3><p>Drag it onto the window, straight from your camera or your weekly edit.</p></li>
+      <li data-scroll><h3>It listens</h3><p>The sermon is transcribed word by word on your own computer, in a few minutes.</p></li>
+      <li data-scroll><h3>It finds the moments</h3><p>A language model points at moments that stand on their own; the app checks each one.</p></li>
+      <li data-scroll><h3>You choose</h3><p>Play each clip, keep the good ones, and export them, or make vertical versions.</p></li>
+    </ol>
+  </section>
+
+  <section class="band" id="features">
+  <div class="wrap">
+    <p class="eyebrow">Features</p>
+    <h2>Made for sermons, and for the people who post them</h2>
+    <p class="intro">Clips that make sense to someone who has never heard your pastor, cut on the pastor's own words.</p>
+    <div class="feats">
+      <div class="feat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>
+        <h3>The pastor's words, exactly</h3>
+        <p>Every clip is one unbroken stretch of the sermon. Nothing is reordered, stitched together, or generated.</p>
+      </div>
+      <div class="feat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+        <h3>Checked for context</h3>
+        <p>No clip that starts with "But he…", and no setup without its answer. Each clip gets a cold read, as a stranger would hear it.</p>
+      </div>
+      <div class="feat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M10 15h2M14 15h0"/></svg>
+        <h3>Vertical clips, ready to post</h3>
+        <p>9:16 versions with captions a few words at a time, the spoken word lit, the clip's title and an end card.</p>
+      </div>
+      <div class="feat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="3.5"/><path d="M5 20c1.5-4 4-5.5 7-5.5s5.5 1.5 7 5.5M3 4v3M3 4h3M21 4v3M21 4h-3M3 20v-3M21 20v-3"/></svg>
+        <h3>Follows the speaker</h3>
+        <p>The tall frame moves with the preacher across the stage, calmly, the way a camera operator would.</p>
+      </div>
+      <div class="feat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>
+        <h3>Your video stays with you</h3>
+        <p>Transcribing, cutting and rendering all happen on your computer. Only the transcript's text is ever sent anywhere, and only if you choose a cloud model.</p>
+      </div>
+      <div class="feat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg>
+        <h3>Your choice of AI</h3>
+        <p>A free model that runs on your own computer (the app recommends one for its memory), LM Studio, or Claude.</p>
+      </div>
+      <div class="feat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0114-5.3M20 12a8 8 0 01-14 5.3M18 3v4h-4M6 21v-4h4"/></svg>
+        <h3>Learns what you pick</h3>
+        <p>If you like, the finder learns from the clips you approve and reject. Your decisions stay on your computer.</p>
+      </div>
+      <div class="feat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16"/></svg>
+        <h3>Exports what you need</h3>
+        <p>Clips as MP4s, vertical versions, and a cut list (with timecodes and text) for your editor.</p>
+      </div>
+      <div class="feat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14A8 8 0 019.5 4 8 8 0 1020 14z"/></svg>
+        <h3>Never posts for you</h3>
+        <p>A person chooses every clip. The app makes the files; you decide where they go.</p>
+      </div>
+    </div>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <div class="split">
+      <div>
+        <p class="eyebrow">Simple each week</p>
+        <h2>Drag the sermon onto the window</h2>
+        <p class="intro">Or pick it from your Movies or Videos folder. The app keeps going while you do other things.</p>
+        <ul>
+          <li><strong>A progress bar</strong> that moves with the work, step by step.</li>
+          <li><strong>Several sermons at once</strong>, if you are catching up.</li>
+          <li><strong>Delete old videos</strong> whenever you like; the clips you made stay.</li>
+        </ul>
+      </div>
+      <div class="shot">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="screenshots/add-dark.png">
+          <img src="screenshots/add.png" width="2560" height="1600" loading="lazy"
+               alt="The Add a sermon page: the model that will find clips, a place to drag the video, and the videos not added yet">
+        </picture>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <div class="split flip">
+      <div class="shot">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="screenshots/models-dark.png">
+          <img src="screenshots/models.png" width="2560" height="1720" loading="lazy"
+               alt="The AI models page: the built-in models with what fits this computer, LM Studio, and Claude">
+        </picture>
+      </div>
+      <div>
+        <p class="eyebrow">Your computer, your choice</p>
+        <h2>A model that fits your computer</h2>
+        <p class="intro">The app looks at your computer's memory and recommends a free model to download, one that
+          runs alongside everything else. Already use LM Studio? Point the app at it. Prefer Claude? Sign in to an
+          Anthropic Console account from the app.</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <section class="dl" id="download" data-scroll>
+      <h2>Download ChurchClips Finder <span class="badge" id="version">0.0.0-alpha</span></h2>
+      <p>Free for any church. This is an early test release: it works, and it has rough edges. Tell us what you find.
+        The first sermon needs internet once, to download the speech model (about 1.6 GB).</p>
+      <div class="os">
+        <a id="dl-mac" href="https://github.com/Leaven-Labs/ChurchClip-Finder/releases/download/v0.0.0-alpha/ChurchClips-Finder-macOS.dmg">
+          <strong>Mac</strong><span>Apple silicon (M1 or newer), macOS 14 or newer</span><code>ChurchClips-Finder-macOS.dmg</code></a>
+        <a id="dl-win" href="https://github.com/Leaven-Labs/ChurchClip-Finder/releases/download/v0.0.0-alpha/ChurchClips-Finder-Setup.exe">
+          <strong>Windows</strong><span>Windows 10 or 11, 64-bit</span><code>ChurchClips-Finder-Setup.exe</code></a>
+      </div>
+      <div class="actions">
+        <a class="btn gold" id="dl-release" href="https://github.com/Leaven-Labs/ChurchClip-Finder/releases">Release notes and what's new</a>
+        <a class="btn ghost" href="https://github.com/Leaven-Labs/ChurchClip-Finder">Source code on GitHub</a>
+      </div>
+      <p class="note">The installers are not code-signed yet, so macOS and Windows ask you to confirm the first time.
+        On a Mac, right-click the app and choose Open; on Windows, choose More info, then Run anyway. The
+        <a href="https://github.com/Leaven-Labs/ChurchClip-Finder#the-app-mac-and-windows">guide</a> has the details.</p>
+    </section>
+  </div>
+</main>
+
+<div class="rule"></div>
+<footer>
+  <div class="wrap">
+    <a class="from" href="https://www.leavenlabs.org"><svg viewBox="0 0 120 240" aria-hidden="true"><defs><linearGradient id="ll" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#e0447f"/><stop offset="1" stop-color="#ffb52e"/></linearGradient></defs><g fill="currentColor"><rect x="54" y="56" width="12" height="180" rx="6"/><ellipse cx="88" cy="88" rx="29" ry="15" transform="rotate(-34 88 88)"/><ellipse cx="32" cy="88" rx="29" ry="15" transform="rotate(34 32 88)"/><ellipse cx="88" cy="128" rx="29" ry="15" transform="rotate(-34 88 128)"/><ellipse cx="32" cy="128" rx="29" ry="15" transform="rotate(34 32 128)"/><ellipse cx="88" cy="168" rx="29" ry="15" transform="rotate(-34 88 168)"/><ellipse cx="32" cy="168" rx="29" ry="15" transform="rotate(34 32 168)"/></g><ellipse cx="60" cy="32" rx="15" ry="29" fill="url(#ll)"/></svg>Leaven Labs <span>Free, open-source software for churches.</span></a>
+    <p class="copy">Copyright &copy; 2026 Leaven Labs.</p>
+    <p>Made for Bethany Lutheran Church, Fredericksburg, Texas, and shared so other congregations can use it.
+      Published by <a href="https://www.leavenlabs.org">Leaven Labs</a>. The screenshots show an invented sermon.</p>
+    <p>Free software under the
+      <a href="https://github.com/Leaven-Labs/ChurchClip-Finder/blob/main/LICENSE">MIT License</a>: anyone may use,
+      copy, change and share it, as long as the copyright notice and license are kept with it. The downloads include
+      ffmpeg and other open-source software under their own licenses; see
+      <a href="https://github.com/Leaven-Labs/ChurchClip-Finder/blob/main/THIRD_PARTY_LICENSES.md">the list</a>.</p>
+    <p><a href="https://github.com/Leaven-Labs/ChurchClip-Finder">Source code</a> ·
+      <a href="https://github.com/Leaven-Labs/ChurchClip-Finder/releases">All releases</a> ·
+      <a href="https://github.com/Leaven-Labs/ChurchClip-Finder/issues">Report a problem</a></p>
+  </div>
+</footer>
+
+<script>
+  // Motion. Each piece marked data-scroll is told how far it has travelled through the window
+  // (--p: 0 = coming in at the bottom, 1 = gone at the top), and the page how far it has been read
+  // (--page). The CSS does the rest. With "reduce motion" set, nothing is measured and all stays still.
+  (function () {
+    var root = document.documentElement, still = matchMedia("(prefers-reduced-motion: reduce)");
+    var pieces = [].slice.call(document.querySelectorAll("[data-scroll]")), waiting = false;
+    function measure() {
+      waiting = false;
+      if (still.matches) return;
+      var h = innerHeight, far = root.scrollHeight - h;
+      root.style.setProperty("--page", far > 0 ? Math.min(1, scrollY / far).toFixed(4) : "0");
+      pieces.forEach(function (el) {
+        var r = el.getBoundingClientRect();
+        if (r.bottom < -h || r.top > 2 * h) return;
+        el.style.setProperty("--p", Math.min(1, Math.max(0, (h - r.top) / (h + r.height))).toFixed(4));
+      });
+    }
+    function ask() { if (!waiting) { waiting = true; requestAnimationFrame(measure); } }
+    addEventListener("scroll", ask, { passive: true });
+    addEventListener("resize", ask);
+    addEventListener("load", ask);
+    ask();
+
+    // The phone in the hero plays a caption a few words at a time, the spoken word lit, then the end card.
+    var cap = document.getElementById("cap"), phone = document.getElementById("phone");
+    var lines = [["You", "are", "welcome"], ["here", "before"], ["you're", "ready."]];
+    if (cap && !still.matches) {
+      var i = 0, steps = [];
+      lines.forEach(function (words) { words.forEach(function (_, k) { steps.push([words, k]); }); });
+      setInterval(function () {
+        if (i === steps.length) { phone.classList.add("ending"); i++; return; }
+        if (i > steps.length) { phone.classList.remove("ending"); i = 0; }
+        var words = steps[i][0], lit = steps[i][1];
+        cap.innerHTML = words.map(function (w, k) { return k === lit ? "<b>" + w + "</b>" : w; }).join(" ");
+        i++;
+      }, 520);
+    }
+
+    // The newest release, test releases included (GitHub's "latest" link skips them).
+    fetch("https://api.github.com/repos/Leaven-Labs/ChurchClip-Finder/releases?per_page=10",
+          { headers: { Accept: "application/vnd.github+json" } })
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (releases) {
+        var newest = releases.filter(function (r) { return !r.draft; })[0];
+        if (!newest) return;
+        var base = "https://github.com/Leaven-Labs/ChurchClip-Finder/releases/download/" + newest.tag_name + "/";
+        document.getElementById("version").textContent = newest.tag_name.replace(/^v/, "");
+        document.getElementById("dl-mac").href = base + "ChurchClips-Finder-macOS.dmg";
+        document.getElementById("dl-win").href = base + "ChurchClips-Finder-Setup.exe";
+        document.getElementById("dl-release").href = newest.html_url;
+      })
+      .catch(function () {});
+  })();
+</script>
+</body>
+</html>
