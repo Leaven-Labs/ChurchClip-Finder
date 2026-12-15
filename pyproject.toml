@@ -19,6 +19,7 @@ dependencies = [
     "python-multipart>=0.0.20",
     "pyyaml>=6",
     "sqlalchemy>=2.1",
+    "tomlkit>=0.13",
     "typer>=0.29",
     "uvicorn>=0.56",
 ]

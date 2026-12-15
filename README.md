@@ -153,6 +153,17 @@ This writes one report with both results side by side. (Under the hood,
 learning uses version 2 of the candidates prompt; `--prompt candidates=v2`
 tries it for a single run.)
 
+## Settings
+
+The review app's **Settings** page (`churchclips serve`, then Settings) changes the
+everyday options: the shortest, target and longest clip length, and whether the
+finder learns from your decisions. It saves them in `churchclips.toml` in the
+data folder (`~/Movies/ChurchClips/` on a Mac), which every command reads
+automatically, keeping anything else you've put in that file. A
+`churchclips.toml` in the folder you run a command from, `CHURCHCLIPS_CONFIG`,
+or `--config` take precedence. Everything else (models, providers, folders) is
+in that file too: see `churchclips.example.toml`.
+
 ## Where things are kept
 
 Everything the app makes (the database, audio, finder runs, reports and exports)
