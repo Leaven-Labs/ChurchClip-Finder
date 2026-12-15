@@ -13,6 +13,7 @@ from churchclips.core.settings import VerticalSettings
 from churchclips.vertical import draw
 from churchclips.vertical.captions import CaptionWord, states
 from churchclips.vertical.framing import OUT_H, OUT_W, crop_for
+from churchclips.vertical.tracking import Track, sendcmd_script
 
 FPS = 30
 
@@ -29,6 +30,8 @@ class VerticalClip:
     crop_center: float
     words: list[CaptionWord]
     title: str
+    track: Track | None = None
+    """When set, the window follows this path instead of holding at crop_center."""
 
 
 def probe_size(ffprobe: Path, video: Path) -> tuple[int, int]:
@@ -81,10 +84,18 @@ def build_command(
     seconds = clip.end - clip.start
     card = settings.end_card_seconds if settings.end_card else 0.0
     total = seconds + card
-    crop = crop_for(size[0], size[1], clip.crop_center)
+    crop = crop_for(size[0], size[1], clip.track.at(0) if clip.track else clip.crop_center)
     inputs = ["-ss", f"{clip.start:.3f}", "-t", f"{seconds:.3f}", "-i", str(clip.source)]
+    moving = ""
+    if clip.track is not None:
+        # One crop position per source frame. The file sits in ffmpeg's working folder
+        # (the temporary folder) so its name needs no escaping in the filter graph.
+        script = sendcmd_script(clip.track, size[0], crop.width, seconds, 60, "crop@follow")
+        (folder / "follow.cmd").write_text(script, encoding="utf-8")
+        moving = "sendcmd=f=follow.cmd,crop@follow="
     graph = [
-        f"[0:v]{crop.filter()},scale={OUT_W}:{OUT_H}:flags=lanczos,fps={FPS},setsar=1"
+        f"[0:v]{moving or 'crop='}{crop.filter().removeprefix('crop=')},"
+        f"scale={OUT_W}:{OUT_H}:flags=lanczos,fps={FPS},setsar=1"
         + (f",tpad=stop_mode=clone:stop_duration={card:.3f}" if card else "")
         + "[v0]"
     ]
@@ -138,7 +149,7 @@ def render_vertical(
     tmp = dest.with_name(dest.stem + ".partial.mp4")
     try:
         cmd = build_command(ffmpeg, clip, size, settings, folder, tmp)
-        result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        result = subprocess.run(cmd, capture_output=True, text=True, check=False, cwd=folder)
         if result.returncode != 0:
             tmp.unlink(missing_ok=True)
             detail = (result.stderr.strip().splitlines() or ["no error output"])[-1]

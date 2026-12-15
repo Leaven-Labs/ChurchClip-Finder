@@ -45,7 +45,8 @@
     const win = framing.querySelector(".window");
     const img = framing.querySelector("img");
     const w = parseFloat(framing.dataset.window);
-    const center = parseFloat(slider.value);
+    // A preview of the followed path has its own center; the main frame uses the slider.
+    const center = framing.dataset.center ? parseFloat(framing.dataset.center) : parseFloat(slider.value);
     const left = Math.min(1 - w, Math.max(0, center - w / 2));
     win.style.left = (left * 100) + "%";
     win.style.width = (w * 100) + "%";
@@ -55,9 +56,12 @@
   }
   function all() { document.querySelectorAll(".framing").forEach(place); }
   document.addEventListener("input", (e) => {
-    if (e.target.classList.contains("crop-slider")) place(e.target.closest(".vertical").querySelector(".framing"));
+    if (e.target.classList.contains("crop-slider")) {
+      e.target.closest(".vertical").querySelectorAll(".framing:not([data-center])").forEach(place);
+    }
   });
   document.addEventListener("htmx:afterSwap", all);
   window.addEventListener("load", all);
+  document.addEventListener("load", (e) => { if (e.target.closest && e.target.closest(".framing")) all(); }, true);
   all();
 })();

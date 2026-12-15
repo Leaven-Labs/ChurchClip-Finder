@@ -198,5 +198,9 @@ class CandidateRow(Base):
     """A person's corrections of misheard words: one entry per transcript word."""
     title_override: Mapped[str | None] = mapped_column(Text)
     """The title a person chose for the vertical clip."""
+    follow_preacher: Mapped[bool | None] = mapped_column()
+    """Per-clip choice to follow the preacher; None means the setting's default."""
+    track: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    """The tracked window path and what it was computed for (times, crop start)."""
 
     run: Mapped[Run] = relationship(back_populates="candidates")

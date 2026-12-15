@@ -669,7 +669,9 @@ def _export_vertical(session, settings: Settings, run, folder: Path) -> list[Pat
             render_vertical(
                 ffmpeg,
                 ffprobe_path(ffmpeg),
-                vertical_clip(session, c),
+                vertical_clip(
+                    session, c, settings.vertical.follow_preacher, ffmpeg, ffprobe_path(ffmpeg)
+                ),
                 settings.vertical,
                 folder / name,
             )

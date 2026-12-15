@@ -156,8 +156,11 @@ tries it for a single run.)
 ## Vertical clips
 
 For Shorts and Reels: open an approved clip's **Vertical clip (9:16)** section on
-the review page, slide the window onto the preacher (the position is remembered
-for the next clip of that sermon), check the title and the caption words, and
+the review page. With **Follow the preacher** on (the default), the window
+moves with him as he walks: the app finds his face twice a second and pans calmly,
+with a dead zone and a speed limit; a start, middle and end preview shows where it
+goes. Slide the window onto him where the clip begins (the position is remembered
+for the next clip of that sermon), or switch following off to hold it still, check the title and the caption words, and
 press **Make vertical**, or **Make vertical clips** for all approved clips. Each
 is a 1080×1920 MP4 in the export folder's `vertical/`, with captions a few words
 at a time (the spoken word highlighted), the title at the top, an end card, and

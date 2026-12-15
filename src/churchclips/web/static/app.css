@@ -134,3 +134,9 @@ table.list tr:last-child td { border-bottom: none; }
 .vfields label { display: block; margin: .4rem 0; }
 .vfields input[type=text], .vfields textarea { width: 100%; font: inherit; color: var(--text);
   background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .4rem .6rem; }
+.follow { display: block; margin: .3rem 0; }
+.follow-preview { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.follow-preview figure { margin: 0; }
+.follow-preview figcaption { text-align: center; }
+.htmx-indicator { display: none; }
+.htmx-request.htmx-indicator, .htmx-request .htmx-indicator { display: inline; }

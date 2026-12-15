@@ -32,6 +32,7 @@
       <label class="small muted">End card heading <input type="text" name="v_end_card_line1" value="{{ s.vertical.end_card_line1 }}" maxlength="80"></label>
       <label class="small muted">End card second line (your church or channel) <input type="text" name="v_end_card_line2" value="{{ s.vertical.end_card_line2 }}" maxlength="80"></label>
     </div>
+    <p><label><input type="checkbox" name="v_follow_preacher" value="true" {% if s.vertical.follow_preacher %}checked{% endif %}> Follow the preacher as he moves (each clip can switch it off)</label></p>
     <p><label><input type="checkbox" name="v_normalize_loudness" value="true" {% if s.vertical.normalize_loudness %}checked{% endif %}> Even out the volume for social platforms</label></p>
   </div>
   <p><button class="primary">Save settings</button></p>

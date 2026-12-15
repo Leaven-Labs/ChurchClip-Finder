@@ -18,7 +18,15 @@ from churchclips.review.service import REJECT_REASONS, approved
 from churchclips.vertical.captions import CaptionError, apply_corrections, parse_correction
 from churchclips.vertical.framing import window_fraction
 from churchclips.vertical.render import VerticalError, probe_size, render_vertical
-from churchclips.vertical.service import caption_words, default_crop, vertical_clip
+from churchclips.vertical.service import (
+    MIN_FOUND,
+    caption_words,
+    default_crop,
+    follows,
+    track_for,
+    vertical_clip,
+)
+from churchclips.vertical.tracking import Track
 from churchclips.web.app import templates
 from churchclips.web.jobs import Job
 from churchclips.web.routes.common import ffprobe_path, not_found, session_for, settings_of
@@ -51,7 +59,28 @@ def vertical_context(request: Request, session: Session, c: CandidateRow) -> dic
     out = export_dir(settings_of(request).paths.data_dir, run) / "vertical"
     position = next((n for n, a in enumerate(approved(run), start=1) if a.id == c.id), None)
     done = out / clip_filename(position, c) if position else None
+    follow = follows(c, settings_of(request).vertical.follow_preacher)
+    preview = []
+    found = None
+    key_ok = bool(
+        c.track
+        and c.start_time is not None
+        and c.end_time is not None
+        and c.track.get("key")
+        == [round(c.start_time, 3), round(c.end_time, 3), round(default_crop(c), 3)]
+    )
+    if follow and key_ok:
+        tr = Track.from_json(c.track)
+        found = tr.found
+        span = (c.end_time or 0) - (c.start_time or 0)
+        for share, label in ((0.05, "Start"), (0.5, "Middle"), (0.95, "End")):
+            t = span * share
+            preview.append({"label": label, "t": (c.start_time or 0) + t, "center": tr.at(t)})
     return {
+        "follow": follow,
+        "preview": preview,
+        "found": found,
+        "followable": found is None or found >= MIN_FOUND,
         "crop": default_crop(c),
         "window": window_for(request, run.sermon),
         "frame_t": (c.start_time or 0) + min(2.0, ((c.end_time or 0) - (c.start_time or 0)) / 2),
@@ -113,6 +142,7 @@ def save_vertical(
     crop_x: float | None = Form(None),
     title: str | None = Form(None),
     caption: str | None = Form(None),
+    follow: str | None = Form(None),
 ) -> HTMLResponse:
     with session_for(request) as session:
         c = session.get(CandidateRow, candidate_id)
@@ -121,6 +151,15 @@ def save_vertical(
         if crop_x is not None:
             c.crop_x = min(1.0, max(0.0, crop_x))
             c.run.sermon.last_crop_x = c.crop_x  # the next clip starts here
+        if follow is not None:
+            c.follow_preacher = follow == "true"
+        if follows(c, settings_of(request).vertical.follow_preacher) and c.status == "approved":
+            # Work out the path now (a few seconds), so the preview shows where it goes.
+            try:
+                ffmpeg = find_ffmpeg(settings_of(request))
+                track_for(c, ffmpeg, ffprobe_path(ffmpeg))
+            except AudioError:
+                pass
         if title is not None:
             title = " ".join(title.split())
             c.title_override = title if title != c.title else None
@@ -164,13 +203,10 @@ def _render_job(request: Request, candidate_ids: list[int], key: str) -> Job:
                     / "vertical"
                     / clip_filename(order.index(cid) + 1, c)
                 )
-                done.append(
-                    str(
-                        render_vertical(
-                            ffmpeg, ffprobe, vertical_clip(session, c), settings.vertical, dest
-                        )
-                    )
-                )
+                follow = settings.vertical.follow_preacher
+                clip = vertical_clip(session, c, follow, ffmpeg, ffprobe)
+                session.commit()  # keep a computed track for next time
+                done.append(str(render_vertical(ffmpeg, ffprobe, clip, settings.vertical, dest)))
             job.result = done
             folder = Path(done[0]).parent if done else None
             job.message = (

@@ -305,9 +305,10 @@ For churches without LM Studio: the app downloads and runs a local model itself.
 - `Make vertical` on the review page (and `churchclips export --vertical`): a 1080×1920 clip per approved clip, cropped on the preacher with a per-clip slider (remembered per sermon), captions a few words at a time with the spoken word highlighted, the clip's title at the top, an end card, and loudness normalized for social platforms. Captions, title, end card and loudness are each an on/off setting.
 - Captions are the transcript's words; a person may correct a misheard word one for one.
 - Text is drawn with Pillow in the app's fonts and overlaid by ffmpeg, so any ffmpeg build works (many lack text filters).
+- **Following the preacher** (built): YuNet face detection (MIT, 230 KB, on the ONNX runtime Whisper already uses) twice a second, the face nearest to where he was, a dead zone, a speed limit and easing; ffmpeg moves the crop along the path. On by default, switchable per clip and in Settings.
 
 ### Later
-- Vertical 9:16 versions (cropping built in phase 2, part 1): a blurred-background fill option; then subject tracking (keying on the speaker), so a preacher who moves around the 16:9 frame stays mostly centred in the 9:16 crop, with smoothed motion.
+- Vertical 9:16 versions (cropping and following the preacher built): a blurred-background fill option for two-person moments.
 - Upload and scheduling to YouTube Shorts, reusing the stream scheduler's YouTube connection; then Facebook and Instagram Reels.
 - Audio hints: congregation laughter, emphasis pauses, energy.
 - A pastor approval step.
