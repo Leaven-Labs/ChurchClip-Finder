@@ -104,6 +104,10 @@ class _Tracking:
         return self.inner.check()
 
 
+LEARNING_CANDIDATES = "v2"
+"""The candidates prompt version that shows past decisions (M5)."""
+
+
 class LLMFinder:
     name = "llm"
 
@@ -119,7 +123,10 @@ class LLMFinder:
             raise PromptError(
                 f"No prompt named {', '.join(sorted(unknown))}: use {', '.join(PROMPT_NAMES)}."
             )
-        chosen = {**settings.finder.prompt_versions, **(prompts or {})}
+        chosen = dict(settings.finder.prompt_versions)
+        if settings.finder.learn_from_decisions:
+            chosen["candidates"] = LEARNING_CANDIDATES
+        chosen.update(prompts or {})  # an explicit --prompt always wins
         self.versions = {n: chosen[n] for n in PROMPT_NAMES}
         self.prompts = {n: load_prompt(n, v) for n, v in self.versions.items()}
         self.last_run: FinderRun | None = None
@@ -132,6 +139,7 @@ class LLMFinder:
             "prompt_versions": self.versions,
             "candidates_proposed": s.finder.candidates_proposed,
             "uses_examples": self.uses_examples,
+            "learn_from_decisions": s.finder.learn_from_decisions,
             "weights": {
                 "standalone": s.finder.weight_standalone,
                 "hook": s.finder.weight_hook,

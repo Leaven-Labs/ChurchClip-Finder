@@ -24,6 +24,7 @@
       <p class="caps">Big idea</p>
       <p class="bigidea">{{ big_idea }}</p>
       <p class="small muted">Run {{ view.run.id }}: {{ view.run.provider }} {{ view.run.model }}, {{ view.run.created_at.strftime("%Y-%m-%d %H:%M") }}.
+      {% if learned_from %}Learned from {{ learned_from | length }} of your past decisions on other sermons.{% else %}Didn't use your past decisions.{% endif %}
       {% if view.runs | length > 1 %}
       <form method="get" class="small" style="margin-top:.4rem">
         <select name="run" onchange="this.form.submit()">

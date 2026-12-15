@@ -128,19 +128,29 @@ The page answers only on 127.0.0.1 and refuses requests made by other web sites.
 
 ## Learning the church's taste
 
-Approvals and rejections on the review page, with their reasons, can teach the
-finder what this church picks. Version 2 of the candidates prompt shows the model
-up to 5 approved and 5 rejected clips from **other** sermons (never the one being
-worked on):
+The finder can learn what your team picks from the approvals and rejections you
+make on the review page. **It's off unless you turn it on**, and your decisions
+never leave this computer. To turn it on, add this to `churchclips.toml`:
 
 ```
-uv run churchclips find "path/to/sermon.mp4" --prompt candidates=v2
+[finder]
+learn_from_decisions = true
+```
+
+New runs then show the model up to 5 clips you approved and 5 you rejected, with
+your reasons, from **other** sermons (never the one being worked on). The
+sermon list says whether learning is on, and each run on the review page says
+whether it used your past decisions.
+
+To measure whether it helps, score both ways on the golden set:
+
+```
 uv run churchclips eval golden/ --finder llm --compare candidates=v2
 ```
 
-`--compare` scores both prompt versions on the golden set and writes one report
-with both results side by side. v1 stays the default until that comparison
-shows v2 finds more of the clips you would pick.
+This writes one report with both results side by side. (Under the hood,
+learning uses version 2 of the candidates prompt; `--prompt candidates=v2`
+tries it for a single run.)
 
 ## Where things are kept
 

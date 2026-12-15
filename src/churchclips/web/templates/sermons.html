@@ -1,6 +1,17 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Sermons</h1>
+<div class="card small">
+  <p class="caps">Learning from your decisions: {{ "on" if learning else "off" }}</p>
+  {% if learning %}
+  <p>New runs show the finder up to 5 clips you approved and 5 you rejected, with your reasons, from <em>other</em> sermons, as examples of what you pick. Your decisions stay on this computer.</p>
+  {% else %}
+  <p>The finder doesn't use your approvals and rejections. To let it learn what you pick from your decisions on other sermons, add this to {% if config_file %}<code>{{ config_file }}</code>{% else %}<code>churchclips.toml</code>{% endif %}:</p>
+  <pre>[finder]
+learn_from_decisions = true</pre>
+  <p class="muted">Your decisions stay on this computer either way.</p>
+  {% endif %}
+</div>
 {% if not rows %}
 <div class="card">
   <p>No sermons yet. Transcribe one and find its clips:</p>

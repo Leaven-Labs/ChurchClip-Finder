@@ -275,3 +275,49 @@ def test_candidates_v2_keeps_v1_unchanged() -> None:
         v2.replace(v2[v2.index("This church's media team") : v2.index("{examples}") + 12], "") == v1
     )
     assert json.dumps(v1)  # still a valid prompt file
+
+
+def test_learning_is_off_by_default_and_the_setting_switches_to_v2(settings: Settings) -> None:
+    from churchclips.core.settings import settings_from_dict
+
+    assert settings.finder.learn_from_decisions is False
+    assert LLMFinder(settings, recorded()).versions["candidates"] == "v1"
+    on = settings_from_dict(
+        {"paths": {"data_dir": "data"}, "finder": {"learn_from_decisions": True}},
+        base_dir=Path.cwd(),
+    )
+    finder = LLMFinder(on, recorded())
+    assert finder.versions["candidates"] == "v2" and finder.uses_examples
+    assert finder.describe()["learn_from_decisions"] is True
+    # An explicit --prompt still wins, for testing.
+    assert LLMFinder(on, recorded(), {"candidates": "v1"}).uses_examples is False
+
+
+def test_pages_say_whether_learning_is_on(settings: Settings, two_sermons, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from fastapi.testclient import TestClient
+
+    from churchclips.core.settings import settings_from_dict
+    from churchclips.web.app import create_app
+
+    a, _ = two_sermons
+    off = TestClient(create_app(settings), base_url="http://127.0.0.1")
+    listing = off.get("/").text
+    assert "Learning from your decisions: off" in listing
+    assert "learn_from_decisions = true" in listing
+    assert "Didn't use your past decisions" in off.get(f"/sermons/{a}").text
+
+    on_settings = settings_from_dict(
+        {"paths": {"data_dir": "data"}, "finder": {"learn_from_decisions": True}},
+        base_dir=tmp_path,
+    )
+    engine = make_engine(on_settings)
+    try:
+        with make_session_factory(engine)() as session:
+            run_and_store(
+                session, LLMFinder(on_settings, recorded()), session.get(Sermon, a), shown=8
+            )
+    finally:
+        engine.dispose()
+    on = TestClient(create_app(on_settings), base_url="http://127.0.0.1")
+    assert "Learning from your decisions: on" in on.get("/").text
+    assert "Learned from 3 of your past decisions on other sermons" in on.get(f"/sermons/{a}").text

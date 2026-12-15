@@ -143,6 +143,10 @@ class FinderSettings(_Section):
         }
     )
     """Which version of each prompt in finder/prompts/ to use; every run records them."""
+    learn_from_decisions: bool = False
+    """Show the model this church's past approvals and rejections (from other sermons)
+    as examples of its taste. Off by default: each church decides. When on, the
+    candidates prompt switches to the version that uses examples."""
     examples_approved: int = Field(default=5, ge=0)
     """Approved past clips shown to a candidates prompt that uses examples (v2)."""
     examples_rejected: int = Field(default=5, ge=0)
