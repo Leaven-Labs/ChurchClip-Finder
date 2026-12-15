@@ -81,6 +81,14 @@ class PathSettings(_Section):
     def database_path(self) -> Path:
         return self.database if self.database is not None else self.data_dir / "churchclips.db"
 
+    golden_dir: Path | None = None
+    """The golden set: hand-picked clips per sermon. Defaults to <data_dir>/golden; it
+    stays on this computer (notes about sermons never go in the repository)."""
+
+    @property
+    def golden_path(self) -> Path:
+        return self.golden_dir if self.golden_dir is not None else self.data_dir / "golden"
+
     models_dir: Path | None = None
     """Built-in local models and the llama.cpp server (5-36 GB each). Defaults to the
     platform's app-data folder, outside the project."""
@@ -322,6 +330,7 @@ def _resolve_paths(settings: Settings, base_dir: Path) -> Settings:
             "data_dir": _resolve(settings.paths.data_dir, base_dir),
             "database": _resolve(settings.paths.database, base_dir),
             "models_dir": _resolve(settings.paths.models_dir, base_dir),
+            "golden_dir": _resolve(settings.paths.golden_dir, base_dir),
         }
     )
     transcribe = settings.transcribe.model_copy(

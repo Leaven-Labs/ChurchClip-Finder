@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Golden set · ChurchClips Finder{% endblock %}
+{% block content %}
+<h1>Golden set</h1>
+<div class="card small">
+  <p>Mark the clips <strong>you</strong> would post from each sermon, by watching it. These hand-picked clips are the yardstick: <code>churchclips eval</code> checks how many of them the finder finds. Pick without looking at the finder's suggestions, and aim for 3–5 sermons.</p>
+  <p class="muted">Saved on this computer in <code>{{ folder }}</code>, never in the code repository.</p>
+</div>
+<table class="list">
+  <thead><tr><th>Sermon</th><th>Length</th><th>Clips marked</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td><strong>{{ r.sermon.title }}</strong></td>
+    <td>{{ r.sermon.duration_seconds | tc }}</td>
+    <td>{% if r.clips %}<span class="pill ok">{{ r.clips }}</span>{% else %}0{% endif %}</td>
+    <td><a class="button" href="/golden/{{ r.sermon.id }}">Mark clips</a></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="4" class="muted">No sermons yet. Transcribe one first.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -1,0 +1,23 @@
+<div id="golden-clips">
+  {% if error %}<p class="notice no">{{ error }}</p>{% endif %}
+  {% for c in clips %}
+  <article class="card candidate">
+    <div class="head">
+      <span class="rank">{{ loop.index }}</span>
+      <span>{{ c.start | tc }} – {{ c.end | tc }}</span>
+      <span>{{ "%.1f" | format(c.end - c.start) }} s</span>
+      {% if not (lo <= c.end - c.start <= hi) %}<span class="pill warn">outside {{ "%g" | format(lo) }}–{{ "%g" | format(hi) }} s</span>{% endif %}
+    </div>
+    {% if c.note %}<p class="why">{{ c.note }}</p>{% endif %}
+    <div class="actions">
+      <button class="play" data-start="{{ c.start }}" data-end="{{ c.end }}" data-label="Clip {{ loop.index }} · {{ c.start | tc }} – {{ c.end | tc }}">▶ Play</button>
+      <form hx-post="/golden/{{ sermon.id }}/clips/{{ loop.index0 }}/delete" hx-target="#golden-clips" hx-swap="outerHTML" hx-confirm="Remove this clip from the golden set?">
+        <button>Remove</button>
+      </form>
+    </div>
+  </article>
+  {% else %}
+  <p class="muted">No clips marked for this sermon yet.</p>
+  {% endfor %}
+  <p class="small muted">Saved in <code>{{ path }}</code>.</p>
+</div>

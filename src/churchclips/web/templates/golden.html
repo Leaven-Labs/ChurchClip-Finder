@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Mark clips · {{ sermon.title }} · ChurchClips Finder{% endblock %}
+{% block content %}
+<p class="small"><a href="/golden">Golden set</a></p>
+<h1>{{ sermon.title }}</h1>
+<div class="review">
+  <aside class="player">
+    <div class="card">
+      {% if video_exists %}
+      <video id="video" controls preload="metadata" src="/media/sermons/{{ sermon.id }}/video"></video>
+      <div class="small muted now">At <strong id="clock">00:00:00.0</strong>: <span id="saying"></span></div>
+      <div id="now" class="small muted"></div>
+      {% else %}
+      <p class="notice no">The video is no longer at {{ sermon.source_path }}.</p>
+      {% endif %}
+    </div>
+    <div class="card">
+      <p class="caps">New clip</p>
+      <form id="golden-form" hx-post="/golden/{{ sermon.id }}/clips" hx-target="#golden-clips" hx-swap="outerHTML">
+        <div class="actions">
+          <button type="button" data-set="start">Start here</button>
+          <input type="text" name="start" id="start" placeholder="Start" size="11" required>
+          <button type="button" data-set="end">End here</button>
+          <input type="text" name="end" id="end" placeholder="End" size="11" required>
+          <span id="length" class="small muted"></span>
+        </div>
+        <div class="actions">
+          <input type="text" name="note" placeholder="Why you'd post it (optional)" size="40">
+          <button type="button" id="preview">▶ Preview</button>
+          <button class="primary">Save clip</button>
+        </div>
+      </form>
+      <p class="small muted">Play the sermon, press <em>Start here</em> where a clip should begin and <em>End here</em> where it should end. You can also type times (MM:SS.s). Aim for {{ "%g" | format(lo) }}–{{ "%g" | format(hi) }} seconds.</p>
+    </div>
+  </aside>
+  <section>
+    <p class="caps">Your clips</p>
+    {% include "partials/golden_clips.html" %}
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>window.GOLDEN_SENTENCES = "/golden/{{ sermon.id }}/sentences.json";</script>
+<script src="{{ url_for('static', path='review.js') }}"></script>
+<script src="{{ url_for('static', path='golden.js') }}"></script>
+{% endblock %}
