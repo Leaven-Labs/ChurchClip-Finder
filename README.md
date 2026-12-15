@@ -4,6 +4,33 @@ Finds short, self-contained clips in a church's weekly sermon video, for a perso
 
 See [ROADMAP.md](ROADMAP.md) for the plan and [CLAUDE.md](CLAUDE.md) for the working rules.
 
+## The Mac app
+
+**ChurchClips Finder.app** runs everything in its own window, with no terminal: add
+this week's sermon, review the clips, make vertical versions, and choose the model on
+the Settings page. Build it on an Apple Silicon Mac:
+
+```
+packaging/build_ffmpeg_mac.sh build/ffmpeg-mac            # once, about 5 minutes
+uv run --group build --extra app python packaging/build_mac.py
+```
+
+That makes `dist/ChurchClips Finder.app` and `dist/ChurchClips-Finder-macOS.dmg`. Open
+the disk image and drag the app to Applications. It is signed ad hoc (no Apple Developer
+account), so the **first** time, right-click it and choose **Open**, then **Open** again
+(or allow it under System Settings → Privacy & Security). After that it opens normally.
+
+- **Its own ffmpeg:** an LGPL build of ffmpeg 7.1.1 from the unchanged sources, inside
+  the app (Contents/Resources/ffmpeg, with its license). It has no x264 (GPL), so
+  clips are encoded with Apple's VideoToolbox; an ffmpeg with x264 (Homebrew) is
+  used with x264 when you run the commands below instead.
+- **Your data stays where it is:** `~/Movies/ChurchClips`, the same folder the commands
+  use. Whisper downloads its model (about 1.6 GB) on the first transcription; a
+  built-in model for finding clips is installed from Settings.
+- **Only this computer:** the window talks to a private server on 127.0.0.1. Its log is
+  `~/Library/Logs/ChurchClips Finder.log`.
+- `uv run --extra app churchclips app` opens the same window from a checkout.
+
 ## Getting started
 
 Built for an Apple Silicon Mac first; Windows is supported too. Needs
@@ -109,6 +136,13 @@ app-data folder, then shows the two config lines that switch the finder to it
 (`provider = "builtin"`). The server runs only while the finder needs it, on
 127.0.0.1.
 
+## Adding a sermon from the page
+
+**Add a sermon** on the sermon list shows the videos in Movies (Videos on Windows) that
+aren't added yet. **Add** transcribes the video and finds its clips with the model chosen
+on the Settings page, with progress on the page; then **Review it** opens the clips.
+If no model is set up yet, the transcript is kept and the page says what to set up.
+
 ## Reviewing and exporting
 
 ```
@@ -156,10 +190,10 @@ tries it for a single run.)
 ## Vertical clips
 
 For Shorts and Reels: open an approved clip's **Vertical clip (9:16)** section on
-the review page. With **Follow the preacher** on (the default), the window
-moves with him as he walks: the app finds his face twice a second and pans calmly,
-with a dead zone and a speed limit; a start, middle and end preview shows where it
-goes. Slide the window onto him where the clip begins (the position is remembered
+the review page. With **Follow the speaker** on (the default), the window
+moves with them as they walk: the app finds their face twice a second and pans
+calmly, with a dead zone and a speed limit; a start, middle and end preview shows
+where it goes. Slide the window onto the speaker where the clip begins (the position is remembered
 for the next clip of that sermon), or switch following off to hold it still, check the title and the caption words, and
 press **Make vertical**, or **Make vertical clips** for all approved clips. Each
 is a 1080×1920 MP4 in the export folder's `vertical/`, with captions a few words

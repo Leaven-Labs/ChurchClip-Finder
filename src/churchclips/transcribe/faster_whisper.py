@@ -12,6 +12,7 @@ windows and lost one 15-20 word passage per sermon that the unfiltered run kept.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -34,6 +35,8 @@ class FasterWhisperTranscriber:
 
     def __init__(self, settings: TranscribeSettings) -> None:
         self.settings = settings
+        self.progress: Callable[[float], None] | None = None
+        """Called with the share of the sermon transcribed so far (the app's progress bar)."""
         self.device = resolve_device(settings.device)
         self.compute_type = resolve_compute_type(settings.compute_type, self.device)
         self.cpu_threads = resolve_cpu_threads(settings.cpu_threads)
@@ -89,12 +92,16 @@ class FasterWhisperTranscriber:
             **options,
         )
         # segments is lazy: the work happens while iterating.
-        words = [
-            Word(text=w.word, start=float(w.start), end=float(w.end), probability=w.probability)
-            for segment in segments
-            for w in (segment.words or [])
-            if w.word.strip()
-        ]
+        duration = len(samples) / 16_000 or 1.0
+        words = []
+        for segment in segments:
+            words += [
+                Word(text=w.word, start=float(w.start), end=float(w.end), probability=w.probability)
+                for w in (segment.words or [])
+                if w.word.strip()
+            ]
+            if self.progress is not None:
+                self.progress(min(1.0, float(segment.end) / duration))
         return self._result(words, getattr(info, "language", None), started, span)
 
     def _result(

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Sermons</h1>
+<div class="actions" style="justify-content: space-between"><h1>Sermons</h1><a class="button primary" href="/sermons/new">Add a sermon</a></div>
 <div class="card small">
   <p class="caps">Learning from your decisions: {{ "on" if learning else "off" }}</p>
   {% if learning %}
@@ -14,9 +14,7 @@ learn_from_decisions = true</pre>
 </div>
 {% if not rows %}
 <div class="card">
-  <p>No sermons yet. Transcribe one and find its clips:</p>
-  <pre class="small">uv run churchclips transcribe "path/to/sermon.mp4"
-uv run churchclips find "path/to/sermon.mp4"</pre>
+  <p>No sermons yet. <a href="/sermons/new">Add one</a>: the app transcribes it and finds its clips.</p>
 </div>
 {% else %}
 <table class="list">

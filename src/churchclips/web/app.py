@@ -77,14 +77,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     from churchclips.web.routes import (
         actions,
+        add,
         export,
         golden,
         media,
+        model_setup,
         pages,
         settings_page,
         vertical,
     )
 
-    for module in (pages, media, actions, export, golden, settings_page, vertical):
+    for module in (
+        add,
+        pages,
+        media,
+        actions,
+        export,
+        golden,
+        settings_page,
+        model_setup,
+        vertical,
+    ):  # add first: /sermons/new before /sermons/{id}
         app.include_router(module.router)
     return app

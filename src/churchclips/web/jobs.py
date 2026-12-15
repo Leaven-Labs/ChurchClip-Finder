@@ -22,6 +22,9 @@ class Job:
     progress: float = 0.0
     message: str = ""
     result: list[str] = field(default_factory=list)
+    link: str | None = None
+    """Where to go when the job is done (e.g. the new sermon's review page)."""
+    link_label: str = "Open"
 
 
 class Jobs:
@@ -29,6 +32,9 @@ class Jobs:
         self._jobs: dict[int, Job] = {}
         self._ids = itertools.count(1)
         self._lock = threading.Lock()
+
+    def all(self) -> list[Job]:
+        return list(self._jobs.values())
 
     def get(self, job_id: int) -> Job | None:
         return self._jobs.get(job_id)

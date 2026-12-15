@@ -40,6 +40,8 @@ uv run churchclips transcribe <video>
 uv run churchclips find <video-or-sermon-id> [--provider anthropic|openai_compatible] [--model NAME]
 uv run churchclips eval [--finder llm] [--compare candidates=v2]
 uv run churchclips serve        # review page, binds to 127.0.0.1 by default
+uv run --extra app churchclips app   # the same pages in a Mac app window
+uv run --group build --extra app python packaging/build_mac.py   # build the .app and .dmg (after packaging/build_ffmpeg_mac.sh)
 uv run pytest
 uv run ruff check .
 ```

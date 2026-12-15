@@ -32,8 +32,14 @@ churchclips = "churchclips.cli:app"
 mlx = [
     "mlx-whisper>=0.4 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
 ]
+app = [
+    "pywebview>=5.4 ; sys_platform == 'darwin'",
+]
 
 [dependency-groups]
+build = [
+    "pyinstaller>=6.11",
+]
 dev = [
     "httpx2>=2.18",
     "pre-commit>=4.7",

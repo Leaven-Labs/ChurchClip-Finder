@@ -130,7 +130,7 @@ def test_follow_switch_and_path_preview(settings: Settings, tmp_path: Path) -> N
     c = client(settings)
     card = c.post(f"/candidates/{cid}/decide", data={"action": "approve"}).text
     assert (
-        "Follow the preacher as he moves" in card
+        "Follow the speaker as they move" in card
         and "checked" in card.split("Follow the")[0][-400:]
     )
 
@@ -151,7 +151,7 @@ def test_follow_switch_and_path_preview(settings: Settings, tmp_path: Path) -> N
     finally:
         engine.dispose()
     page = c.get(f"/sermons/{sermon_id}").text
-    assert "follow-preview" in page and "Found him in 92% of the clip" in page
+    assert "follow-preview" in page and "Found the speaker in 92% of the clip" in page
     assert 'data-center="0.4' in page and "Starting position" in page
 
 

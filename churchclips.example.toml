@@ -95,7 +95,7 @@ end_card_line1 = "Watch the full message"
 end_card_line2 = ""           # your church or channel
 end_card_seconds = 3
 normalize_loudness = true     # -14 LUFS for social platforms
-follow_preacher = true        # move the window with the preacher (face tracking)
+follow_preacher = true        # move the window with the speaker (face tracking)
 
 [web]
 host = "127.0.0.1"

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from churchclips.core.models import Run
 from churchclips.export.cutlist import clip_filename, slug, to_csv, to_json
+from churchclips.export.encoders import h264_args
 from churchclips.review.service import approved
 
 
@@ -33,7 +34,7 @@ def render_clip(ffmpeg: Path, source: Path, start: float, end: float, dest: Path
         "-i", str(source),
         "-t", f"{end - start:.3f}",
         "-map", "0:v:0", "-map", "0:a:0?",
-        "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p",
+        *h264_args(ffmpeg, crf=18, bitrate="12M"),
         "-c:a", "aac", "-b:a", "192k",
         "-movflags", "+faststart",
         str(tmp),

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from churchclips.core.settings import VerticalSettings
+from churchclips.export.encoders import h264_args
 from churchclips.vertical import draw
 from churchclips.vertical.captions import CaptionWord, states
 from churchclips.vertical.framing import OUT_H, OUT_W, crop_for
@@ -131,7 +132,7 @@ def build_command(
         "-filter_complex", ";".join(graph),
         "-map", f"[{label}]", "-map", "[a]",
         "-t", f"{total:.3f}",
-        "-c:v", "libx264", "-crf", "20", "-preset", "medium", "-pix_fmt", "yuv420p",
+        *h264_args(ffmpeg, crf=20, bitrate="10M"),
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
         "-movflags", "+faststart",
         str(dest),

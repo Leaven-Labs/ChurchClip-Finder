@@ -1,0 +1,61 @@
+<div class="card" id="model-setup">
+  <p class="caps">The model that finds clips</p>
+  {% if message %}<p class="notice" style="background: var(--okbg); color: var(--ok)">{{ message }}</p>{% endif %}
+  {% if error %}<p class="notice no">{{ error }}</p>{% endif %}
+  <form hx-post="/settings/model" hx-target="#model-setup" hx-swap="outerHTML">
+    <p><label><input type="radio" name="provider" value="builtin" {% if s.llm.provider == "builtin" %}checked{% endif %}>
+      <strong>Built-in</strong>: runs on this computer, free, nothing leaves it</label></p>
+    <div class="vfields" style="margin-left: 1.6rem">
+      {% if machine %}<p class="small muted">This computer: {{ machine }}. {{ why }}</p>{% endif %}
+      <table class="list small">
+        <thead><tr><th></th><th>Model</th><th>Download</th><th>Fits this computer</th><th></th></tr></thead>
+        <tbody>
+        {% for f in fits %}
+        {% set m = f.model %}
+        {% set job = install_jobs[m.id] %}
+        <tr>
+          <td>{% if m.id in installed %}<input type="radio" name="builtin_model" value="{{ m.id }}" {% if s.llm.builtin.model == m.id %}checked{% endif %} aria-label="Use {{ m.name }}">{% endif %}</td>
+          <td>{{ m.name }}{% if m.id == choice %} <span class="pill ok">recommended</span>{% endif %}</td>
+          <td>{{ "%.1f" | format(m.size_gb) }} GB</td>
+          <td>{{ f.status }}: {{ f.reason }}</td>
+          <td>
+            {% if m.id in installed %}<span class="pill ok">installed</span>
+            {% elif job and job.status == "running" %}{% include "partials/job.html" %}
+            {% else %}<button type="button" hx-post="/settings/model/install/{{ m.id }}" hx-target="#model-setup" hx-swap="outerHTML">Install</button>
+              {% if job and job.status == "failed" %}<p class="notice no small">{{ job.message }}</p>{% endif %}
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p><label><input type="radio" name="provider" value="openai_compatible" {% if s.llm.provider == "openai_compatible" %}checked{% endif %}>
+      <strong>LM Studio</strong> (or another local server): on this computer or the church network</label></p>
+    <div class="vfields" style="margin-left: 1.6rem">
+      <label class="small muted">Server address <input type="text" name="lm_url" value="{{ s.llm.openai_compatible.base_url }}"
+        hx-get="/settings/model/lmstudio" hx-trigger="change" hx-target="#lm-models" hx-include="this"></label>
+      <label class="small muted">Model
+        <select name="lm_model" id="lm-models" hx-get="/settings/model/lmstudio" hx-trigger="load" hx-include="[name=lm_url]">
+          <option value="{{ s.llm.openai_compatible.model }}">{{ s.llm.openai_compatible.model or "(choose)" }}</option>
+        </select></label>
+    </div>
+    <p><label><input type="radio" name="provider" value="anthropic" {% if s.llm.provider == "anthropic" %}checked{% endif %}>
+      <strong>Claude</strong>: Anthropic's cloud model, a few cents per sermon (only the transcript text is sent)</label></p>
+    <div class="vfields" style="margin-left: 1.6rem">
+      <label class="small muted">Model <input type="text" name="claude_model" value="{{ s.llm.anthropic.model }}"></label>
+      <p class="small muted">Sign in once in Terminal (this app never stores keys):</p>
+      <pre class="small">brew install anthropics/tap/ant
+ant auth login</pre>
+    </div>
+    <div class="actions">
+      <button class="primary">Save model choice</button>
+      <button type="button" hx-get="/settings/model/check" hx-target="#model-check" hx-indicator="#model-checking">Check it works</button>
+      <span id="model-checking" class="htmx-indicator small muted">Checking…</span>
+    </div>
+    <div id="model-check"></div>
+  </form>
+  {% if install_jobs.values() | select | selectattr("status", "equalto", "running") | list %}
+  <div hx-get="/settings/model/section" hx-trigger="every 2s" hx-target="#model-setup" hx-swap="outerHTML"></div>
+  {% endif %}
+</div>

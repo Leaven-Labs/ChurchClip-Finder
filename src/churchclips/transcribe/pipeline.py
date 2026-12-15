@@ -8,6 +8,7 @@ nothing behind that looks finished.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -73,7 +74,14 @@ def transcribe_video(
     *,
     force: bool = False,
     transcriber: Transcriber | None = None,
+    progress: Callable[[str, float | None], None] | None = None,
 ) -> TranscribeSummary:
+    """``progress`` (optional) is told each stage and, while transcribing, the share done."""
+
+    def report(stage: str, share: float | None = None) -> None:
+        if progress is not None:
+            progress(stage, share)
+
     video = video.expanduser().resolve()
     if not video.is_file():
         raise TranscriptionError(f"Video not found: {video}")
@@ -83,6 +91,7 @@ def transcribe_video(
     sessions = make_session_factory(engine)
     try:
         log.info("Hashing %s", video.name)
+        report("Reading the video")
         file_hash = file_sha256(video)
 
         with sessions() as session:
@@ -99,6 +108,7 @@ def transcribe_video(
         audio = audio_cache_path(settings, file_hash)
         if not audio.is_file():
             log.info("Extracting audio to 16 kHz mono WAV")
+            report("Extracting the audio")
             extract_audio(video, audio, find_ffmpeg(settings))
         samples = load_wav(audio)
         duration = len(samples) / SAMPLE_RATE
@@ -109,6 +119,9 @@ def transcribe_video(
             transcriber.engine,
             settings.transcribe.model,
         )
+        report("Transcribing", 0.0)
+        if hasattr(transcriber, "progress"):
+            transcriber.progress = lambda share: report("Transcribing", share)  # type: ignore[attr-defined]
         result = transcriber.transcribe(samples)
         if not result.words:
             raise TranscriptionError(f"No speech was found in {video.name}.")

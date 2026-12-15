@@ -702,3 +702,17 @@ def serve(
 
 if __name__ == "__main__":
     app()
+
+
+@app.command("app")
+def app_window(ctx: typer.Context) -> None:
+    """Open ChurchClips Finder in its own window (needs the 'app' extra: uv sync --extra app)."""
+    try:
+        import webview  # noqa: F401
+    except ImportError:
+        raise typer.BadParameter(
+            "The app window needs pywebview: run `uv sync --extra app`, or use `churchclips serve`."
+        ) from None
+    from churchclips import desktop
+
+    desktop.run(_settings(ctx))

@@ -45,10 +45,12 @@ def update_config(path: Path, changes: dict[str, dict[str, Any]]) -> Settings:
             document.add(tomlkit.comment(line))
         document.add(tomlkit.nl())
     for section, values in changes.items():
-        table = document.get(section)
-        if table is None:
-            table = tomlkit.table()
-            document[section] = table
+        # Dotted names reach nested tables: "llm.builtin" is [llm.builtin].
+        table: Any = document
+        for part in section.split("."):
+            if part not in table:
+                table[part] = tomlkit.table(is_super_table=table is document and "." in section)
+            table = table[part]
         for key, value in values.items():
             table[key] = value
     text = tomlkit.dumps(document)
