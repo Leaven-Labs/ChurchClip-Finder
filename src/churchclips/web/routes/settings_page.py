@@ -39,6 +39,14 @@ def save_settings(
     target_seconds: float = Form(...),
     max_seconds: float = Form(...),
     learn_from_decisions: bool = Form(False),
+    v_captions: bool = Form(False),
+    v_title: bool = Form(False),
+    v_title_seconds: float = Form(3.0),
+    v_end_card: bool = Form(False),
+    v_end_card_seconds: float = Form(3.0),
+    v_end_card_line1: str = Form("Watch the full message"),
+    v_end_card_line2: str = Form(""),
+    v_normalize_loudness: bool = Form(False),
 ) -> HTMLResponse:
     current = settings_of(request)
     path = settings_file(current)
@@ -52,6 +60,16 @@ def save_settings(
                     "max_seconds": max_seconds,
                 },
                 "finder": {"learn_from_decisions": learn_from_decisions},
+                "vertical": {
+                    "captions": v_captions,
+                    "title": v_title,
+                    "title_seconds": v_title_seconds,
+                    "end_card": v_end_card,
+                    "end_card_seconds": v_end_card_seconds,
+                    "end_card_line1": " ".join(v_end_card_line1.split()),
+                    "end_card_line2": " ".join(v_end_card_line2.split()),
+                    "normalize_loudness": v_normalize_loudness,
+                },
             },
         )
     except SettingsError as exc:
@@ -60,7 +78,12 @@ def save_settings(
         return _page(request, error=f"Not saved: {reason.removeprefix('Value error, ')}")
     # Keep the running app's paths; take the new everyday settings.
     request.app.state.settings = current.model_copy(
-        update={"clips": updated.clips, "finder": updated.finder, "config_file": path}
+        update={
+            "clips": updated.clips,
+            "finder": updated.finder,
+            "vertical": updated.vertical,
+            "config_file": path,
+        }
     )
     return _page(
         request,

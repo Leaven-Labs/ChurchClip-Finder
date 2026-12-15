@@ -1,0 +1,23 @@
+{% set v = vertical[c.id] %}
+<details class="vertical" {% if open %}open{% endif %}>
+  <summary class="caps">Vertical clip (9:16)</summary>
+  {% if v.error %}<p class="notice no">{{ v.error }}</p>{% endif %}
+  <div class="framing" data-window="{{ v.window }}">
+    <img src="/media/sermons/{{ c.run.sermon_id }}/frame?t={{ '%.1f' | format(v.frame_t) }}" alt="A frame from this clip" loading="lazy">
+    <div class="window"></div>
+  </div>
+  <label class="small muted">Framing: slide to put the preacher in the window
+    <input type="range" name="crop_x" min="0" max="1" step="0.005" value="{{ v.crop }}" class="crop-slider"
+           hx-post="/candidates/{{ c.id }}/vertical" hx-trigger="change" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML"></label>
+  <form hx-post="/candidates/{{ c.id }}/vertical" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML" class="vfields">
+    <label class="small muted">Title on screen <input type="text" name="title" value="{{ v.title }}" maxlength="80"></label>
+    <label class="small muted">Caption words{% if v.corrected %} (corrected){% endif %} — fix a misheard word; keep one word for each word
+      <textarea name="caption" rows="3">{{ v.caption }}</textarea></label>
+    <button>Save title and captions</button>
+  </form>
+  <div class="actions">
+    <button class="primary" hx-post="/candidates/{{ c.id }}/vertical/render" hx-target="#vjob-{{ c.id }}">Make vertical</button>
+    {% if v.done %}<span class="small muted">Made: <code>{{ v.done }}</code></span>{% endif %}
+  </div>
+  <div id="vjob-{{ c.id }}">{% with job = v.job %}{% include "partials/job.html" %}{% endwith %}</div>
+</details>

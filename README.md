@@ -153,11 +153,26 @@ This writes one report with both results side by side. (Under the hood,
 learning uses version 2 of the candidates prompt; `--prompt candidates=v2`
 tries it for a single run.)
 
+## Vertical clips
+
+For Shorts and Reels: open an approved clip's **Vertical clip (9:16)** section on
+the review page, slide the window onto the preacher (the position is remembered
+for the next clip of that sermon), check the title and the caption words, and
+press **Make vertical**, or **Make vertical clips** for all approved clips. Each
+is a 1080×1920 MP4 in the export folder's `vertical/`, with captions a few words
+at a time (the spoken word highlighted), the title at the top, an end card, and
+the volume evened out. Each of those can be turned off on the Settings page,
+where the end card's text is set too. Captions are the transcript's own words:
+you can fix a misheard word, one for one. From the command line:
+`uv run churchclips export "path/to/sermon.mp4" --vertical`. Nothing is posted
+anywhere.
+
 ## Settings
 
 The review app's **Settings** page (`churchclips serve`, then Settings) changes the
-everyday options: the shortest, target and longest clip length, and whether the
-finder learns from your decisions. It saves them in `churchclips.toml` in the
+everyday options: the shortest, target and longest clip length, whether the
+finder learns from your decisions, and the vertical clips' captions, title and
+end card. It saves them in `churchclips.toml` in the
 data folder (`~/Movies/ChurchClips/` on a Mac), which every command reads
 automatically, keeping anything else you've put in that file. A
 `churchclips.toml` in the folder you run a command from, `CHURCHCLIPS_CONFIG`,

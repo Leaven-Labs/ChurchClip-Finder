@@ -1,0 +1,203 @@
+"""Vertical clips on the review page: framing, title, caption fixes, rendering."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse
+from sqlalchemy.orm import Session
+
+from churchclips.core.models import CandidateRow, Run, Sermon
+from churchclips.export.cutlist import clip_filename
+from churchclips.export.render import export_dir
+from churchclips.ingest import AudioError, find_ffmpeg
+from churchclips.review.service import REJECT_REASONS, approved
+from churchclips.vertical.captions import CaptionError, apply_corrections, parse_correction
+from churchclips.vertical.framing import window_fraction
+from churchclips.vertical.render import VerticalError, probe_size, render_vertical
+from churchclips.vertical.service import caption_words, default_crop, vertical_clip
+from churchclips.web.app import templates
+from churchclips.web.jobs import Job
+from churchclips.web.routes.common import ffprobe_path, not_found, session_for, settings_of
+
+router = APIRouter()
+DEFAULT_WINDOW = (1080 * 9 / 16) / 1920  # a 16:9 source
+
+
+def window_for(request: Request, sermon: Sermon) -> float:
+    """The 9:16 window's share of the source width, read once per sermon."""
+    cache: dict[int, float] = request.app.state.__dict__.setdefault("window_cache", {})
+    if sermon.id not in cache:
+        try:
+            ffprobe = ffprobe_path(find_ffmpeg(settings_of(request)))
+            cache[sermon.id] = window_fraction(*probe_size(ffprobe, Path(sermon.source_path)))
+        except (AudioError, VerticalError, OSError):
+            return DEFAULT_WINDOW
+    return cache[sermon.id]
+
+
+def vertical_context(request: Request, session: Session, c: CandidateRow) -> dict[str, Any]:
+    """What the Vertical section of an approved candidate's card shows."""
+    try:
+        words = caption_words(session, c)
+        error = None
+    except (VerticalError, CaptionError) as exc:
+        words, error = [], str(exc)
+    jobs = request.app.state.jobs
+    run = c.run
+    out = export_dir(settings_of(request).paths.data_dir, run) / "vertical"
+    position = next((n for n, a in enumerate(approved(run), start=1) if a.id == c.id), None)
+    done = out / clip_filename(position, c) if position else None
+    return {
+        "crop": default_crop(c),
+        "window": window_for(request, run.sermon),
+        "frame_t": (c.start_time or 0) + min(2.0, ((c.end_time or 0) - (c.start_time or 0)) / 2),
+        "caption": " ".join(w.text for w in words),
+        "corrected": bool(c.caption_words),
+        "title": c.title_override if c.title_override is not None else c.title,
+        "error": error,
+        "job": jobs.find("vertical", str(c.id)),
+        "done": str(done) if done and done.is_file() else None,
+    }
+
+
+def card(
+    request: Request, session: Session, c: CandidateRow, error: str | None = None
+) -> HTMLResponse:
+    vertical = {c.id: vertical_context(request, session, c)} if c.status == "approved" else {}
+    return templates.TemplateResponse(
+        request,
+        "partials/candidate.html",
+        {"c": c, "reasons": REJECT_REASONS, "error": error, "open": True, "vertical": vertical},
+    )
+
+
+@router.get("/media/sermons/{sermon_id}/frame")
+def frame(request: Request, sermon_id: int, t: float = 0.0) -> FileResponse:
+    """A still from the original video at time t, for framing (cached)."""
+    with session_for(request) as session:
+        sermon = session.get(Sermon, sermon_id)
+        if sermon is None:
+            raise not_found("Sermon")
+        source = Path(sermon.source_path)
+        if not source.is_file():
+            raise HTTPException(404, "The video is no longer there.")
+        t = max(0.0, min(t, (sermon.duration_seconds or t) - 0.1))
+        frames = settings_of(request).paths.data_dir / "frames"
+        still = frames / f"{sermon.file_hash[:16]}-{t:.1f}.jpg"
+        if not still.is_file():
+            frames.mkdir(parents=True, exist_ok=True)
+            try:
+                ffmpeg = find_ffmpeg(settings_of(request))
+            except AudioError as exc:
+                raise HTTPException(500, str(exc)) from None
+            subprocess.run(
+                [
+                    str(ffmpeg), "-nostdin", "-v", "error", "-y", "-ss", f"{t:.2f}",
+                    "-i", str(source), "-frames:v", "1", "-vf", "scale=960:-2", str(still),
+                ],
+                capture_output=True, check=False, timeout=60,
+            )  # fmt: skip
+            if not still.is_file():
+                raise HTTPException(500, "Could not read a frame from the video.")
+        return FileResponse(still, media_type="image/jpeg")
+
+
+@router.post("/candidates/{candidate_id}/vertical", response_class=HTMLResponse)
+def save_vertical(
+    request: Request,
+    candidate_id: int,
+    crop_x: float | None = Form(None),
+    title: str | None = Form(None),
+    caption: str | None = Form(None),
+) -> HTMLResponse:
+    with session_for(request) as session:
+        c = session.get(CandidateRow, candidate_id)
+        if c is None:
+            raise not_found("Candidate")
+        if crop_x is not None:
+            c.crop_x = min(1.0, max(0.0, crop_x))
+            c.run.sermon.last_crop_x = c.crop_x  # the next clip starts here
+        if title is not None:
+            title = " ".join(title.split())
+            c.title_override = title if title != c.title else None
+        if caption is not None:
+            original = caption_words(session, c, corrected=False)
+            words = parse_correction(caption)
+            if words == [w.text for w in original]:
+                c.caption_words = None
+            else:
+                try:
+                    apply_corrections(original, words)
+                except CaptionError as exc:
+                    session.rollback()
+                    return card(request, session, c, str(exc))
+                c.caption_words = words
+        session.commit()
+        return card(request, session, c)
+
+
+def _render_job(request: Request, candidate_ids: list[int], key: str) -> Job:
+    settings = settings_of(request)
+    sessions = request.app.state.sessions
+
+    def work(job: Job) -> None:
+        ffmpeg = find_ffmpeg(settings)
+        ffprobe = ffprobe_path(ffmpeg)
+        with sessions() as session:
+            done = []
+            for n, cid in enumerate(candidate_ids):
+                c = session.get(CandidateRow, cid)
+                assert c is not None
+                order = [a.id for a in approved(c.run)]
+                if cid not in order:
+                    continue
+                job.progress, job.message = (
+                    n / len(candidate_ids),
+                    f"Clip {n + 1} of {len(candidate_ids)}",
+                )
+                dest = (
+                    export_dir(settings.paths.data_dir, c.run)
+                    / "vertical"
+                    / clip_filename(order.index(cid) + 1, c)
+                )
+                done.append(
+                    str(
+                        render_vertical(
+                            ffmpeg, ffprobe, vertical_clip(session, c), settings.vertical, dest
+                        )
+                    )
+                )
+            job.result = done
+            folder = Path(done[0]).parent if done else None
+            job.message = (
+                f"{len(done)} vertical clip(s) in {folder}" if done else "Nothing to make."
+            )
+
+    return request.app.state.jobs.start("vertical", key, work)
+
+
+@router.post("/candidates/{candidate_id}/vertical/render", response_class=HTMLResponse)
+def render_one(request: Request, candidate_id: int) -> HTMLResponse:
+    with session_for(request) as session:
+        c = session.get(CandidateRow, candidate_id)
+        if c is None:
+            raise not_found("Candidate")
+        if c.status != "approved":
+            return card(request, session, c, "Approve the clip first.")
+    job = _render_job(request, [candidate_id], str(candidate_id))
+    return templates.TemplateResponse(request, "partials/job.html", {"job": job})
+
+
+@router.post("/runs/{run_id}/vertical", response_class=HTMLResponse)
+def render_all(request: Request, run_id: int) -> HTMLResponse:
+    with session_for(request) as session:
+        run = session.get(Run, run_id)
+        if run is None:
+            raise not_found("Run")
+        ids = [c.id for c in approved(run)]
+    job = _render_job(request, ids, f"run-{run_id}")
+    return templates.TemplateResponse(request, "partials/job.html", {"job": job})

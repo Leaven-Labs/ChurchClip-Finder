@@ -71,6 +71,13 @@ def review(request: Request, sermon_id: int, run: int | None = None) -> HTMLResp
             and not (sermon.proxy_path and Path(sermon.proxy_path).is_file())
         )
         jobs = request.app.state.jobs
+        from churchclips.web.routes.vertical import vertical_context
+
+        vertical = {
+            c.id: vertical_context(request, session, c)
+            for c in [*view.shown, *view.others]
+            if c.status == "approved"
+        }
         context = {
             "view": view,
             "sermon": sermon,
@@ -79,6 +86,7 @@ def review(request: Request, sermon_id: int, run: int | None = None) -> HTMLResp
             "needs_proxy": needs_proxy,
             "codec": codec,
             "reasons": REJECT_REASONS,
+            "vertical": vertical,
             "proxy_job": jobs.find("proxy", str(sermon.id)),
             "export_job": jobs.find("export", str(view.run.id)) if view.run else None,
             "learned_from": (view.run.settings or {}).get("examples") if view.run else None,

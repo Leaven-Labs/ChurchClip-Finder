@@ -26,3 +26,6 @@ the font files (`Fraunces-OFL.txt`, `InstrumentSans-OFL.txt`).
 
 - Fraunces — Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces)
 - Instrument Sans — Copyright 2022 The Instrument Sans Project Authors (github.com/Instrument/instrument-sans)
+
+The same fonts are drawn into vertical clips' captions, titles and end cards (the OFL
+permits using them in documents and videos).

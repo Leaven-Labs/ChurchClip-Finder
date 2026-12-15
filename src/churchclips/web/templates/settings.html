@@ -20,6 +20,20 @@
       Let the finder learn what you pick from your approvals and rejections on other sermons</label>
     <p class="small muted">Up to 5 approved and 5 rejected clips, with your reasons, are shown to the finder as examples. Never from the sermon being worked on. Your decisions stay on this computer either way.</p>
   </div>
+  <div class="card">
+    <p class="caps">Vertical clips (9:16)</p>
+    <p class="small muted">For Shorts and Reels. Each part can be turned off.</p>
+    <p><label><input type="checkbox" name="v_captions" value="true" {% if s.vertical.captions %}checked{% endif %}> Captions: a few words at a time, the spoken word highlighted</label></p>
+    <p><label><input type="checkbox" name="v_title" value="true" {% if s.vertical.title %}checked{% endif %}> The clip's title at the top for the first</label>
+       <input type="number" name="v_title_seconds" value="{{ '%g' | format(s.vertical.title_seconds) }}" min="1" max="30" step="0.5" style="width:4.5rem"> s</p>
+    <p><label><input type="checkbox" name="v_end_card" value="true" {% if s.vertical.end_card %}checked{% endif %}> An end card for</label>
+       <input type="number" name="v_end_card_seconds" value="{{ '%g' | format(s.vertical.end_card_seconds) }}" min="1" max="15" step="0.5" style="width:4.5rem"> s</p>
+    <div class="vfields">
+      <label class="small muted">End card heading <input type="text" name="v_end_card_line1" value="{{ s.vertical.end_card_line1 }}" maxlength="80"></label>
+      <label class="small muted">End card second line (your church or channel) <input type="text" name="v_end_card_line2" value="{{ s.vertical.end_card_line2 }}" maxlength="80"></label>
+    </div>
+    <p><label><input type="checkbox" name="v_normalize_loudness" value="true" {% if s.vertical.normalize_loudness %}checked{% endif %}> Even out the volume for social platforms</label></p>
+  </div>
   <p><button class="primary">Save settings</button></p>
   <p class="small muted">Saved in <code>{{ path }}</code>. Other options (models, providers, folders) are in that file too: see <code>churchclips.example.toml</code>.</p>
 </form>

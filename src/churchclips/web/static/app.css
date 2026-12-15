@@ -92,7 +92,8 @@ table.list tr:last-child td { border-bottom: none; }
 .review { display: grid; grid-template-columns: minmax(20rem, 34rem) 1fr; gap: 1.5rem;
   align-items: start; }
 @media (max-width: 960px) { .review { grid-template-columns: 1fr; } }
-.player { position: sticky; top: 1rem; }
+/* Sticky beside the list only; stacked on narrow screens it would cover the cards. */
+@media (min-width: 961px) { .player { position: sticky; top: 1rem; } }
 .player video { width: 100%; border-radius: 8px; background: #000; display: block; }
 .player .now { margin-top: .5rem; min-height: 1.4em; }
 .bigidea { font-family: "Fraunces", Georgia, serif; font-size: 17px; }
@@ -120,3 +121,16 @@ table.list tr:last-child td { border-bottom: none; }
 .job .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden;
   margin: .4rem 0; }
 .job .bar span { display: block; height: 100%; background: var(--accent); }
+
+/* Vertical clips */
+.vertical { margin-top: .8rem; border-top: 1px solid var(--line); padding-top: .6rem; }
+.framing { position: relative; margin: .5rem 0; border-radius: 8px; overflow: hidden;
+  background: #000; }
+.framing img { display: block; width: 100%; opacity: .45; }
+.framing .window { position: absolute; top: 0; bottom: 0; border: 3px solid var(--accent);
+  border-radius: 4px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .25);
+  background-repeat: no-repeat; }
+.crop-slider { width: 100%; }
+.vfields label { display: block; margin: .4rem 0; }
+.vfields input[type=text], .vfields textarea { width: 100%; font: inherit; color: var(--text);
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .4rem .6rem; }

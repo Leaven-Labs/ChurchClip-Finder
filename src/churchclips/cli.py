@@ -601,6 +601,9 @@ def export(
     ctx: typer.Context,
     sermon: Annotated[str, typer.Argument(help="Sermon video, or its hash (12+ characters).")],
     mp4: Annotated[bool, typer.Option("--mp4", help="Also cut an MP4 per approved clip.")] = False,
+    vertical: Annotated[
+        bool, typer.Option("--vertical", help="Also make a 9:16 clip per approved clip.")
+    ] = False,
     run: Annotated[int | None, typer.Option(help="Run id. Default: the latest one.")] = None,
     out: Annotated[
         Path | None, typer.Option(help="Folder. Default: data/exports/<sermon>-run<id>.")
@@ -612,6 +615,8 @@ def export(
     from churchclips.export.render import RenderError, export_dir, export_run
     from churchclips.ingest import AudioError, find_ffmpeg
     from churchclips.review.service import load_run
+    from churchclips.vertical.captions import CaptionError
+    from churchclips.vertical.render import VerticalError
 
     settings = _settings(ctx)
     upgrade_database(settings)
@@ -636,12 +641,40 @@ def export(
             try:
                 ffmpeg = find_ffmpeg(settings) if mp4 else None
                 files = export_run(view.run, folder, ffmpeg, progress)
-            except (RenderError, AudioError) as exc:
+                if vertical:
+                    files += _export_vertical(session, settings, view.run, folder / "vertical")
+            except (RenderError, AudioError, VerticalError, CaptionError) as exc:
                 typer.echo(str(exc), err=True)
                 raise typer.Exit(code=1) from exc
     finally:
         engine.dispose()
     typer.echo(f"Wrote {len(files)} files to {folder}")
+
+
+def _export_vertical(session, settings: Settings, run, folder: Path) -> list[Path]:  # type: ignore[no-untyped-def]
+    from churchclips.export.cutlist import clip_filename
+    from churchclips.ingest import find_ffmpeg
+    from churchclips.review.service import approved
+    from churchclips.vertical.render import render_vertical
+    from churchclips.vertical.service import vertical_clip
+    from churchclips.web.routes.common import ffprobe_path
+
+    ffmpeg = find_ffmpeg(settings)
+    made = []
+    clips = approved(run)
+    for n, c in enumerate(clips, start=1):
+        name = clip_filename(n, c)
+        typer.echo(f"  vertical {n} of {len(clips)}: {name}")
+        made.append(
+            render_vertical(
+                ffmpeg,
+                ffprobe_path(ffmpeg),
+                vertical_clip(session, c),
+                settings.vertical,
+                folder / name,
+            )
+        )
+    return made
 
 
 @app.command()

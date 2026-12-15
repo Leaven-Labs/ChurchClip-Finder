@@ -36,3 +36,28 @@
     if (stopAt !== null && video.currentTime > stopAt + 0.5) { stopAt = null; mark(null); }
   });
 })();
+
+// The 9:16 framing window: drawn over the frame where the slider puts it; the part of
+// the frame inside the window is shown at full brightness.
+(function () {
+  function place(framing) {
+    const slider = framing.closest(".vertical").querySelector(".crop-slider");
+    const win = framing.querySelector(".window");
+    const img = framing.querySelector("img");
+    const w = parseFloat(framing.dataset.window);
+    const center = parseFloat(slider.value);
+    const left = Math.min(1 - w, Math.max(0, center - w / 2));
+    win.style.left = (left * 100) + "%";
+    win.style.width = (w * 100) + "%";
+    win.style.backgroundImage = `url("${img.src}")`;
+    win.style.backgroundSize = `${100 / w}% 100%`;
+    win.style.backgroundPosition = `${w < 1 ? (left / (1 - w)) * 100 : 0}% 0`;
+  }
+  function all() { document.querySelectorAll(".framing").forEach(place); }
+  document.addEventListener("input", (e) => {
+    if (e.target.classList.contains("crop-slider")) place(e.target.closest(".vertical").querySelector(".framing"));
+  });
+  document.addEventListener("htmx:afterSwap", all);
+  window.addEventListener("load", all);
+  all();
+})();
