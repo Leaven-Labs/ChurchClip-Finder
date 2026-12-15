@@ -7,6 +7,7 @@ the server. Nothing listens beyond this computer.
 
 from __future__ import annotations
 
+import json
 import logging
 import socket
 import sys
@@ -19,6 +20,36 @@ from churchclips.core.settings import Settings
 log = logging.getLogger(__name__)
 APP_NAME = "ChurchClips Finder"
 VIDEO_TYPES = ("Videos (*.mp4;*.mov;*.m4v;*.mkv;*.avi;*.mts;*.webm)",)
+VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".mts", ".webm"}
+
+
+def dropped_videos(event: dict) -> list[str]:
+    """Full paths of the videos in a drop event (pywebview adds pywebviewFullPath)."""
+    files = (event.get("dataTransfer") or {}).get("files") or []
+    paths = [f.get("pywebviewFullPath") for f in files]
+    return [p for p in paths if p and Path(p).suffix.lower() in VIDEO_SUFFIXES]
+
+
+def listen_for_drops(window) -> None:  # type: ignore[no-untyped-def]
+    """Let a sermon video be dragged onto the window from Finder. A page can't learn a
+    dropped file's location; pywebview gives it to Python, which hands it to the page."""
+    from webview.dom import DOMEventHandler
+
+    def on_drop(event: dict) -> None:
+        paths = dropped_videos(event)
+        if paths:
+            window.evaluate_js(
+                f"window.churchclipsDropped && window.churchclipsDropped({json.dumps(paths)})"
+            )
+        else:
+            window.evaluate_js("window.churchclipsDropped && window.churchclipsDropped([])")
+
+    def on_dragover(event: dict) -> None:  # needed so the window accepts the drop
+        pass
+
+    document = window.dom.document
+    document.events.dragover += DOMEventHandler(on_dragover, True, True, debounce=500)
+    document.events.drop += DOMEventHandler(on_drop, True, True)
 
 
 def free_port(host: str = "127.0.0.1") -> int:
@@ -90,6 +121,7 @@ def run(settings: Settings) -> None:
     api.window = webview.create_window(
         APP_NAME, url, js_api=api, width=1280, height=900, min_size=(800, 600)
     )
+    api.window.events.loaded += lambda: listen_for_drops(api.window)  # each page
     try:
         webview.start(private_mode=False)
     finally:

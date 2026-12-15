@@ -308,3 +308,27 @@ def test_a_retry_shows_the_latest_job() -> None:
     second = jobs.start("find", "1", lambda job: None)
     assert second is not first
     assert jobs.find("find", "1") is second
+
+
+def test_dropped_videos_are_picked_out_of_a_drop_event() -> None:
+    from churchclips.desktop import dropped_videos
+
+    event = {
+        "dataTransfer": {
+            "files": [
+                {"name": "a.MOV", "pywebviewFullPath": "/Users/x/Movies/a.MOV"},
+                {"name": "notes.txt", "pywebviewFullPath": "/Users/x/notes.txt"},
+                {"name": "b.mp4"},  # no full path: not from Finder
+            ]
+        }
+    }
+    assert dropped_videos(event) == ["/Users/x/Movies/a.MOV"]
+    assert dropped_videos({}) == []
+
+
+def test_pages_accept_a_dropped_video() -> None:
+    c = client(load_settings())
+    add = c.get("/sermons/new").text
+    assert "Drag a sermon video here" in add and 'id="add-jobs"' in add
+    assert 'id="drop-overlay"' in c.get("/").text  # anywhere in the window
+    assert "churchclipsDropped" in c.get("/static/drop.js").text

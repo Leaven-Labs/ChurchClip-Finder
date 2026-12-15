@@ -9,6 +9,14 @@
 <div class="notice warn"><b>Set up a model first.</b> {{ status.detail }} The sermon can still be transcribed now, and clips found later from its page.
   <a class="button" href="/settings/models">AI models</a></div>
 {% endif %}
+<div class="card">
+  <div class="dropzone">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>
+    <b>Drag a sermon video here</b>
+    <span class="muted small" id="drop-hint">Or anywhere in the window, from Finder. Several at once is fine.</span>
+    <div class="row" id="choose-row" hidden><button type="button" class="primary" id="choose-video-big">Choose a video…</button></div>
+  </div>
+</div>
 <div id="add-jobs">
   {% for job in jobs %}<div class="card">{% include "partials/job.html" %}</div>{% endfor %}
 </div>
@@ -35,7 +43,17 @@
   <p class="small muted" id="path-tip">Tip: in Finder, select the file and press Option-Command-C to copy its path, then paste it here.</p>
 <script>
   // In the Mac app, a real file picker.
+  if (!window.pywebview) {
+    document.getElementById("drop-hint").textContent = "Drag and drop works in the Mac app. In a browser, use a video below or paste its path.";
+  }
   window.addEventListener("pywebviewready", function () {
+    document.getElementById("drop-hint").textContent = "Or anywhere in the window, from Finder. Several at once is fine.";
+    document.getElementById("choose-row").hidden = false;
+    document.getElementById("choose-video-big").addEventListener("click", function () {
+      window.pywebview.api.choose_video().then(function (path) {
+        if (path) window.churchclipsDropped([path]);
+      });
+    });
     var button = document.getElementById("choose-video");
     button.hidden = false;
     document.getElementById("path-tip").hidden = true;

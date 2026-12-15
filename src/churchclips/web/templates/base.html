@@ -37,6 +37,16 @@
   </aside>
   <main>{% block content %}{% endblock %}</main>
 </div>
+<div id="drop-overlay" hidden>
+  <div class="drop-box">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>
+    <b class="in-app">Drop to add this sermon</b>
+    <b class="in-browser">Drag and drop works in the Mac app</b>
+    <span class="in-app muted">It's transcribed, then clips are found.</span>
+    <span class="in-browser muted">Here, use Add a sermon and the file's path.</span>
+  </div>
+</div>
+<script src="{{ url_for('static', path='drop.js') }}?v={{ app_version }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
