@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
+import json
 import logging
+import os
+import signal
 import socket
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -87,6 +92,7 @@ class BuiltinServer:
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         self._log = self.log_path.open("ab")
         log.info("Starting the built-in model (%s); loading can take a minute", self.alias)
+        reap_orphans(self.registry)
         self.process = subprocess.Popen(
             self.command(),
             stdout=self._log,
@@ -94,6 +100,7 @@ class BuiltinServer:
             stdin=subprocess.DEVNULL,
             env=environment_for(self.executable),
         )
+        _record(self.registry, self.process.pid, add=True)
         deadline = time.monotonic() + self.startup_timeout
         health = f"http://127.0.0.1:{self.port}/health"
         while time.monotonic() < deadline:
@@ -118,8 +125,15 @@ class BuiltinServer:
             f"{self.startup_timeout:.0f} s. See {self.log_path}."
         )
 
+    @property
+    def registry(self) -> Path:
+        """Servers this app started, with the app that started each one."""
+        return self.log_path.parent / "llama-server-pids.json"
+
     def stop(self) -> None:
         process, self.process = self.process, None
+        if process is not None:
+            _record(self.registry, process.pid, add=False)
         if process is not None and process.poll() is None:
             process.terminate()
             try:
@@ -137,3 +151,70 @@ class BuiltinServer:
 
     def __exit__(self, *exc: object) -> None:
         self.stop()
+
+
+# --- servers left behind ----------------------------------------------------------------
+# A server outlives its app when the app is force-quit or crashes. Each server is
+# recorded with the app's process id; the next start stops the ones whose app is gone.
+
+
+def _alive(pid: int) -> bool:
+    if sys.platform == "win32":  # os.kill would end the process there; just leave it
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _is_llama_server(pid: int) -> bool:
+    try:
+        name = subprocess.run(
+            ["ps", "-o", "comm=", "-p", str(pid)], capture_output=True, text=True, timeout=5
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "llama-server" in name
+
+
+def _read(registry: Path) -> list[dict[str, int]]:
+    try:
+        entries = json.loads(registry.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [e for e in entries if isinstance(e, dict) and {"pid", "owner"} <= e.keys()]
+
+
+def _record(registry: Path, pid: int, *, add: bool) -> None:
+    entries = [e for e in _read(registry) if e["pid"] != pid]
+    if add:
+        entries.append({"pid": pid, "owner": os.getpid()})
+    try:
+        registry.parent.mkdir(parents=True, exist_ok=True)
+        registry.write_text(json.dumps(entries), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def reap_orphans(registry: Path) -> list[int]:
+    """Stop recorded servers whose app has gone away; return their process ids."""
+    stopped, kept = [], []
+    for entry in _read(registry):
+        pid, owner = entry["pid"], entry["owner"]
+        if not _alive(pid):
+            continue
+        if _alive(owner) or not _is_llama_server(pid):
+            kept.append(entry)
+            continue
+        log.info("Stopping a built-in model server left behind by a closed app (pid %d)", pid)
+        try:
+            os.kill(pid, signal.SIGTERM)
+            stopped.append(pid)
+        except OSError:
+            pass
+    with contextlib.suppress(OSError):
+        registry.write_text(json.dumps(kept), encoding="utf-8")
+    return stopped

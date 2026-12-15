@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 import logging
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -25,6 +26,8 @@ class Job:
     link: str | None = None
     """Where to go when the job is done (e.g. the new sermon's review page)."""
     link_label: str = "Open"
+    stage_since: float = field(default_factory=time.monotonic)
+    """When the current step began (the page shows how long it has run)."""
     needs_model: bool = False
     """It failed because no model is set up or reachable: the page links to AI models."""
 
@@ -64,3 +67,15 @@ class Jobs:
 
         threading.Thread(target=run, daemon=True, name=f"{kind}-{job.id}").start()
         return job
+
+
+def step(job: Job, message: str) -> None:
+    """Show a new step on the page and restart its clock."""
+    if message != job.message:
+        job.message = message
+        job.stage_since = time.monotonic()
+
+
+def running_for(job: Job) -> str:
+    seconds = int(time.monotonic() - job.stage_since)
+    return f"{seconds // 60} min {seconds % 60:02d} s" if seconds >= 60 else f"{seconds} s"

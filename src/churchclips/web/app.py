@@ -15,7 +15,7 @@ from churchclips import __version__
 from churchclips.core.database import make_engine, make_session_factory, upgrade_database
 from churchclips.core.settings import Settings, load_settings
 from churchclips.segment import format_timecode
-from churchclips.web.jobs import Jobs
+from churchclips.web.jobs import Jobs, running_for
 
 WEB_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=WEB_DIR / "templates")
@@ -33,6 +33,7 @@ def _church_line(context) -> str:  # type: ignore[no-untyped-def]
 
 templates.env.globals["app_version"] = __version__
 templates.env.globals["church_line"] = _church_line
+templates.env.globals["running_for"] = running_for
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 

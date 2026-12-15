@@ -11,7 +11,7 @@ from sqlalchemy import select
 from churchclips.core.models import Sermon
 from churchclips.core.settings import Settings
 from churchclips.web.app import templates
-from churchclips.web.jobs import Job
+from churchclips.web.jobs import Job, step
 from churchclips.web.model_status import status as model_status
 from churchclips.web.routes.common import not_found, session_for, settings_of
 
@@ -59,7 +59,7 @@ def find_clips(settings: Settings, sessions, sermon_id: int, job: Job, name: str
     from churchclips.finder.service import run_and_store
     from churchclips.llm import LLMError, get_provider
 
-    job.message = f"{name}: finding clips…"
+    step(job, f"{name}: finding clips…")
     job.link, job.link_label = f"/sermons/{sermon_id}", "Open the sermon"
     try:
         provider = get_provider(settings)
@@ -67,7 +67,7 @@ def find_clips(settings: Settings, sessions, sermon_id: int, job: Job, name: str
         job.needs_model = True
         raise NoModelError(f"No model is ready to find clips: {exc}") from None
     finder = LLMFinder(settings, provider)
-    finder.progress = lambda stage: setattr(job, "message", f"{name}: {stage}")
+    finder.progress = lambda stage: step(job, f"{name}: {stage}")
     try:
         with sessions() as session:
             sermon = session.get(Sermon, sermon_id)
@@ -150,7 +150,7 @@ def add_sermon(request: Request, path: str = Form(...)) -> HTMLResponse:
         from churchclips.transcribe.pipeline import transcribe_video
 
         def transcribing(stage: str, share: float | None) -> None:
-            job.message = f"{video.name}: {stage}"
+            step(job, f"{video.name}: {stage}")
             job.progress = 0.6 * share if share is not None else job.progress
 
         summary = transcribe_video(settings, video, progress=transcribing)

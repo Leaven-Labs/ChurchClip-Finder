@@ -332,3 +332,35 @@ def test_pages_accept_a_dropped_video() -> None:
     assert "Drag a sermon video here" in add and 'id="add-jobs"' in add
     assert 'id="drop-overlay"' in c.get("/").text  # anywhere in the window
     assert "churchclipsDropped" in c.get("/static/drop.js").text
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="process checks are POSIX-only")
+def test_servers_left_by_a_closed_app_are_stopped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from churchclips.builtin import server
+
+    registry = tmp_path / "llama-server-pids.json"
+    registry.write_text(
+        json.dumps([{"pid": 111, "owner": 999}, {"pid": 222, "owner": 1}]), encoding="utf-8"
+    )
+    alive = {111, 222, 1}  # owner 999 is gone; owner 1 is still running
+    monkeypatch.setattr(server, "_alive", lambda pid: pid in alive)
+    monkeypatch.setattr(server, "_is_llama_server", lambda pid: True)
+    killed: list[int] = []
+    monkeypatch.setattr(server.os, "kill", lambda pid, sig: killed.append(pid))
+    assert server.reap_orphans(registry) == [111]
+    assert killed == [111]
+    assert json.loads(registry.read_text(encoding="utf-8")) == [{"pid": 222, "owner": 1}]
+
+
+def test_each_step_shows_how_long_it_has_run() -> None:
+    from churchclips.web.jobs import Job, running_for, step
+
+    job = Job(1, "find", "1", message="A: Reading the whole sermon (1 of 3)")
+    job.stage_since -= 185
+    assert running_for(job) == "3 min 05 s"
+    step(job, "A: Reading the whole sermon (1 of 3)")  # same step: the clock keeps going
+    assert running_for(job) == "3 min 05 s"
+    step(job, "A: Proposing clips (2 of 3)")
+    assert running_for(job).endswith(" s") and "min" not in running_for(job)
