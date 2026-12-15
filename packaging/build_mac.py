@@ -22,29 +22,30 @@ DIST = ROOT / "dist"
 FFMPEG = BUILD / "ffmpeg-mac"
 APP = DIST / "ChurchClips Finder.app"
 DMG = DIST / "ChurchClips-Finder-macOS.dmg"
-CORAL = (212, 87, 42)
+ICON_SVG = ROOT / "src" / "churchclips" / "web" / "static" / "icon.svg"
 
 
-def draw_icon(size: int = 1024) -> Image.Image:
-    """A coral rounded square with a white 9:16 frame and a play mark."""
-    scale = 4  # draw large, then shrink: smooth edges
-    s = size * scale
-    image = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(image)
-    m = int(s * 0.09)  # macOS icon grid margin
-    d.rounded_rectangle((m, m, s - m, s - m), radius=int(s * 0.19), fill=CORAL)
-    h = int(s * 0.56)
-    w = h * 9 // 16
-    x0, y0 = (s - w) // 2, (s - h) // 2
-    d.rounded_rectangle(
-        (x0, y0, x0 + w, y0 + h), radius=int(s * 0.045), outline="white", width=int(s * 0.035)
+def render_icon(size: int = 1024) -> Image.Image:
+    """The app's icon.svg (also the sidebar's and the favicon), rendered by Quick Look,
+    with everything outside its rounded square made transparent."""
+    out = BUILD / "icon" / "render"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    subprocess.run(
+        ["qlmanage", "-t", "-s", str(size), "-o", str(out), str(ICON_SVG)],
+        check=True, capture_output=True,
+    )  # fmt: skip
+    image = Image.open(out / f"{ICON_SVG.name}.png").convert("RGBA").resize((size, size))
+    # The square in icon.svg: x 8 to 248 of 256, corner radius 56. Drawn 4x, then
+    # shrunk, for a smooth edge.
+    big = size * 4
+    unit = big / 256
+    mask = Image.new("L", (big, big), 0)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        (8 * unit, 8 * unit, 248 * unit, 248 * unit), radius=56 * unit, fill=255
     )
-    t = int(w * 0.42)
-    cx, cy = s // 2 + t // 8, s // 2
-    d.polygon(
-        [(cx - t // 2, cy - t // 2), (cx - t // 2, cy + t // 2), (cx + t // 2, cy)], fill="white"
-    )
-    return image.resize((size, size), Image.Resampling.LANCZOS)
+    image.putalpha(mask.resize((size, size), Image.Resampling.LANCZOS))
+    return image
 
 
 def make_icns() -> Path:
@@ -52,7 +53,7 @@ def make_icns() -> Path:
     iconset = folder / "ChurchClips.iconset"
     shutil.rmtree(iconset, ignore_errors=True)
     iconset.mkdir(parents=True)
-    big = draw_icon(1024)
+    big = render_icon(1024)
     for px in (16, 32, 128, 256, 512):
         big.resize((px, px), Image.Resampling.LANCZOS).save(iconset / f"icon_{px}x{px}.png")
         big.resize((px * 2, px * 2), Image.Resampling.LANCZOS).save(
