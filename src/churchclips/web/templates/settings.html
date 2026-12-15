@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Settings · ChurchClips Finder{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+{% if message %}<p class="notice" style="background: var(--okbg); color: var(--ok)">{{ message }}</p>{% endif %}
+{% if error %}<p class="notice no">{{ error }}</p>{% endif %}
+<form method="post" action="/settings">
+  <div class="card">
+    <p class="caps">Clip length</p>
+    <p class="small muted">The finder aims for the target length. Clips shorter than the shortest or longer than the longest fail the checks, and can't be approved until they're nudged into range.</p>
+    <div class="actions">
+      <label>Shortest <input type="number" name="min_seconds" value="{{ '%g' | format(s.clips.min_seconds) }}" min="5" max="600" step="1" style="width:5rem"> s</label>
+      <label>Target <input type="number" name="target_seconds" value="{{ '%g' | format(s.clips.target_seconds) }}" min="5" max="600" step="1" style="width:5rem"> s</label>
+      <label>Longest <input type="number" name="max_seconds" value="{{ '%g' | format(s.clips.max_seconds) }}" min="5" max="600" step="1" style="width:5rem"> s</label>
+    </div>
+  </div>
+  <div class="card">
+    <p class="caps">Learning from your decisions</p>
+    <label><input type="checkbox" name="learn_from_decisions" value="true" {% if s.finder.learn_from_decisions %}checked{% endif %}>
+      Let the finder learn what you pick from your approvals and rejections on other sermons</label>
+    <p class="small muted">Up to 5 approved and 5 rejected clips, with your reasons, are shown to the finder as examples. Never from the sermon being worked on. Your decisions stay on this computer either way.</p>
+  </div>
+  <p><button class="primary">Save settings</button></p>
+  <p class="small muted">Saved in <code>{{ path }}</code>. Other options (models, providers, folders) are in that file too: see <code>churchclips.example.toml</code>.</p>
+</form>
+{% endblock %}

@@ -5,7 +5,9 @@ Where the config file comes from, first match wins:
 1. the path passed on the command line (``--config``);
 2. the ``CHURCHCLIPS_CONFIG`` environment variable;
 3. ``churchclips.toml`` in the current directory, if it exists;
-4. otherwise the built-in defaults.
+4. ``churchclips.toml`` in the default data folder (``~/Movies/ChurchClips`` on a Mac),
+   where the review app's Settings page saves;
+5. otherwise the built-in defaults.
 
 Relative paths in the file are resolved against the file's own folder.
 Secrets never come from the config file: the Anthropic SDK reads the
@@ -275,7 +277,10 @@ def find_config_file(explicit: Path | None = None) -> Path | None:
     if from_env:
         return Path(from_env)
     local = Path.cwd() / DEFAULT_CONFIG_NAME
-    return local if local.is_file() else None
+    if local.is_file():
+        return local
+    beside_data = default_data_dir() / DEFAULT_CONFIG_NAME
+    return beside_data if beside_data.is_file() else None
 
 
 def load_settings(config_file: Path | None = None) -> Settings:

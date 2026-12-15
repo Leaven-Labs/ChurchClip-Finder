@@ -1,4 +1,6 @@
-# ChurchClips Finder settings. Copy to churchclips.toml and edit.
+# ChurchClips Finder settings. Copy to churchclips.toml and edit, or use the review
+# app's Settings page, which saves churchclips.toml in the data folder
+# (~/Movies/ChurchClips on a Mac).
 # Relative paths are resolved against this file's folder.
 # Never put API keys here: the Anthropic key comes from the
 # ANTHROPIC_API_KEY environment variable.
