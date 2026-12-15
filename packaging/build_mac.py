@@ -9,6 +9,7 @@ signed ad hoc (no Apple Developer account), so the first open needs right-click 
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -18,7 +19,8 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
-DIST = ROOT / "dist"
+DIST = Path(os.environ.get("CHURCHCLIPS_DIST", ROOT / "dist"))
+"""Where the app and disk image go (CHURCHCLIPS_DIST: e.g. while a copy from dist/ is open)."""
 FFMPEG = BUILD / "ffmpeg-mac"
 APP = DIST / "ChurchClips Finder.app"
 DMG = DIST / "ChurchClips-Finder-macOS.dmg"
