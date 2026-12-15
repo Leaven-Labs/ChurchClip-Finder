@@ -167,6 +167,7 @@ details[open] summary { margin-bottom: 8px; }
 .rows > label, .rows > .field { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 4px 16px; align-items: center; }
 .rows > label > input:not([type="checkbox"]), .rows > label > select { max-width: 30rem; }
 .rows .hint { grid-column: 2; color: var(--sub); font-size: 13.5px; font-weight: 400; }
+.rows .hint.ok { color: var(--ok); } .rows .hint.bad { color: var(--no); }
 .rows .inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-weight: 400; }
 .rows input[type="number"] { width: 6rem; }
 .rows > .check { display: block; grid-column: 1 / -1; font-weight: 400; }

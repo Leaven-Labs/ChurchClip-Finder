@@ -56,12 +56,23 @@
       </label>
       <div class="way-body way-lmstudio">
         <div class="rows">
-          <label>Server address <input type="text" name="lm_url" value="{{ s.llm.openai_compatible.base_url }}"
-            hx-get="/settings/model/lmstudio" hx-trigger="change" hx-target="#lm-models" hx-swap="innerHTML" hx-include="this"></label>
+          <label>Server address <input type="text" name="lm_url" value="{{ s.llm.openai_compatible.base_url }}" placeholder="192.168.1.20:1234"
+            hx-get="/settings/model/lmstudio" hx-trigger="change, keyup changed delay:800ms" hx-target="#lm-models" hx-swap="innerHTML" hx-include="this">
+            <span class="hint">This computer: <code>localhost:1234</code>. Another one: its address and port, as LM Studio shows it.</span></label>
           <label>Model
             <select name="lm_model" id="lm-models" hx-get="/settings/model/lmstudio" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-include="[name=lm_url]">
               <option value="{{ s.llm.openai_compatible.model }}">{{ s.llm.openai_compatible.model or "(choose)" }}</option>
-            </select></label>
+            </select>
+            <span class="hint" id="lm-note">Looking for LM Studio…</span></label>
+          <script>
+            document.body.addEventListener("lmstudio-error", function (e) {
+              var n = document.getElementById("lm-note"); if (n) { n.textContent = e.detail.value; n.className = "hint bad"; }
+            });
+            document.body.addEventListener("lmstudio-ok", function (e) {
+              var n = document.getElementById("lm-note");
+              if (n) { n.textContent = "Found " + e.detail.value + " models. Pick one and press Save; LM Studio loads it if it isn't already."; n.className = "hint ok"; }
+            });
+          </script>
         </div>
       </div>
 
