@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}AI models · ChurchClips Finder{% endblock %}
 {% block content %}
-<div class="pagehead"><h1>AI models</h1></div>
+<div class="pagehead"><h1>Settings</h1></div>
+{% include "partials/settings_tabs.html" %}
 <p class="lead">A model reads the sermon's transcript and proposes clips; you choose which to keep. The video never leaves this computer. Only the transcript's text is sent anywhere, and only to Claude, if you choose it.</p>
 {% include "partials/model_setup.html" %}
 {% endblock %}

@@ -70,7 +70,7 @@ mlx-whisper after `uv sync --extra mlx`. Neither is the default: see
 ## Measuring
 
 `churchclips eval` scores a finder against the golden set: the clips you would
-have picked by hand, marked on the **Golden set** page of `churchclips serve`.
+have picked by hand, marked on the golden set page of `churchclips serve` (open `/golden`; it is not in the menu, since only development uses it).
 It reports found@8, misses and surprises under the data folder's `reports/`.
 The baseline (evenly spread ~30-second windows) is the bar the finder must clear.
 The golden set stays on this computer; see [golden/README.md](golden/README.md).

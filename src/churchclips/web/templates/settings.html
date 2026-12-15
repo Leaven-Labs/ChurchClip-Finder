@@ -3,6 +3,7 @@
 {% block content %}
 <form method="post" action="/settings">
 <div class="pagehead"><h1>Settings</h1><button class="primary">Save</button></div>
+{% include "partials/settings_tabs.html" %}
 {% if message %}<p class="notice ok">{{ message }}</p>{% endif %}
 {% if error %}<p class="notice no">{{ error }}</p>{% endif %}
 
@@ -10,7 +11,7 @@
   <div class="row">
     <span class="mark {{ '' if status.ready else 'no' }}">{{ "✓" if status.ready else "!" }}</span>
     <div class="grow"><b>AI model: {{ status.label }}</b><div class="muted small">{{ status.detail }}</div></div>
-    <a class="button" href="/settings/models">AI models</a>
+    <a class="button" href="/settings/models">Change</a>
   </div>
 </div>
 

@@ -102,6 +102,11 @@ h3 { font: 600 16px/1.3 var(--body); margin: 1rem 0 .4rem; }
 .caps, .label { font-size: 12px; letter-spacing: .12em; font-weight: 700; color: var(--sub); text-transform: uppercase;
                 margin: 0 0 12px; }
 .lead { color: var(--sub); max-width: 46rem; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: -4px 0 18px; }
+.tabs a { padding: 6px 15px; border: 1px solid var(--line); border-radius: 999px; background: var(--card);
+          color: var(--sub); text-decoration: none; font-size: 14.5px; }
+.tabs a:hover { color: var(--text); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.tabs a.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: var(--soft); font-weight: 600; }
 .crumbs { font-size: 14px; margin: -6px 0 6px; color: var(--sub); }
 .crumbs a { color: var(--sub); text-decoration: none; }
 .crumbs a:hover { color: var(--accent); }

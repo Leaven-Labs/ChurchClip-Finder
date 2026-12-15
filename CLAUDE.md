@@ -30,7 +30,7 @@ Read `ROADMAP.md` for the plan. Work one milestone (or part of one) per session,
 - Before every push, run `uv run ruff check .`, `uv run ruff format --check .` and `uv run pytest` on the development Mac, and say so in the PR. CI runs Ubuntu and Windows automatically; macOS only when started by hand (GitHub minutes are limited).
 - No network and no model downloads in CI. Mock providers; use recorded transcripts and recorded LLM responses in `tests/fixtures/`.
 - Segmentation, validators, cut points, matching and metrics get unit tests with hand-built fixtures. Validator and ranking tests must include: a clip that starts with "But he…", a setup without its answer, a 46-second clip, overlapping candidates, and invalid JSON from the model.
-- The golden set is never committed: it lives in the data folder (`~/Movies/ChurchClips/golden/` by default) and is marked on the review app's Golden set page. `golden/` in the repo only documents the format.
+- The golden set is never committed: it lives in the data folder (`~/Movies/ChurchClips/golden/` by default) and is marked on the review app's golden set page at `/golden` (left out of the menu; only development uses it). `golden/` in the repo only documents the format.
 - When past decisions are used as prompt examples, never include examples from the sermon being evaluated.
 
 ## Commands

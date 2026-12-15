@@ -1,0 +1,4 @@
+<nav class="tabs" aria-label="Settings">
+  <a href="/settings" class="{{ 'on' if request.url.path == '/settings' }}">General</a>
+  <a href="/settings/models" class="{{ 'on' if request.url.path.startswith('/settings/models') }}">AI models</a>
+</nav>

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="pagehead"><h1>Sermons</h1><a class="button primary" href="/sermons/new">Add a sermon</a></div>
+<div class="pagehead"><h1>Sermons</h1><a class="button primary" href="/">Add a sermon</a></div>
 <div class="card">
   <div class="row">
     <div class="grow"><b>Learning from your decisions: {{ "on" if learning else "off" }}</b>
@@ -8,9 +8,10 @@
     <a class="button" href="/settings">Settings</a>
   </div>
 </div>
+<p class="small muted">You can delete a sermon's video once its clips are made; the app keeps the transcript and clip list. Remove a sermon here to take it out of the app altogether.</p>
 {% if not rows %}
 <div class="card">
-  <p>No sermons yet. <a href="/sermons/new">Add one</a>: the app transcribes it and finds its clips.</p>
+  <p>No sermons yet. <a href="/">Add one</a>: the app transcribes it and finds its clips.</p>
 </div>
 {% else %}
 <div class="scroll"><table class="list">
@@ -18,12 +19,14 @@
   <tbody>
   {% for r in rows %}
   <tr>
-    <td><strong>{{ r.sermon.title }}</strong><div class="muted small">{{ r.sermon.file_hash[:12] }}</div></td>
+    <td><strong>{{ r.sermon.title }}</strong>{% if not r.video %} <span class="badge">video removed</span>{% endif %}<div class="muted small">Added {{ r.sermon.created_at.strftime("%b") }} {{ r.sermon.created_at.day }}, {{ r.sermon.created_at.year }}</div></td>
     <td>{{ r.sermon.duration_seconds | tc }}</td>
     <td>{% if r.run %}{{ r.run.model }}<div class="muted small">{{ r.run.created_at.strftime("%Y-%m-%d %H:%M") }}</div>{% else %}<span class="muted">not run yet</span>{% endif %}</td>
     <td>{{ r.shown }}</td>
     <td>{% if r.approved %}<span class="pill ok">{{ r.approved }}</span>{% else %}0{% endif %}</td>
-    <td>{% if r.run %}<a class="button" href="/sermons/{{ r.sermon.id }}">Review</a>{% else %}<a class="button" href="/sermons/{{ r.sermon.id }}">Find clips</a>{% endif %}</td>
+    <td>{% if r.run %}<a class="button" href="/sermons/{{ r.sermon.id }}">Review</a>{% elif r.video %}<a class="button" href="/sermons/{{ r.sermon.id }}">Find clips</a>{% endif %}
+      <button class="mini danger" hx-post="/sermons/{{ r.sermon.id }}/remove"
+        hx-confirm="Remove “{{ r.sermon.title }}” from the app? Its transcript, clips and your decisions on them are deleted, with the app's own copy of the audio. The video and any clips you exported stay where they are.">Remove</button></td>
   </tr>
   {% endfor %}
   </tbody>

@@ -117,6 +117,7 @@ def find_again(request: Request, sermon_id: int) -> HTMLResponse:
     return templates.TemplateResponse(request, "partials/job.html", {"job": job})
 
 
+@router.get("/", response_class=HTMLResponse)
 @router.get("/sermons/new", response_class=HTMLResponse)
 def add_page(request: Request) -> HTMLResponse:
     settings = settings_of(request)

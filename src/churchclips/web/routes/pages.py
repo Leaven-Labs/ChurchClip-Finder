@@ -19,7 +19,7 @@ from churchclips.web.routes.common import ffprobe_path, not_found, session_for, 
 router = APIRouter()
 
 
-@router.get("/", response_class=HTMLResponse)
+@router.get("/sermons", response_class=HTMLResponse)
 def sermons(request: Request) -> HTMLResponse:
     with session_for(request) as session:
         rows = []
@@ -31,7 +31,15 @@ def sermons(request: Request) -> HTMLResponse:
             ).first()
             shown = sum(1 for c in run.candidates if c.rank) if run else 0
             approved = sum(1 for c in run.candidates if c.status == "approved") if run else 0
-            rows.append({"sermon": sermon, "run": run, "shown": shown, "approved": approved})
+            rows.append(
+                {
+                    "sermon": sermon,
+                    "run": run,
+                    "shown": shown,
+                    "approved": approved,
+                    "video": Path(sermon.source_path).is_file(),
+                }
+            )
         current = settings_of(request)
         return templates.TemplateResponse(
             request,
@@ -99,3 +107,30 @@ def review(request: Request, sermon_id: int, run: int | None = None) -> HTMLResp
             else 0,
         }
         return templates.TemplateResponse(request, "review.html", context)
+
+
+@router.post("/sermons/{sermon_id}/remove", response_class=HTMLResponse)
+def remove_sermon(request: Request, sermon_id: int) -> HTMLResponse:
+    """Take a sermon out of the app: its transcript, clips and decisions, and the app's own
+    copies (audio, preview, stills). The video and any exported clips are left alone."""
+    settings = settings_of(request)
+    with session_for(request) as session:
+        sermon = session.get(Sermon, sermon_id)
+        if sermon is None:
+            raise not_found("Sermon")
+        own_files = [Path(p) for p in (sermon.audio_path, sermon.proxy_path) if p]
+        frames = settings.paths.data_dir / "frames"
+        own_files += list(frames.glob(f"{sermon.file_hash[:16]}-*.jpg")) if frames.is_dir() else []
+        for run in session.scalars(select(Run).where(Run.sermon_id == sermon_id)):
+            session.delete(run)
+        session.flush()
+        session.delete(sermon)
+        session.commit()
+    data_dir = settings.paths.data_dir.resolve()
+    for f in own_files:
+        try:
+            if f.resolve().is_relative_to(data_dir):  # only ever the app's own copies
+                f.unlink(missing_ok=True)
+        except OSError:
+            pass
+    return HTMLResponse("", headers={"HX-Redirect": "/sermons"})

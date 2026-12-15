@@ -41,7 +41,7 @@
     }
     if (document.getElementById("add-jobs")) { add(paths); return; }
     sessionStorage.setItem("churchclips-dropped", JSON.stringify(paths));
-    location.href = "/sermons/new";
+    location.href = "/";
   };
   // Dropped on another page: added once the Add page has opened.
   document.addEventListener("DOMContentLoaded", function () {

@@ -14,7 +14,6 @@
 {%- endmacro %}
 {% set i_sermons %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor"/></svg>{% endset %}
 {% set i_add %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>{% endset %}
-{% set i_golden %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>{% endset %}
 {% set i_settings %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>{% endset %}
 <body>
 <div class="frame">
@@ -24,11 +23,13 @@
       <span><b>ChurchClips Finder</b><small>{{ church_line() or "Sermon clips" }}</small></span>
     </a>
     <nav class="nav" aria-label="Pages">
-      {{ navlink("/", "Sermons", here == "/" or (here.startswith("/sermons/") and here != "/sermons/new"), i_sermons) }}
-      {{ navlink("/sermons/new", "Add a sermon", here == "/sermons/new", i_add) }}
-      {{ navlink("/golden", "Golden set", here.startswith("/golden"), i_golden) }}
-      {{ navlink("/settings", "Settings", here == "/settings", i_settings) }}
+      {{ navlink("/", "Add a sermon", here in ("/", "/sermons/new"), i_add) }}
+      {{ navlink("/sermons", "Sermons", here == "/sermons" or (here.startswith("/sermons/") and here != "/sermons/new"), i_sermons) }}
+      {{ navlink("/settings", "Settings", here.startswith("/settings"), i_settings) }}
+      {% if here.startswith("/settings") %}
+      {{ navlink("/settings", "General", here == "/settings", "", True) }}
       {{ navlink("/settings/models", "AI models", here.startswith("/settings/models"), "", True) }}
+      {% endif %}
     </nav>
     <div class="side-foot">
       Version {{ app_version }}<br>

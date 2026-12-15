@@ -95,7 +95,7 @@ def test_add_page_lists_new_videos(tmp_path: Path) -> None:
     page = client(load_settings()).get("/sermons/new").text
     assert "week 1.mov" in page
     assert "notes.txt" not in page and ".hidden.mp4" not in page
-    assert 'href="/sermons/new"' in client(load_settings()).get("/").text  # button on the list
+    assert 'href="/"' in client(load_settings()).get("/sermons").text  # button on the list
 
 
 def test_add_refuses_a_file_that_isnt_a_video(tmp_path: Path) -> None:
@@ -223,7 +223,7 @@ def test_installing_a_builtin_model_runs_as_a_job(monkeypatch: pytest.MonkeyPatc
 
 def test_ai_models_page_offers_each_provider() -> None:
     page = client(load_settings()).get("/settings/models").text
-    assert "<h1>AI models</h1>" in page
+    assert 'class="tabs"' in page and "Finding clips with" in page  # the Settings submenu
     for provider in ('value="builtin"', 'value="openai_compatible"', 'value="anthropic"'):
         assert provider in page
     assert "Anthropic Console" in page  # Claude through a Console sign-in; no keys stored
