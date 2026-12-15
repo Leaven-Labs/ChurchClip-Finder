@@ -290,6 +290,7 @@ def test_app_server_listens_only_on_this_computer() -> None:
     config = desktop.server_config(load_settings())
     assert config.host == "127.0.0.1"
     assert 1024 < config.port < 65536
+    assert config.log_config is None  # no console logging: Windows' windowed app has no console
     assert "webview" not in sys.modules  # the window library is only loaded by the app
 
 

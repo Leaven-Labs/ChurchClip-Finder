@@ -71,6 +71,9 @@ def server_config(settings: Settings, port: int | None = None):  # type: ignore[
         port=port or free_port(),
         log_level="warning",
         access_log=False,
+        # No logging setup from uvicorn: its console formatter fails in a windowed program
+        # on Windows (no console). The app's own log file (log_file) gets uvicorn's messages.
+        log_config=None,
     )
 
 
