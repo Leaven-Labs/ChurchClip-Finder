@@ -58,7 +58,8 @@ def test_settings_page_saves_and_applies(settings: Settings, tmp_path: Path) -> 
     c = client(settings)
     page = c.get("/settings").text
     assert 'name="max_seconds" value="45"' in page
-    assert f"{tmp_path.name}/data/churchclips.toml</code>" in page  # saves beside the data
+    beside_data = str(Path(tmp_path.name) / "data" / "churchclips.toml")  # \\ on Windows
+    assert f"{beside_data}</code>" in page  # saves beside the data
     saved = c.post(
         "/settings",
         data={"min_seconds": "20", "target_seconds": "40", "max_seconds": "60"},
