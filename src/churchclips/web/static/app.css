@@ -75,6 +75,12 @@ p { margin: 0 0 .8rem; }
 .nav a.sub { padding: 5px 12px 5px 42px; font-size: 14px; }
 .nav svg { width: 19px; height: 19px; flex: none; }
 .side-foot { margin-top: auto; padding: 0 10px; color: var(--sub); font-size: 13px; line-height: 1.6; }
+.side-foot a { color: var(--sub); text-decoration: none; }
+.side-foot a:hover { color: var(--accent); text-decoration: underline; }
+.side-foot a.update { display: inline-block; margin-bottom: 6px; padding: 3px 10px; border-radius: 999px; font-weight: 600;
+                      color: var(--on-btn); background: linear-gradient(180deg, var(--btn2), var(--btn1)); }
+.side-foot a.update:hover { color: var(--on-btn); text-decoration: none; }
+.changelog h2 { margin-top: 4px; } .changelog ul { padding-left: 1.2rem; } .changelog li { margin: 6px 0; }
 
 main { padding: 34px 36px 48px; max-width: 84rem; width: 100%; }
 

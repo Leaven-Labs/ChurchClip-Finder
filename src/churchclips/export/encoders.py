@@ -29,6 +29,21 @@ def available_encoders(ffmpeg: Path) -> frozenset[str]:
     return frozenset(names)
 
 
+@cache
+def encoder_works(ffmpeg: Path, encoder: str) -> bool:
+    """Can this encoder make a tiny clip here? Media Foundation is listed by every Windows
+    build of ffmpeg but missing from Windows "N" editions and servers."""
+    try:
+        run = subprocess.run(
+            [str(ffmpeg), "-nostdin", "-v", "error", "-f", "lavfi",
+             "-i", "color=c=black:s=128x128:d=0.2", "-c:v", encoder, "-f", "null", "-"],
+            capture_output=True, check=False, timeout=60,
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return run.returncode == 0
+
+
 def h264_args(ffmpeg: Path, crf: int = 18, bitrate: str = "12M") -> list[str]:
     """Output options for H.264 video with the best encoder this ffmpeg has."""
     encoders = available_encoders(ffmpeg)
@@ -40,7 +55,7 @@ def h264_args(ffmpeg: Path, crf: int = 18, bitrate: str = "12M") -> list[str]:
             "-c:v", "h264_videotoolbox", "-b:v", bitrate, "-allow_sw", "1",
             "-profile:v", "high", "-pix_fmt", "yuv420p",
         ]  # fmt: skip
-    if "h264_mf" in encoders:  # Windows Media Foundation
+    if "h264_mf" in encoders and encoder_works(ffmpeg, "h264_mf"):  # Windows Media Foundation
         return ["-c:v", "h264_mf", "-b:v", bitrate, "-pix_fmt", "yuv420p"]
     if "libopenh264" in encoders:
         return ["-c:v", "libopenh264", "-b:v", bitrate, "-pix_fmt", "yuv420p"]

@@ -4,32 +4,44 @@ Finds short, self-contained clips in a church's weekly sermon video, for a perso
 
 See [ROADMAP.md](ROADMAP.md) for the plan and [CLAUDE.md](CLAUDE.md) for the working rules.
 
-## The Mac app
+## The app (Mac and Windows)
 
-**ChurchClips Finder.app** runs everything in its own window, with no terminal: add
-this week's sermon, review the clips, make vertical versions, and choose the model on
-the Settings page. Build it on an Apple Silicon Mac:
+**ChurchClips Finder** runs everything in its own window, with no terminal: add this week's
+sermon (drag it onto the window), review the clips, make vertical versions, and choose the
+model in Settings. Download it from the
+[Releases](https://github.com/Leaven-Labs/ChurchClip-Finder/releases) page:
 
-```
-packaging/build_ffmpeg_mac.sh build/ffmpeg-mac            # once, about 5 minutes
-uv run --group build --extra app python packaging/build_mac.py
-```
+- **Mac** (Apple Silicon, macOS 14 or later): `ChurchClips-Finder-macOS.dmg`. Drag the app to
+  Applications. It is not yet signed by Apple, so the **first** time, right-click it and choose
+  **Open**, then **Open** again (or allow it under System Settings → Privacy & Security).
+- **Windows** (10 or 11, 64-bit): `ChurchClips-Finder-Setup.exe`. Windows may warn that the
+  publisher is unknown: choose **More info → Run anyway**.
 
-That makes `dist/ChurchClips Finder.app` and `dist/ChurchClips-Finder-macOS.dmg`. Open
-the disk image and drag the app to Applications. It is signed ad hoc (no Apple Developer
-account), so the **first** time, right-click it and choose **Open**, then **Open** again
-(or allow it under System Settings → Privacy & Security). After that it opens normally.
+The app tells you when a new version is out (it reads the public list of releases on GitHub
+at most once a day; turn it off in Settings). **What's new** is in the sidebar, and in
+[CHANGELOG.md](src/churchclips/CHANGELOG.md).
 
-- **Its own ffmpeg:** an LGPL build of ffmpeg 7.1.1 from the unchanged sources, inside
-  the app (Contents/Resources/ffmpeg, with its license). It has no x264 (GPL), so
-  clips are encoded with Apple's VideoToolbox; an ffmpeg with x264 (Homebrew) is
-  used with x264 when you run the commands below instead.
-- **Your data stays where it is:** `~/Movies/ChurchClips`, the same folder the commands
-  use. Whisper downloads its model (about 1.6 GB) on the first transcription; a
-  built-in model for finding clips is installed from Settings.
-- **Only this computer:** the window talks to a private server on 127.0.0.1. Its log is
-  `~/Library/Logs/ChurchClips Finder.log`.
-- `uv run --extra app churchclips app` opens the same window from a checkout.
+- **Its own ffmpeg:** an LGPL build of ffmpeg 7.1.1 from the unchanged sources, inside the app
+  with its license. With no x264 (GPL), clips are encoded with Apple's VideoToolbox on a Mac
+  and Windows' Media Foundation (or Cisco's OpenH264 where Media Foundation is missing).
+- **Your data stays where it is:** `Movies/ChurchClips` on a Mac, `Videos\ChurchClips` on
+  Windows. Whisper downloads its model (about 1.6 GB) on the first transcription; a built-in
+  model for finding clips is installed from Settings. Uninstalling keeps your data.
+- **Only this computer:** the window talks to a private server on 127.0.0.1.
+- `uv run --extra app churchclips app` opens the same window from a checkout;
+  `--selftest` (on the installed program) checks it without opening a window.
+
+### Making a release
+
+1. Set the version in `pyproject.toml` and `src/churchclips/__init__.py`, and add its section
+   to `src/churchclips/CHANGELOG.md`.
+2. **Windows:** run the **Release** workflow on GitHub (Actions → Release → Run workflow) with
+   the tag, e.g. `v0.0.0-alpha`. It builds the installer, installs it on a Windows machine,
+   runs the self-test, and puts it on a **draft** release.
+3. **Mac:** on an Apple Silicon Mac, `packaging/build_ffmpeg_mac.sh build/ffmpeg-mac` (once),
+   then `uv run --group build --extra app python packaging/build_mac.py`, then
+   `gh release upload v0.0.0-alpha dist/ChurchClips-Finder-macOS.dmg`.
+4. Check the draft and press **Publish**.
 
 ## Getting started
 

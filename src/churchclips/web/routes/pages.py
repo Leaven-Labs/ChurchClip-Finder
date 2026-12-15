@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from fastapi import APIRouter, Request
@@ -134,3 +135,39 @@ def remove_sermon(request: Request, sermon_id: int) -> HTMLResponse:
         except OSError:
             pass
     return HTMLResponse("", headers={"HX-Redirect": "/sermons"})
+
+
+def changelog_html(text: str) -> str:
+    """The changelog's few kinds of line (headings, list items, **bold**), as HTML."""
+    from html import escape
+
+    out, in_list = [], False
+    for raw in text.splitlines():
+        line = escape(raw.rstrip())
+        line = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", line)
+        if line.startswith("- "):
+            if not in_list:
+                out.append("<ul>")
+                in_list = True
+            out.append(f"<li>{line[2:]}</li>")
+            continue
+        if in_list:
+            out.append("</ul>")
+            in_list = False
+        if line.startswith("## "):
+            out.append(f"<h2>{line[3:]}</h2>")
+        elif line.startswith("# "):
+            continue  # the page has its own title
+        elif line:
+            out.append(f"<p>{line}</p>")
+    if in_list:
+        out.append("</ul>")
+    return "\n".join(out)
+
+
+@router.get("/whats-new", response_class=HTMLResponse)
+def whats_new(request: Request) -> HTMLResponse:
+    text = (Path(__file__).resolve().parents[2] / "CHANGELOG.md").read_text(encoding="utf-8")
+    return templates.TemplateResponse(
+        request, "whats_new.html", {"changelog": changelog_html(text)}
+    )

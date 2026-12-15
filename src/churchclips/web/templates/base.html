@@ -32,7 +32,9 @@
       {% endif %}
     </nav>
     <div class="side-foot">
-      Version {{ app_version }}
+      {% set update = available_update() %}
+      {% if update %}<a class="update" href="{{ update.url }}" target="_blank" rel="noopener">Version {{ update.version }} is out</a><br>{% endif %}
+      <a href="/whats-new">Version {{ app_version }}</a> · <a href="/whats-new">What's new</a>
     </div>
   </aside>
   <main>{% block content %}{% endblock %}</main>

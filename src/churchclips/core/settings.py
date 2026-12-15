@@ -264,6 +264,13 @@ class VerticalSettings(_Section):
     still. Each clip can switch it off."""
 
 
+class UpdateSettings(_Section):
+    check: bool = True
+    """Look for a newer version on GitHub when the app starts (at most once a day). Only
+    the repository's public list of releases is fetched; nothing is sent about you."""
+    repository: str = "Leaven-Labs/ChurchClip-Finder"
+
+
 class WebSettings(_Section):
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
@@ -278,6 +285,7 @@ class Settings(_Section):
     llm: LLMSettings = LLMSettings()
     vertical: VerticalSettings = VerticalSettings()
     web: WebSettings = WebSettings()
+    updates: UpdateSettings = UpdateSettings()
 
     config_file: Path | None = None
     """The file these settings were read from, if any. Set by the loader."""
