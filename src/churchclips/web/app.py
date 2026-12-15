@@ -9,6 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from jinja2 import pass_context
 
 from churchclips import __version__
 from churchclips.core.database import make_engine, make_session_factory, upgrade_database
@@ -19,6 +20,19 @@ from churchclips.web.jobs import Jobs
 WEB_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=WEB_DIR / "templates")
 templates.env.filters["tc"] = lambda s: format_timecode(s) if s is not None else "–"  # noqa: RUF001
+
+
+@pass_context
+def _church_line(context) -> str:  # type: ignore[no-untyped-def]
+    """The church or channel name from Settings (the end card's second line)."""
+    request = context.get("request")
+    settings = getattr(getattr(request, "app", None), "state", None)
+    settings = getattr(settings, "settings", None)
+    return settings.vertical.end_card_line2 if settings else ""
+
+
+templates.env.globals["app_version"] = __version__
+templates.env.globals["church_line"] = _church_line
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 

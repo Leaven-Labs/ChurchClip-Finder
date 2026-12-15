@@ -13,6 +13,7 @@ from churchclips.export.render import BROWSER_CODECS, probe_codec
 from churchclips.ingest import AudioError, find_ffmpeg
 from churchclips.review.service import REJECT_REASONS, load_run, sermon_map_of
 from churchclips.web.app import templates
+from churchclips.web.model_status import status as model_status
 from churchclips.web.routes.common import ffprobe_path, not_found, session_for, settings_of
 
 router = APIRouter()
@@ -88,6 +89,8 @@ def review(request: Request, sermon_id: int, run: int | None = None) -> HTMLResp
             "reasons": REJECT_REASONS,
             "vertical": vertical,
             "proxy_job": jobs.find("proxy", str(sermon.id)),
+            "find_job": jobs.find("find", str(sermon.id)),
+            "model_label": model_status(settings_of(request)).label,
             "export_job": jobs.find("export", str(view.run.id)) if view.run else None,
             "learned_from": (view.run.settings or {}).get("examples") if view.run else None,
             "learning": settings_of(request).finder.learn_from_decisions,

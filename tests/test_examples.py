@@ -303,7 +303,7 @@ def test_pages_say_whether_learning_is_on(settings: Settings, two_sermons, tmp_p
     off = TestClient(create_app(settings), base_url="http://127.0.0.1")
     listing = off.get("/").text
     assert "Learning from your decisions: off" in listing
-    assert "learn_from_decisions = true" in listing
+    assert "Turn it on in Settings" in listing
     assert "Didn't use your past decisions" in off.get(f"/sermons/{a}").text
 
     on_settings = settings_from_dict(

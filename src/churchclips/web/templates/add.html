@@ -1,22 +1,24 @@
 {% extends "base.html" %}
 {% block title %}Add a sermon · ChurchClips Finder{% endblock %}
 {% block content %}
-<p class="small"><a href="/">Sermons</a></p>
-<h1>Add a sermon</h1>
-<div class="card small">
-  <p>Pick this week's sermon video. The app transcribes it (a few minutes) and then finds clips with
-  {% if provider == "builtin" %}the built-in model{% elif provider == "openai_compatible" %}LM Studio{% else %}Claude{% endif %}
-  (<a href="/settings">change in Settings</a>). You can leave this page; it keeps going.</p>
-</div>
+<div class="pagehead"><h1>Add a sermon</h1></div>
+<p class="lead">Pick this week's sermon video. The app transcribes it (a few minutes), then finds clips. You can leave this page; it keeps going.</p>
+{% if status.ready %}
+<p class="notice ok">Clips will be found with {{ status.label }}. <a href="/settings/models">Change</a></p>
+{% else %}
+<div class="notice warn"><b>Set up a model first.</b> {{ status.detail }} The sermon can still be transcribed now, and clips found later from its page.
+  <a class="button" href="/settings/models">AI models</a></div>
+{% endif %}
 <div id="add-jobs">
   {% for job in jobs %}<div class="card">{% include "partials/job.html" %}</div>{% endfor %}
 </div>
-<div class="card">
-  <p class="caps">Videos not added yet</p>
+<div class="card videos">
+  <h2>Videos not added yet</h2>
+  <p class="muted small">From {% for f in folders %}<code>{{ f }}</code>{% if not loop.last %}, {% endif %}{% endfor %}, newest first.</p>
   {% for v in videos %}
   <form hx-post="/sermons/new" hx-target="#add-jobs" hx-swap="afterbegin" class="actions" style="justify-content: space-between">
     <input type="hidden" name="path" value="{{ v }}">
-    <span>{{ v.name }} <span class="muted small">{{ v.parent }}</span></span>
+    <span><span class="name">{{ v.name }}</span><br><span class="muted small">{{ v.parent }}</span></span>
     <button class="primary">Add</button>
   </form>
   {% else %}
@@ -24,7 +26,7 @@
   {% endfor %}
 </div>
 <div class="card">
-  <p class="caps">Somewhere else</p>
+  <h2>Somewhere else</h2>
   <form hx-post="/sermons/new" hx-target="#add-jobs" hx-swap="afterbegin" class="actions">
     <input type="text" name="path" id="other-path" placeholder="Full path to the video file" style="flex: 1; min-width: 20rem" required>
     <button type="button" id="choose-video" hidden>Choose…</button>

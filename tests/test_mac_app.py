@@ -130,7 +130,7 @@ def test_add_transcribes_then_says_when_no_model_is_set_up(
     assert started.status_code == 200
     job = wait(c, "add", str(video.resolve()))
     assert job.status == "failed"
-    assert "no model is set up" in job.message and "Settings" in job.message
+    assert "No model is ready" in job.message and job.needs_model  # links to AI models
     assert job.link == "/sermons/7"  # the transcript is kept: review link still offered
     assert stages == [("Extracting the audio", None), ("Transcribing", 0.5)]
 
@@ -157,7 +157,7 @@ def test_choosing_lm_studio_is_saved(tmp_path: Path) -> None:
 
 
 def test_lm_studio_models_are_listed(monkeypatch: pytest.MonkeyPatch) -> None:
-    from churchclips.web.routes import model_setup
+    from churchclips.web import model_status
 
     body = {"data": [{"id": "qwen4-35b"}, {"id": "text-embedding-x"}, {"id": "gemma-4"}]}
 
@@ -169,7 +169,7 @@ def test_lm_studio_models_are_listed(monkeypatch: pytest.MonkeyPatch) -> None:
             return False
 
     monkeypatch.setattr(
-        model_setup.urllib.request,
+        model_status.urllib.request,
         "urlopen",
         lambda url, timeout: Response(json.dumps(body).encode()),
     )
@@ -179,12 +179,12 @@ def test_lm_studio_models_are_listed(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_lm_studio_unreachable_is_explained(monkeypatch: pytest.MonkeyPatch) -> None:
-    from churchclips.web.routes import model_setup
+    from churchclips.web import model_status
 
     def refuse(url, timeout):  # type: ignore[no-untyped-def]
         raise OSError("Connection refused")
 
-    monkeypatch.setattr(model_setup.urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(model_status.urllib.request, "urlopen", refuse)
     options = client(load_settings()).get("/settings/model/lmstudio?lm_url=http://x:1234/v1").text
     assert "Couldn't reach http://x:1234/v1" in options
 
@@ -221,11 +221,63 @@ def test_installing_a_builtin_model_runs_as_a_job(monkeypatch: pytest.MonkeyPatc
     assert "installed" in job.message
 
 
-def test_settings_page_shows_model_choices() -> None:
+def test_ai_models_page_offers_each_provider() -> None:
+    page = client(load_settings()).get("/settings/models").text
+    assert "<h1>AI models</h1>" in page
+    for provider in ('value="builtin"', 'value="openai_compatible"', 'value="anthropic"'):
+        assert provider in page
+    assert "Anthropic Console" in page  # Claude through a Console sign-in; no keys stored
+    assert 'href="/settings/models" class="on' in page  # the sidebar shows where you are
+
+
+def test_settings_page_links_to_ai_models() -> None:
     page = client(load_settings()).get("/settings").text
-    assert "The model that finds clips" in page
-    assert 'value="builtin"' in page and 'value="openai_compatible"' in page
-    assert "ant auth login" in page  # Claude sign-in is done in Terminal; no keys stored
+    assert "AI model:" in page and 'href="/settings/models"' in page
+
+
+def test_claude_status_never_reads_a_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    from churchclips.web import model_status
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "not-a-real-key")
+    s = load_settings()
+    s = s.model_copy(update={"llm": s.llm.model_copy(update={"provider": "anthropic"})})
+    st = model_status.status(s)
+    assert st.ready and "not-a-real-key" not in st.detail
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    monkeypatch.setattr(model_status, "find_ant", lambda: None)
+    st = model_status.status(s)
+    assert not st.ready and "ant" in st.detail
+
+
+def test_find_clips_for_a_sermon_already_added(monkeypatch: pytest.MonkeyPatch) -> None:
+    from churchclips.web.routes import add
+
+    seen: list[int] = []
+
+    def fake_find(settings, sessions, sermon_id, job, name):  # type: ignore[no-untyped-def]
+        seen.append(sermon_id)
+        job.message = "3 clips found."
+
+    monkeypatch.setattr(add, "find_clips", fake_find)
+    c = client(load_settings())
+    assert c.post("/sermons/99/find").status_code == 404  # no such sermon
+    from churchclips.core.models import Sermon
+
+    with c.app.state.sessions() as session:  # type: ignore[attr-defined]
+        session.add(
+            Sermon(
+                title="A",
+                source_path="/x/a.mp4",
+                file_hash="h" * 64,
+                file_size=1,
+                duration_seconds=60.0,
+            )
+        )
+        session.commit()
+        sermon_id = session.query(Sermon).one().id
+    c.post(f"/sermons/{sermon_id}/find")
+    job = wait(c, "find", str(sermon_id))
+    assert job.status == "done" and seen == [sermon_id]
 
 
 # --- the app window ------------------------------------------------------------------------
@@ -238,3 +290,21 @@ def test_app_server_listens_only_on_this_computer() -> None:
     assert config.host == "127.0.0.1"
     assert 1024 < config.port < 65536
     assert "webview" not in sys.modules  # the window library is only loaded by the app
+
+
+def test_a_retry_shows_the_latest_job() -> None:
+    from churchclips.web.jobs import Jobs
+
+    jobs = Jobs()
+
+    def fail(job: Job) -> None:
+        raise RuntimeError("first try")
+
+    first = jobs.start("find", "1", fail)
+    for _ in range(100):
+        if first.status != "running":
+            break
+        time.sleep(0.01)
+    second = jobs.start("find", "1", lambda job: None)
+    assert second is not first
+    assert jobs.find("find", "1") is second

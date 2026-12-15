@@ -122,7 +122,8 @@ def test_empty_sermon_list_explains_how_to_start(settings: Settings) -> None:
 def test_static_theme_and_fonts(settings: Settings) -> None:
     c = client(settings)
     css = c.get("/static/app.css").text
-    assert "--accent: #d4572a" in css and "prefers-color-scheme: dark" in css
+    assert "--accent: #c9471f" in css and "prefers-color-scheme: dark" in css
+    assert c.get("/static/icon.svg").status_code == 200
     assert c.get("/static/fonts/fraunces-latin-opsz-normal.woff2").status_code == 200
     assert c.get("/static/review.js").status_code == 200
 

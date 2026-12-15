@@ -1,59 +1,90 @@
-<div class="card" id="model-setup">
-  <p class="caps">The model that finds clips</p>
-  {% if message %}<p class="notice" style="background: var(--okbg); color: var(--ok)">{{ message }}</p>{% endif %}
+<div id="model-setup">
+  {% if message %}<p class="notice ok">{{ message }}</p>{% endif %}
   {% if error %}<p class="notice no">{{ error }}</p>{% endif %}
-  <form hx-post="/settings/model" hx-target="#model-setup" hx-swap="outerHTML">
-    <p><label><input type="radio" name="provider" value="builtin" {% if s.llm.provider == "builtin" %}checked{% endif %}>
-      <strong>Built-in</strong>: runs on this computer, free, nothing leaves it</label></p>
-    <div class="vfields" style="margin-left: 1.6rem">
-      {% if machine %}<p class="small muted">This computer: {{ machine }}. {{ why }}</p>{% endif %}
-      <table class="list small">
-        <thead><tr><th></th><th>Model</th><th>Download</th><th>Fits this computer</th><th></th></tr></thead>
-        <tbody>
-        {% for f in fits %}
-        {% set m = f.model %}
-        {% set job = install_jobs[m.id] %}
-        <tr>
-          <td>{% if m.id in installed %}<input type="radio" name="builtin_model" value="{{ m.id }}" {% if s.llm.builtin.model == m.id %}checked{% endif %} aria-label="Use {{ m.name }}">{% endif %}</td>
-          <td>{{ m.name }}{% if m.id == choice %} <span class="pill ok">recommended</span>{% endif %}</td>
-          <td>{{ "%.1f" | format(m.size_gb) }} GB</td>
-          <td>{{ f.status }}: {{ f.reason }}</td>
-          <td>
-            {% if m.id in installed %}<span class="pill ok">installed</span>
-            {% elif job and job.status == "running" %}{% include "partials/job.html" %}
-            {% else %}<button type="button" hx-post="/settings/model/install/{{ m.id }}" hx-target="#model-setup" hx-swap="outerHTML">Install</button>
-              {% if job and job.status == "failed" %}<p class="notice no small">{{ job.message }}</p>{% endif %}
-            {% endif %}
-          </td>
-        </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    <p><label><input type="radio" name="provider" value="openai_compatible" {% if s.llm.provider == "openai_compatible" %}checked{% endif %}>
-      <strong>LM Studio</strong> (or another local server): on this computer or the church network</label></p>
-    <div class="vfields" style="margin-left: 1.6rem">
-      <label class="small muted">Server address <input type="text" name="lm_url" value="{{ s.llm.openai_compatible.base_url }}"
-        hx-get="/settings/model/lmstudio" hx-trigger="change" hx-target="#lm-models" hx-include="this"></label>
-      <label class="small muted">Model
-        <select name="lm_model" id="lm-models" hx-get="/settings/model/lmstudio" hx-trigger="load" hx-include="[name=lm_url]">
-          <option value="{{ s.llm.openai_compatible.model }}">{{ s.llm.openai_compatible.model or "(choose)" }}</option>
-        </select></label>
-    </div>
-    <p><label><input type="radio" name="provider" value="anthropic" {% if s.llm.provider == "anthropic" %}checked{% endif %}>
-      <strong>Claude</strong>: Anthropic's cloud model, a few cents per sermon (only the transcript text is sent)</label></p>
-    <div class="vfields" style="margin-left: 1.6rem">
-      <label class="small muted">Model <input type="text" name="claude_model" value="{{ s.llm.anthropic.model }}"></label>
-      <p class="small muted">Sign in once in Terminal (this app never stores keys):</p>
-      <pre class="small">brew install anthropics/tap/ant
-ant auth login</pre>
-    </div>
-    <div class="actions">
-      <button class="primary">Save model choice</button>
+  <div class="card status-card">
+    <div class="row">
+      <span class="mark {{ '' if status.ready else 'no' }}">{{ "✓" if status.ready else "!" }}</span>
+      <div class="grow">
+        <b>Finding clips with {{ status.label }}</b>
+        <div class="muted">{{ status.detail }}</div>
+      </div>
       <button type="button" hx-get="/settings/model/check" hx-target="#model-check" hx-indicator="#model-checking">Check it works</button>
-      <span id="model-checking" class="htmx-indicator small muted">Checking…</span>
     </div>
+    <span id="model-checking" class="htmx-indicator small muted">Checking… (the built-in model takes a few seconds to start)</span>
     <div id="model-check"></div>
+  </div>
+
+  <form class="ai-form" hx-post="/settings/model" hx-target="#model-setup" hx-swap="outerHTML">
+    <div class="ways">
+      <label class="way">
+        <input type="radio" name="provider" value="builtin" {% if s.llm.provider == "builtin" %}checked{% endif %}>
+        <span><b>Built-in model</b> <span class="badge ok">free</span> <span class="badge">private</span></span>
+        <span class="muted small">Runs on this computer; nothing leaves it. Download one below.</span>
+      </label>
+      <div class="way-body way-builtin">
+        {% if machine %}<p class="small muted">This computer: {{ machine }}. {{ why }}</p>{% endif %}
+        <table>
+          <thead><tr><th>Use</th><th>Model</th><th class="num">Download</th><th>On this computer</th><th></th></tr></thead>
+          <tbody>
+          {% for f in fits %}
+          {% set m = f.model %}
+          {% set job = install_jobs[m.id] %}
+          <tr>
+            <td>{% if m.id in installed %}<input type="radio" name="builtin_model" value="{{ m.id }}" {% if s.llm.builtin.model == m.id or (not s.llm.builtin.model and m.id == choice) %}checked{% endif %} aria-label="Use {{ m.name }}">{% endif %}</td>
+            <td><b>{{ m.name }}</b>{% if m.id == choice %} <span class="badge now">recommended</span>{% endif %}<div class="small muted">{{ m.description }}</div></td>
+            <td class="num">{{ "%.1f" | format(m.size_gb) }} GB</td>
+            <td class="small">{% if f.usable %}<span class="ok">{{ f.status }}</span>{% else %}<span class="bad">{{ f.status }}</span>{% endif %}<div class="muted">{{ f.reason }}</div></td>
+            <td>
+              {% if m.id in installed %}<span class="badge ok">installed</span>
+                <button type="button" class="mini danger" hx-post="/settings/model/remove/{{ m.id }}" hx-target="#model-setup" hx-swap="outerHTML" hx-confirm="Remove {{ m.name }} from this computer? It can be downloaded again.">Remove</button>
+              {% elif job and job.status == "running" %}{% include "partials/job.html" %}
+              {% elif f.usable %}<button type="button" hx-post="/settings/model/install/{{ m.id }}" hx-target="#model-setup" hx-swap="outerHTML">Download</button>
+                {% if job and job.status == "failed" %}<p class="notice no small">{{ job.message }}</p>{% endif %}
+              {% else %}<span class="small muted">needs a bigger computer</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <label class="way">
+        <input type="radio" name="provider" value="openai_compatible" {% if s.llm.provider == "openai_compatible" %}checked{% endif %}>
+        <span><b>LM Studio</b> <span class="badge ok">free</span> <span class="badge">private</span></span>
+        <span class="muted small">A model you run in LM Studio (or another local server), on this computer or one on the church network. Start its server in LM Studio's Developer tab.</span>
+      </label>
+      <div class="way-body way-lmstudio">
+        <div class="rows">
+          <label>Server address <input type="text" name="lm_url" value="{{ s.llm.openai_compatible.base_url }}"
+            hx-get="/settings/model/lmstudio" hx-trigger="change" hx-target="#lm-models" hx-swap="innerHTML" hx-include="this"></label>
+          <label>Model
+            <select name="lm_model" id="lm-models" hx-get="/settings/model/lmstudio" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-include="[name=lm_url]">
+              <option value="{{ s.llm.openai_compatible.model }}">{{ s.llm.openai_compatible.model or "(choose)" }}</option>
+            </select></label>
+        </div>
+      </div>
+
+      <label class="way">
+        <input type="radio" name="provider" value="anthropic" {% if s.llm.provider == "anthropic" %}checked{% endif %}>
+        <span><b>Claude</b> <span class="badge copper">cloud</span></span>
+        <span class="muted small">Anthropic's model, through an Anthropic Console account (pay as you go, a few cents per sermon). Only the transcript's text is sent.</span>
+      </label>
+      <div class="way-body way-claude">
+        <div class="rows">
+          <label>Model <input type="text" name="claude_model" value="{{ s.llm.anthropic.model }}"></label>
+        </div>
+        {% if ant %}
+          <p class="row"><button type="button" hx-post="/settings/model/claude/sign-in" hx-target="#model-setup" hx-swap="outerHTML">Sign in to the Anthropic Console</button>
+          <span class="small muted">Opens your browser. The sign-in is kept by Anthropic's <code>ant</code> tool; this app never sees or stores it.</span></p>
+        {% else %}
+          <p class="small">Claude needs Anthropic's free <code>ant</code> tool for the sign-in (this app never stores keys). Install it once in Terminal, then come back and sign in here:</p>
+          <pre>brew install anthropics/tap/ant</pre>
+        {% endif %}
+        <p class="small muted">A claude.ai subscription (Pro or Max) can't be used by apps; the Console account is separate, at console.anthropic.com.</p>
+      </div>
+    </div>
+    <p class="row"><button class="primary">Save</button></p>
   </form>
   {% if install_jobs.values() | select | selectattr("status", "equalto", "running") | list %}
   <div hx-get="/settings/model/section" hx-trigger="every 2s" hx-target="#model-setup" hx-swap="outerHTML"></div>

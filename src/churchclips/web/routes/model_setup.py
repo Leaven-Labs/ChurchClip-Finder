@@ -1,10 +1,9 @@
-"""Choosing and setting up the model that finds clips, from the Settings page."""
+"""The AI models page: choose and set up the model that finds clips."""
 
 from __future__ import annotations
 
-import json
-import urllib.error
-import urllib.request
+import subprocess
+from html import escape
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse
@@ -13,13 +12,14 @@ from churchclips.core.config_file import settings_file, update_config
 from churchclips.core.settings import SettingsError
 from churchclips.web.app import templates
 from churchclips.web.jobs import Job
+from churchclips.web.model_status import claude_signed_in, find_ant, lmstudio_models, status
 from churchclips.web.routes.common import settings_of
 
 router = APIRouter()
 
 
 def model_context(request: Request) -> dict:
-    """What the model section of the Settings page shows."""
+    """What the AI models page shows."""
     from churchclips.builtin.catalog import load_catalog
     from churchclips.builtin.hardware import detect
     from churchclips.builtin.install import installed_models
@@ -36,14 +36,18 @@ def model_context(request: Request) -> dict:
     except Exception:  # an unusual machine: still let them choose
         fits, choice, why, described = [], None, "", ""
     jobs = request.app.state.jobs
+    ant = find_ant()
     return {
         "s": s,
+        "status": status(s),
         "fits": fits,
         "choice": choice.model.id if choice else None,
         "why": why,
         "machine": described,
         "installed": installed,
         "install_jobs": {m.id: jobs.find("install", m.id) for m in catalog.models},
+        "ant": ant,
+        "claude_signed_in": claude_signed_in(ant) if s.llm.provider != "anthropic" else None,
     }
 
 
@@ -53,6 +57,11 @@ def _section(request: Request, message: str | None = None, error: str | None = N
         "partials/model_setup.html",
         {**model_context(request), "message": message, "error": error},
     )
+
+
+@router.get("/settings/models", response_class=HTMLResponse)
+def models_page(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "models.html", model_context(request))
 
 
 @router.get("/settings/model/section", response_class=HTMLResponse)
@@ -92,7 +101,7 @@ def save_model(
 
 @router.get("/settings/model/check", response_class=HTMLResponse)
 def check_model(request: Request) -> HTMLResponse:
-    """Can the chosen model be reached? (The built-in one is started briefly.)"""
+    """Can the chosen model be reached and answer? (The built-in one is started briefly.)"""
     from churchclips.llm import LLMError, get_provider
 
     provider = None
@@ -105,30 +114,27 @@ def check_model(request: Request) -> HTMLResponse:
         close = getattr(provider, "close", None)
         if callable(close):
             close()
-    style = "background: var(--okbg); color: var(--ok)" if ok else ""
-    css = "notice" if ok else "notice no"
-    return HTMLResponse(f'<p class="{css}" style="{style}">{_escape(message)}</p>')
+    css = "notice ok" if ok else "notice no"
+    return HTMLResponse(f'<p class="{css}">{escape(message)}</p>')
 
 
 @router.get("/settings/model/lmstudio", response_class=HTMLResponse)
-def lmstudio_models(request: Request, lm_url: str = "") -> HTMLResponse:
+def lmstudio_options(request: Request, lm_url: str = "") -> HTMLResponse:
     """The models an LM Studio (or other OpenAI-compatible) server offers, as options."""
     url = (lm_url or settings_of(request).llm.openai_compatible.base_url).rstrip("/")
     current = settings_of(request).llm.openai_compatible.model
     try:
-        with urllib.request.urlopen(f"{url}/models", timeout=5) as response:  # local server
-            names = [m.get("id") for m in json.load(response).get("data", []) if m.get("id")]
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+        names = lmstudio_models(url, timeout=5)
+    except OSError as exc:
         return HTMLResponse(
-            f'<option value="{_escape(current)}">{_escape(current or "(none)")}</option>'
-            f"<option disabled>Couldn't reach {_escape(url)}: {_escape(str(exc))}</option>"
+            f'<option value="{escape(current)}">{escape(current or "(none)")}</option>'
+            f"<option disabled>Couldn't reach {escape(url)}: {escape(str(exc))}</option>"
         )
-    names = [n for n in names if "embed" not in n.lower()]
     options = "".join(
-        f'<option value="{_escape(n)}"{" selected" if n == current else ""}>{_escape(n)}</option>'
+        f'<option value="{escape(n)}"{" selected" if n == current else ""}>{escape(n)}</option>'
         for n in names
     )
-    return HTMLResponse(options or "<option disabled>No models loaded</option>")
+    return HTMLResponse(options or "<option disabled>No models loaded in LM Studio</option>")
 
 
 @router.post("/settings/model/install/{model_id}", response_class=HTMLResponse)
@@ -162,7 +168,37 @@ def install(request: Request, model_id: str) -> HTMLResponse:
     return _section(request)
 
 
-def _escape(text: str) -> str:
-    return (
-        text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+@router.post("/settings/model/remove/{model_id}", response_class=HTMLResponse)
+def remove(request: Request, model_id: str) -> HTMLResponse:
+    from churchclips.builtin.catalog import load_catalog
+    from churchclips.builtin.install import remove_model
+
+    model = load_catalog().model(model_id)
+    if model is None:
+        return _section(request, error=f"Unknown model {model_id}.")
+    remove_model(settings_of(request).paths.models_path, model)
+    return _section(request, message=f"{model.name} was removed from this computer.")
+
+
+@router.post("/settings/model/claude/sign-in", response_class=HTMLResponse)
+def claude_sign_in(request: Request) -> HTMLResponse:
+    """Start ``ant auth login``: it opens the browser to the Anthropic Console sign-in.
+    The ant tool keeps the sign-in; this app never sees or stores it."""
+    ant = find_ant()
+    if ant is None:
+        return _section(
+            request, error="Install Anthropic's `ant` tool first (the steps are below)."
+        )
+    try:
+        subprocess.Popen(
+            [str(ant), "auth", "login"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )  # fmt: skip
+    except OSError as exc:
+        return _section(request, error=f"Couldn't start the sign-in: {exc}")
+    return _section(
+        request,
+        message="Your browser opened the Anthropic Console sign-in. When it says you're "
+        "signed in, press Check it works.",
     )

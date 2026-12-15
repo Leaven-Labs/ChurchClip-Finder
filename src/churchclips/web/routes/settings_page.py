@@ -14,14 +14,14 @@ router = APIRouter()
 
 
 def _page(request: Request, message: str | None = None, error: str | None = None) -> HTMLResponse:
-    from churchclips.web.routes.model_setup import model_context
+    from churchclips.web.model_status import status
 
     current = settings_of(request)
     return templates.TemplateResponse(
         request,
         "settings.html",
         {
-            **model_context(request),
+            "status": status(settings_of(request)),
             "s": current,
             "path": settings_file(current),
             "message": message,

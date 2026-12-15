@@ -1,42 +1,53 @@
 {% extends "base.html" %}
 {% block title %}Settings · ChurchClips Finder{% endblock %}
 {% block content %}
-<h1>Settings</h1>
-{% if message %}<p class="notice" style="background: var(--okbg); color: var(--ok)">{{ message }}</p>{% endif %}
-{% if error %}<p class="notice no">{{ error }}</p>{% endif %}
-{% include "partials/model_setup.html" %}
 <form method="post" action="/settings">
-  <div class="card">
-    <p class="caps">Clip length</p>
-    <p class="small muted">The finder aims for the target length. Clips shorter than the shortest or longer than the longest fail the checks, and can't be approved until they're nudged into range.</p>
-    <div class="actions">
-      <label>Shortest <input type="number" name="min_seconds" value="{{ '%g' | format(s.clips.min_seconds) }}" min="5" max="600" step="1" style="width:5rem"> s</label>
-      <label>Target <input type="number" name="target_seconds" value="{{ '%g' | format(s.clips.target_seconds) }}" min="5" max="600" step="1" style="width:5rem"> s</label>
-      <label>Longest <input type="number" name="max_seconds" value="{{ '%g' | format(s.clips.max_seconds) }}" min="5" max="600" step="1" style="width:5rem"> s</label>
-    </div>
+<div class="pagehead"><h1>Settings</h1><button class="primary">Save</button></div>
+{% if message %}<p class="notice ok">{{ message }}</p>{% endif %}
+{% if error %}<p class="notice no">{{ error }}</p>{% endif %}
+
+<div class="card">
+  <div class="row">
+    <span class="mark {{ '' if status.ready else 'no' }}">{{ "✓" if status.ready else "!" }}</span>
+    <div class="grow"><b>AI model: {{ status.label }}</b><div class="muted small">{{ status.detail }}</div></div>
+    <a class="button" href="/settings/models">AI models</a>
   </div>
-  <div class="card">
-    <p class="caps">Learning from your decisions</p>
-    <label><input type="checkbox" name="learn_from_decisions" value="true" {% if s.finder.learn_from_decisions %}checked{% endif %}>
+</div>
+
+<div class="card">
+  <h2>Clip length</h2>
+  <p class="muted small">The finder aims for the target length. Clips shorter than the shortest or longer than the longest fail the checks, and can't be approved until they're nudged into range.</p>
+  <div class="rows">
+    <label>Shortest <span class="inline"><input type="number" name="min_seconds" value="{{ '%g' | format(s.clips.min_seconds) }}" min="5" max="600" step="1"> seconds</span></label>
+    <label>Target <span class="inline"><input type="number" name="target_seconds" value="{{ '%g' | format(s.clips.target_seconds) }}" min="5" max="600" step="1"> seconds</span></label>
+    <label>Longest <span class="inline"><input type="number" name="max_seconds" value="{{ '%g' | format(s.clips.max_seconds) }}" min="5" max="600" step="1"> seconds</span></label>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Learning from your decisions</h2>
+  <div class="rows">
+    <label class="check"><input type="checkbox" name="learn_from_decisions" value="true" {% if s.finder.learn_from_decisions %}checked{% endif %}>
       Let the finder learn what you pick from your approvals and rejections on other sermons</label>
-    <p class="small muted">Up to 5 approved and 5 rejected clips, with your reasons, are shown to the finder as examples. Never from the sermon being worked on. Your decisions stay on this computer either way.</p>
   </div>
-  <div class="card">
-    <p class="caps">Vertical clips (9:16)</p>
-    <p class="small muted">For Shorts and Reels. Each part can be turned off.</p>
-    <p><label><input type="checkbox" name="v_captions" value="true" {% if s.vertical.captions %}checked{% endif %}> Captions: a few words at a time, the spoken word highlighted</label></p>
-    <p><label><input type="checkbox" name="v_title" value="true" {% if s.vertical.title %}checked{% endif %}> The clip's title at the top for the first</label>
-       <input type="number" name="v_title_seconds" value="{{ '%g' | format(s.vertical.title_seconds) }}" min="1" max="30" step="0.5" style="width:4.5rem"> s</p>
-    <p><label><input type="checkbox" name="v_end_card" value="true" {% if s.vertical.end_card %}checked{% endif %}> An end card for</label>
-       <input type="number" name="v_end_card_seconds" value="{{ '%g' | format(s.vertical.end_card_seconds) }}" min="1" max="15" step="0.5" style="width:4.5rem"> s</p>
-    <div class="vfields">
-      <label class="small muted">End card heading <input type="text" name="v_end_card_line1" value="{{ s.vertical.end_card_line1 }}" maxlength="80"></label>
-      <label class="small muted">End card second line (your church or channel) <input type="text" name="v_end_card_line2" value="{{ s.vertical.end_card_line2 }}" maxlength="80"></label>
-    </div>
-    <p><label><input type="checkbox" name="v_follow_preacher" value="true" {% if s.vertical.follow_preacher %}checked{% endif %}> Follow the speaker as they move (each clip can switch it off)</label></p>
-    <p><label><input type="checkbox" name="v_normalize_loudness" value="true" {% if s.vertical.normalize_loudness %}checked{% endif %}> Even out the volume for social platforms</label></p>
+  <p class="muted small" style="margin-top:8px">Up to 5 approved and 5 rejected clips, with your reasons, are shown to the finder as examples. Never from the sermon being worked on. Your decisions stay on this computer either way.</p>
+</div>
+
+<div class="card">
+  <h2>Vertical clips (9:16)</h2>
+  <p class="muted small">For Shorts and Reels. Each part can be turned off.</p>
+  <div class="rows">
+    <label class="check"><input type="checkbox" name="v_captions" value="true" {% if s.vertical.captions %}checked{% endif %}> Captions: a few words at a time, the spoken word highlighted</label>
+    <div class="check"><label><input type="checkbox" name="v_title" value="true" {% if s.vertical.title %}checked{% endif %}> The clip's title at the top for the first</label>
+      <input type="number" name="v_title_seconds" value="{{ '%g' | format(s.vertical.title_seconds) }}" min="1" max="30" step="0.5" style="width:5rem"> seconds</div>
+    <div class="check"><label><input type="checkbox" name="v_end_card" value="true" {% if s.vertical.end_card %}checked{% endif %}> An end card for</label>
+      <input type="number" name="v_end_card_seconds" value="{{ '%g' | format(s.vertical.end_card_seconds) }}" min="1" max="15" step="0.5" style="width:5rem"> seconds</div>
+    <label>End card heading <input type="text" name="v_end_card_line1" value="{{ s.vertical.end_card_line1 }}" maxlength="80"></label>
+    <label>Your church or channel <input type="text" name="v_end_card_line2" value="{{ s.vertical.end_card_line2 }}" maxlength="80" placeholder="Shown on the end card and in the sidebar"></label>
+    <label class="check"><input type="checkbox" name="v_follow_preacher" value="true" {% if s.vertical.follow_preacher %}checked{% endif %}> Follow the speaker as they move (each clip can switch it off)</label>
+    <label class="check"><input type="checkbox" name="v_normalize_loudness" value="true" {% if s.vertical.normalize_loudness %}checked{% endif %}> Even out the volume for social platforms</label>
   </div>
-  <p><button class="primary">Save settings</button></p>
-  <p class="small muted">Saved in <code>{{ path }}</code>. Other options (models, providers, folders) are in that file too: see <code>churchclips.example.toml</code>.</p>
+</div>
+<p class="small muted">Saved in <code>{{ path }}</code>. Other options (folders, prompts) are in that file too: see <code>churchclips.example.toml</code>.</p>
 </form>
 {% endblock %}

@@ -25,6 +25,8 @@ class Job:
     link: str | None = None
     """Where to go when the job is done (e.g. the new sermon's review page)."""
     link_label: str = "Open"
+    needs_model: bool = False
+    """It failed because no model is set up or reachable: the page links to AI models."""
 
 
 class Jobs:
@@ -40,7 +42,9 @@ class Jobs:
         return self._jobs.get(job_id)
 
     def find(self, kind: str, key: str) -> Job | None:
-        return next((j for j in self._jobs.values() if (j.kind, j.key) == (kind, key)), None)
+        """The latest job for this (a retry replaces an earlier, finished one)."""
+        matches = [j for j in self._jobs.values() if (j.kind, j.key) == (kind, key)]
+        return matches[-1] if matches else None
 
     def start(self, kind: str, key: str, work: Callable[[Job], None]) -> Job:
         with self._lock:

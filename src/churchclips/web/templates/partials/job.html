@@ -4,10 +4,14 @@
   <div class="bar"><span style="width: {{ (job.progress * 100) | round(0) }}%"></span></div>
   <span class="muted">Working… {{ job.message }}{% if job.progress %} ({{ (job.progress * 100) | round | int }}%){% endif %}</span>
   {% elif job.status == "done" %}
-  <p class="notice" style="background: var(--okbg); color: var(--ok)">{{ job.message or "Done." }}</p>
+  <p class="notice ok">{{ job.message or "Done." }}</p>
   {% if job.link %}<p><a class="button primary" href="{{ job.link }}">{{ job.link_label }}</a></p>{% endif %}
   {% else %}
   <p class="notice no">{{ job.message }}</p>
+  {% if job.needs_model or job.link %}<p class="actions">
+    {% if job.needs_model %}<a class="button primary" href="/settings/models">Set up a model</a>{% endif %}
+    {% if job.link %}<a class="button" href="{{ job.link }}">{{ job.link_label }}</a>{% endif %}
+  </p>{% endif %}
   {% endif %}
 </div>
 {% endif %}

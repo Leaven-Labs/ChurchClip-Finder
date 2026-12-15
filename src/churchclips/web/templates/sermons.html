@@ -1,23 +1,19 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="actions" style="justify-content: space-between"><h1>Sermons</h1><a class="button primary" href="/sermons/new">Add a sermon</a></div>
-<div class="card small">
-  <p class="caps">Learning from your decisions: {{ "on" if learning else "off" }}</p>
-  {% if learning %}
-  <p>New runs show the finder up to 5 clips you approved and 5 you rejected, with your reasons, from <em>other</em> sermons, as examples of what you pick. Your decisions stay on this computer.</p>
-  {% else %}
-  <p>The finder doesn't use your approvals and rejections. To let it learn what you pick from your decisions on other sermons, add this to {% if config_file %}<code>{{ config_file }}</code>{% else %}<code>churchclips.toml</code>{% endif %}:</p>
-  <pre>[finder]
-learn_from_decisions = true</pre>
-  <p class="muted">Your decisions stay on this computer either way.</p>
-  {% endif %}
+<div class="pagehead"><h1>Sermons</h1><a class="button primary" href="/sermons/new">Add a sermon</a></div>
+<div class="card">
+  <div class="row">
+    <div class="grow"><b>Learning from your decisions: {{ "on" if learning else "off" }}</b>
+    <div class="muted small">{% if learning %}New runs show the finder up to 5 clips you approved and 5 you rejected, with your reasons, from <em>other</em> sermons, as examples of what you pick.{% else %}The finder doesn't use your approvals and rejections. Turn it on in Settings to let it learn what you pick.{% endif %} Your decisions stay on this computer.</div></div>
+    <a class="button" href="/settings">Settings</a>
+  </div>
 </div>
 {% if not rows %}
 <div class="card">
   <p>No sermons yet. <a href="/sermons/new">Add one</a>: the app transcribes it and finds its clips.</p>
 </div>
 {% else %}
-<table class="list">
+<div class="scroll"><table class="list">
   <thead><tr><th>Sermon</th><th>Length</th><th>Latest run</th><th>Shown</th><th>Approved</th><th></th></tr></thead>
   <tbody>
   {% for r in rows %}
@@ -27,10 +23,10 @@ learn_from_decisions = true</pre>
     <td>{% if r.run %}{{ r.run.model }}<div class="muted small">{{ r.run.created_at.strftime("%Y-%m-%d %H:%M") }}</div>{% else %}<span class="muted">not run yet</span>{% endif %}</td>
     <td>{{ r.shown }}</td>
     <td>{% if r.approved %}<span class="pill ok">{{ r.approved }}</span>{% else %}0{% endif %}</td>
-    <td>{% if r.run %}<a class="button" href="/sermons/{{ r.sermon.id }}">Review</a>{% endif %}</td>
+    <td>{% if r.run %}<a class="button" href="/sermons/{{ r.sermon.id }}">Review</a>{% else %}<a class="button" href="/sermons/{{ r.sermon.id }}">Find clips</a>{% endif %}</td>
   </tr>
   {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% endif %}
 {% endblock %}
