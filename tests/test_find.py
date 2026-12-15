@@ -129,7 +129,9 @@ def test_failed_run_keeps_only_its_row(settings: Settings) -> None:
     assert stored.finder_run is None and "unusable twice" in (stored.error or "")
     from churchclips.finder.service import raw_answers_path
 
-    raw = json.loads(raw_answers_path(settings.paths.data_dir, stored.run_id).read_text())
+    raw = json.loads(
+        raw_answers_path(settings.paths.data_dir, stored.run_id).read_text(encoding="utf-8")
+    )
     assert [r["text"] for r in raw] == ["{", "{"]
     (run,) = rows(settings, Run)
     assert run.status == "failed"

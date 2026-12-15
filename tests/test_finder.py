@@ -123,7 +123,9 @@ def test_numbered_transcript_gives_start_times() -> None:
 
 
 def test_invalid_json_is_retried_once(settings: Settings) -> None:
-    provider = recorded(map=["this is not JSON", (FIXTURES / "map.json").read_text()])
+    provider = recorded(
+        map=["this is not JSON", (FIXTURES / "map.json").read_text(encoding="utf-8")]
+    )
     _, result = run(settings, provider)
     maps = [r for r in provider.asked if r.purpose == "map"]
     assert len(maps) == 2
@@ -141,7 +143,10 @@ def test_invalid_json_twice_fails_the_run(settings: Settings) -> None:
 
 def test_empty_candidate_list_is_sent_back(settings: Settings) -> None:
     provider = recorded(
-        candidates=['{"candidates": []}', (FIXTURES / "candidates.json").read_text()]
+        candidates=[
+            '{"candidates": []}',
+            (FIXTURES / "candidates.json").read_text(encoding="utf-8"),
+        ]
     )
     _, result = run(settings, provider)
     retry = [r for r in provider.asked if r.purpose == "candidates"][1]
@@ -150,7 +155,7 @@ def test_empty_candidate_list_is_sent_back(settings: Settings) -> None:
 
 
 def test_raw_answers_are_kept(settings: Settings) -> None:
-    provider = recorded(map=["oops", (FIXTURES / "map.json").read_text()])
+    provider = recorded(map=["oops", (FIXTURES / "map.json").read_text(encoding="utf-8")])
     _, result = run(settings, provider)
     assert [(r["purpose"], r["attempt"]) for r in result.raw[:3]] == [
         ("map", 1),
@@ -162,9 +167,9 @@ def test_raw_answers_are_kept(settings: Settings) -> None:
 
 
 def test_map_ranges_outside_the_sermon_are_sent_back(settings: Settings) -> None:
-    bad = json.loads((FIXTURES / "map.json").read_text())
+    bad = json.loads((FIXTURES / "map.json").read_text(encoding="utf-8"))
     bad["points"][0]["end"] = 99
-    provider = recorded(map=[json.dumps(bad), (FIXTURES / "map.json").read_text()])
+    provider = recorded(map=[json.dumps(bad), (FIXTURES / "map.json").read_text(encoding="utf-8")])
     run(settings, provider)
     retry = [r for r in provider.asked if r.purpose == "map"][1]
     assert "not within sentences 0-59" in retry.blocks[-1]
@@ -172,7 +177,9 @@ def test_map_ranges_outside_the_sermon_are_sent_back(settings: Settings) -> None
 
 def test_schema_errors_are_retried(settings: Settings) -> None:
     wrong = json.dumps({"candidates": [{"start": 4, "end": 9, "kind": "sermon"}]})
-    provider = recorded(candidates=[wrong, (FIXTURES / "candidates.json").read_text()])
+    provider = recorded(
+        candidates=[wrong, (FIXTURES / "candidates.json").read_text(encoding="utf-8")]
+    )
     _, result = run(settings, provider)
     assert len(result.shown) == 4
 

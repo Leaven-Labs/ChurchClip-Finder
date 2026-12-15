@@ -240,7 +240,7 @@ def test_eval_compare_reports_both_versions(
     assert result.exit_code == 0, result.output
     assert "llm (candidates v1): found@8" in result.output
     assert "llm (candidates v2): found@8" in result.output
-    report = Path(result.output.split("Comparison report: ")[1].strip()).read_text()
+    report = Path(result.output.split("Comparison report: ")[1].strip()).read_text(encoding="utf-8")
     assert report.startswith("# Comparison: candidates v1 → v2")
     assert "| a | 1 | 1 | 1 | +0 |" in report
     assert "# A" in report and "# B" in report
@@ -268,8 +268,8 @@ def test_prompt_needs_llm_finder(tmp_path: Path) -> None:
 
 def test_candidates_v2_keeps_v1_unchanged() -> None:
     folder = Path(__file__).parents[1] / "src" / "churchclips" / "finder" / "prompts"
-    v1 = (folder / "candidates_v1.md").read_text()
-    v2 = (folder / "candidates_v2.md").read_text()
+    v1 = (folder / "candidates_v1.md").read_text(encoding="utf-8")
+    v2 = (folder / "candidates_v2.md").read_text(encoding="utf-8")
     assert "{examples}" in v2 and "{examples}" not in v1
     assert (
         v2.replace(v2[v2.index("This church's media team") : v2.index("{examples}") + 12], "") == v1
