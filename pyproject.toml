@@ -33,7 +33,11 @@ churchclips = "churchclips.cli:app"
 mlx = [
     "mlx-whisper>=0.4 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
 ]
+parakeet = [
+    "parakeet-mlx>=0.8.2,<0.9 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+]
 app = [
+    "parakeet-mlx>=0.8.2,<0.9 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
     "pywebview>=5.4 ; sys_platform == 'darwin' or sys_platform == 'win32'",
 ]
 

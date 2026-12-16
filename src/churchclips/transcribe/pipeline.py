@@ -114,12 +114,17 @@ def transcribe_video(
         duration = len(samples) / SAMPLE_RATE
 
         log.info(
-            "Transcribing %.1f min of audio with %s (%s); this takes a few minutes",
+            "Transcribing %.1f min of audio with %s (%s)",
             duration / 60,
             transcriber.engine,
-            settings.transcribe.model,
+            getattr(transcriber, "model_name", settings.transcribe.model),
         )
-        report("Transcribing", 0.0)
+        needs_download = getattr(transcriber, "needs_download", None)
+        if needs_download is not None and needs_download():
+            size = transcriber.download_gb  # type: ignore[attr-defined]
+            report(f"Downloading the speech model ({size} GB, the first time only)")
+        else:
+            report("Transcribing", 0.0)
         if hasattr(transcriber, "progress"):
             transcriber.progress = lambda share: report("Transcribing", share)  # type: ignore[attr-defined]
         result = transcriber.transcribe(samples)

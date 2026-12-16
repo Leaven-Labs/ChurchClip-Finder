@@ -88,3 +88,19 @@ its own license, including faster-whisper and CTranslate2 (MIT), onnxruntime (MI
 FastAPI and Starlette (MIT), Uvicorn (BSD-3-Clause), SQLAlchemy and Alembic (MIT),
 Pydantic (MIT), Pillow (MIT-CMU), PyAV (BSD-3-Clause, with its own LGPL ffmpeg
 libraries), and the Anthropic SDK (MIT).
+
+## Parakeet TDT 0.6B v2 (downloaded, not bundled)
+
+The default speech model on Apple Silicon Macs. The app downloads it from Hugging Face
+the first time it is needed; it is not in this repository or in the installers.
+
+- "Parakeet TDT 0.6B V2" by NVIDIA (huggingface.co/nvidia/parakeet-tdt-0.6b-v2), licensed
+  under Creative Commons Attribution 4.0 International
+  (https://creativecommons.org/licenses/by/4.0/).
+- Changed: converted to the MLX format by mlx-community
+  (huggingface.co/mlx-community/parakeet-tdt-0.6b-v2). The app uses that copy as it is.
+
+The Mac app includes the libraries that run it: parakeet-mlx
+(github.com/senstella/parakeet-mlx, Apache License 2.0) and MLX
+(github.com/ml-explore/mlx, MIT License, Copyright © 2023 Apple Inc.). The app carries
+their license texts.

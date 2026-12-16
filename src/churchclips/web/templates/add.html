@@ -2,7 +2,7 @@
 {% block title %}Add a sermon · ChurchClips Finder{% endblock %}
 {% block content %}
 <div class="pagehead"><h1>Add a sermon</h1></div>
-<p class="lead">Pick this week's sermon video. The app transcribes it (a few minutes), then finds clips. You can leave this page; it keeps going.</p>
+<p class="lead">Pick this week's sermon video. The app writes down every word, then finds clips. You can leave this page; it keeps going.</p>
 {% if status.ready %}
 <p class="modelline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>
   <span>Clips will be found with <b>{{ status.label }}</b></span> <a href="/settings/models">Change</a></p>

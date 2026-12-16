@@ -126,6 +126,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         model_setup,
         pages,
         settings_page,
+        speech,
         vertical,
     )
 
@@ -138,6 +139,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         golden,
         settings_page,
         model_setup,
+        speech,
         vertical,
     ):  # add first: /sermons/new before /sermons/{id}
         app.include_router(module.router)

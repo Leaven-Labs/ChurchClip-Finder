@@ -29,6 +29,7 @@
       {% if here.startswith("/settings") %}
       {{ navlink("/settings", "General", here == "/settings", "", True) }}
       {{ navlink("/settings/models", "AI models", here.startswith("/settings/models"), "", True) }}
+      {{ navlink("/settings/speech", "Speech", here.startswith("/settings/speech"), "", True) }}
       {% endif %}
     </nav>
     <div class="side-foot">

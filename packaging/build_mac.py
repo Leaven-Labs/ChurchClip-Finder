@@ -13,6 +13,7 @@ import os
 import shutil
 import subprocess
 import sys
+from importlib.metadata import distribution, version
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -21,6 +22,8 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build"
 DIST = Path(os.environ.get("CHURCHCLIPS_DIST", ROOT / "dist"))
 """Where the app and disk image go (CHURCHCLIPS_DIST: e.g. while a copy from dist/ is open)."""
+OLDEST_MACOS = "14.0"
+"""LSMinimumSystemVersion in ChurchClips-Finder.spec."""
 FFMPEG = BUILD / "ffmpeg-mac"
 APP = DIST / "ChurchClips Finder.app"
 DMG = DIST / "ChurchClips-Finder-macOS.dmg"
@@ -71,6 +74,24 @@ def run(*args: str) -> None:
     subprocess.run(args, check=True)
 
 
+def use_mlx_for_oldest_macos() -> None:
+    """MLX comes as one build per macOS version, and uv installs the one for this Mac. The
+    app must also run on older ones, so swap in the build for the oldest it supports."""
+    packages = [f"{name}=={version(name)}" for name in ("mlx", "mlx-metal")]
+    command = [
+        "uv", "pip", "install", "--python", sys.executable, "--no-deps", "--reinstall",
+        "--python-platform", "aarch64-apple-darwin", *packages,
+    ]  # fmt: skip
+    print("+", " ".join(command), flush=True)
+    subprocess.run(
+        command, check=True, env={**os.environ, "MACOSX_DEPLOYMENT_TARGET": OLDEST_MACOS}
+    )
+    tags = (distribution("mlx-metal").read_text("WHEEL") or "").split()
+    wanted = OLDEST_MACOS.replace(".", "_")
+    if not any(f"macosx_{wanted}_" in tag for tag in tags):
+        raise SystemExit(f"MLX for macOS {OLDEST_MACOS} was not installed: {tags}")
+
+
 def main() -> int:
     if sys.platform != "darwin":
         print("Build the Mac app on a Mac.", file=sys.stderr)
@@ -79,6 +100,7 @@ def main() -> int:
         print(f"Build ffmpeg first: packaging/build_ffmpeg_mac.sh {FFMPEG}", file=sys.stderr)
         return 1
     make_icns()
+    use_mlx_for_oldest_macos()
     run(
         sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
         "--distpath", str(DIST), "--workpath", str(BUILD / "pyinstaller"),
