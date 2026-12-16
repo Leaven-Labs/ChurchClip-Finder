@@ -156,7 +156,8 @@ def selftest(settings: Settings, say) -> bool:  # type: ignore[no-untyped-def]
         while not server.started and time.monotonic() < deadline:
             time.sleep(0.05)
         base = f"http://127.0.0.1:{config.port}"
-        for page in ("/", "/sermons", "/settings", "/settings/models", "/whats-new",
+        for page in ("/", "/sermons", "/settings", "/settings/models",
+                     "/settings/speech", "/whats-new",
                      "/static/app.css", "/static/icon.svg"):  # fmt: skip
             with urllib.request.urlopen(base + page, timeout=30) as response:
                 say(f"page {page} = {response.status}")
@@ -166,6 +167,19 @@ def selftest(settings: Settings, say) -> bool:  # type: ignore[no-untyped-def]
         thread.join(timeout=10)
     except Exception as exc:
         fail(f"server: {exc}")
+
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        # The fast speech model's libraries and the GPU code that comes with them.
+        try:
+            import mlx.core as mx
+            import parakeet_mlx  # noqa: F401
+
+            total = mx.ones((64, 64)).sum().item()
+            say(f"Apple GPU = {mx.default_device()}, MLX {mx.__version__}")
+            if total != 64 * 64:
+                fail(f"the Apple GPU gave a wrong answer ({total})")
+        except Exception as exc:
+            fail(f"Parakeet's libraries: {exc}")
 
     say("selftest: OK" if ok else "selftest: FAILED")
     return ok

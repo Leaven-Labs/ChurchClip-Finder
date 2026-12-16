@@ -7,7 +7,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules, copy_metadata
 
 ROOT = Path(SPECPATH).parent
 SRC = ROOT / "src" / "churchclips"
@@ -24,9 +24,14 @@ datas = [
 ]
 datas += collect_data_files("faster_whisper")  # the Silero VAD model
 binaries = collect_dynamic_libs("ctranslate2")
+if sys.platform == "darwin":  # Parakeet runs on MLX, whose GPU code is a data file
+    datas += copy_metadata("mlx") + copy_metadata("parakeet-mlx")  # with their licenses
+    datas += collect_data_files("mlx", includes=["**/*.metallib"])
+    binaries += collect_dynamic_libs("mlx")
 hiddenimports = (
     collect_submodules("churchclips")
     + collect_submodules("uvicorn")
+    + (collect_submodules("mlx") + collect_submodules("parakeet_mlx") if sys.platform == "darwin" else [])
     + (["webview.platforms.cocoa"] if sys.platform == "darwin" else [])
     + (["webview.platforms.winforms", "webview.platforms.edgechromium", "clr"] if sys.platform == "win32" else [])
 )
@@ -41,9 +46,9 @@ a = Analysis(
     datas=datas,
     hiddenimports=hiddenimports,
     # mlx-whisper (an optional extra) brings torch, numba, scipy and tiktoken; the app
-    # transcribes with faster-whisper, so none of them belong in it.
+    # transcribes with Parakeet or faster-whisper, so none of them belong in it.
     excludes=[
-        "mlx", "mlx_whisper", "torch", "numba", "llvmlite", "scipy", "tiktoken",
+        "mlx_whisper", "torch", "numba", "llvmlite", "scipy", "tiktoken",
         "tkinter", "matplotlib", "pytest", "IPython",
     ],
     noarchive=False,

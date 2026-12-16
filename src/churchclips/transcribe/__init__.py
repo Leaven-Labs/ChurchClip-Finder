@@ -1,13 +1,12 @@
-"""Transcription providers: an interface plus faster-whisper (default) and mlx-whisper.
+"""Transcription providers: an interface plus Parakeet, faster-whisper and mlx-whisper.
 
-mlx-whisper is an optional extra for Apple Silicon and is imported only by
-``get_transcriber`` when the config asks for it on such a Mac.
+Parakeet (the default on Apple Silicon) and mlx-whisper are optional extras, imported only
+by ``get_transcriber``, only on such a Mac. faster-whisper is the default everywhere else.
 """
 
 from __future__ import annotations
 
-import platform
-import sys
+from importlib.util import find_spec
 
 from churchclips.core.settings import TranscribeSettings
 from churchclips.transcribe.base import (
@@ -15,15 +14,39 @@ from churchclips.transcribe.base import (
     TranscriptionError,
     TranscriptionResult,
     Word,
+    is_apple_silicon,
 )
 
 
-def is_apple_silicon() -> bool:
-    return sys.platform == "darwin" and platform.machine() == "arm64"
+def parakeet_available() -> bool:
+    return is_apple_silicon() and find_spec("parakeet_mlx") is not None
+
+
+def resolve_provider(settings: TranscribeSettings) -> str:
+    """The engine ``auto`` means here. Parakeet understands English only."""
+    if settings.provider != "auto":
+        return settings.provider
+    english = settings.language == "en"
+    return "parakeet" if english and parakeet_available() else "faster_whisper"
 
 
 def get_transcriber(settings: TranscribeSettings) -> Transcriber:
-    if settings.provider == "mlx_whisper":
+    provider = resolve_provider(settings)
+    if provider == "parakeet":
+        if not is_apple_silicon():
+            raise TranscriptionError(
+                "Parakeet needs an Apple Silicon Mac. Choose Whisper "
+                "(transcribe.provider = 'faster_whisper') on this machine."
+            )
+        if settings.language != "en":
+            raise TranscriptionError(
+                "Parakeet understands English only. Choose Whisper for "
+                f"transcribe.language = {settings.language!r}."
+            )
+        from churchclips.transcribe.parakeet import ParakeetTranscriber
+
+        return ParakeetTranscriber(settings)
+    if provider == "mlx_whisper":
         if not is_apple_silicon():
             raise TranscriptionError(
                 "transcribe.provider = 'mlx_whisper' needs an Apple Silicon Mac. "
@@ -46,4 +69,6 @@ __all__ = [
     "Word",
     "get_transcriber",
     "is_apple_silicon",
+    "parakeet_available",
+    "resolve_provider",
 ]

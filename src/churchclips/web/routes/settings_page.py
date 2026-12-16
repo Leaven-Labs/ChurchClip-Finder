@@ -15,6 +15,7 @@ router = APIRouter()
 
 def _page(request: Request, message: str | None = None, error: str | None = None) -> HTMLResponse:
     from churchclips.web.model_status import status
+    from churchclips.web.routes.speech import speech_label
 
     current = settings_of(request)
     return templates.TemplateResponse(
@@ -23,6 +24,7 @@ def _page(request: Request, message: str | None = None, error: str | None = None
         {
             "status": status(settings_of(request)),
             "s": current,
+            "speech": speech_label(current.transcribe),
             "path": settings_file(current),
             "message": message,
             "error": error,

@@ -101,12 +101,15 @@ class PathSettings(_Section):
 
 
 class TranscribeSettings(_Section):
-    provider: Literal["faster_whisper", "mlx_whisper"] = "faster_whisper"
-    """faster_whisper on every platform. mlx_whisper is an optional extra for Apple Silicon."""
+    provider: Literal["auto", "parakeet", "faster_whisper", "mlx_whisper"] = "auto"
+    """auto: parakeet on an Apple Silicon Mac where it is installed (English only), else
+    faster_whisper, which runs on every platform. parakeet and mlx_whisper are optional
+    extras for Apple Silicon."""
     model: str = "large-v3-turbo"
+    """The Whisper model. Parakeet has one model and ignores this."""
     device: Literal["auto", "cpu", "cuda", "mps"] = "auto"
-    """auto picks cuda when an NVIDIA GPU is present, else cpu. mps (Apple GPU through
-    CTranslate2) is experimental and only used when set here."""
+    """auto picks cuda when an NVIDIA GPU is present, mps (the Apple GPU, through CTranslate2)
+    on Apple Silicon, else cpu. If mps fails, auto falls back to cpu."""
     compute_type: str = "auto"
     """auto: int8 on cpu, float16 on cuda and mps."""
     beam_size: int = Field(default=5, ge=1)
@@ -114,7 +117,8 @@ class TranscribeSettings(_Section):
     cpu_threads: int = Field(default=0, ge=0)
     """0: the Mac's performance cores, or every core elsewhere."""
     vocabulary: list[str] = Field(default_factory=list)
-    """Names and places Whisper should expect: pastor, church, local places, biblical names."""
+    """Names and places to expect: pastor, church, local places, biblical names. Names only
+    for Parakeet: it starts hearing everyday words that are listed where they weren't said."""
     nonspeech: Literal["trim_ends", "vad", "off"] = "trim_ends"
     """How music and silence are kept from Whisper, found with Silero voice-activity
     detection: trim_ends transcribes from the first speech to the last; vad also cuts the

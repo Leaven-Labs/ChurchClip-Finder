@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Speech · ChurchClips Finder{% endblock %}
+{% macro state(provider, size) %}
+  <div class="small" id="speech-{{ provider }}">
+  {% set job = jobs[provider] %}
+  {% if downloaded[provider] %}<span class="badge ok">on this computer</span>
+  {% elif job and job.status == "running" %}{% include "partials/job.html" %}
+  {% else %}
+    {% if job and job.status == "failed" %}<p class="notice no">{{ job.message }}</p>{% endif %}
+    <button type="button" class="mini" hx-post="/settings/speech/download/{{ provider }}" hx-target="#speech-{{ provider }}">Download now</button>
+    <span class="muted">{{ size }} GB. Otherwise it downloads with the first sermon.</span>
+  {% endif %}
+  </div>
+{% endmacro %}
+{% block content %}
+<form method="post" action="/settings/speech">
+<div class="pagehead"><h1>Settings</h1><button class="primary">Save</button></div>
+{% include "partials/settings_tabs.html" %}
+{% if message %}<p class="notice ok">{{ message }}</p>{% endif %}
+{% if error %}<p class="notice no">{{ error }}</p>{% endif %}
+<p class="lead">The speech model writes down the sermon, word by word. It runs on this computer; the sermon's sound and video never leave it.</p>
+
+<div class="card">
+  <h2>Speech model</h2>
+  <div class="ways">
+    {% if parakeet %}
+    <label class="way">
+      <input type="radio" name="provider" value="parakeet" {% if chosen == "parakeet" %}checked{% endif %} {% if not english %}disabled{% endif %}>
+      <span><b>Parakeet</b> <span class="badge now">recommended</span> <span class="badge">fast</span></span>
+      <span class="muted small">About five times as fast as Whisper, or twice as fast with names listed below. English only. Can misspell names that aren't listed.</span>
+    </label>
+    <div class="way-body">{{ state("parakeet", 2.5) }}</div>
+    {% endif %}
+    <label class="way">
+      <input type="radio" name="provider" value="faster_whisper" {% if chosen == "faster_whisper" %}checked{% endif %}>
+      <span><b>Whisper</b>{% if parakeet %} <span class="badge">better with names</span>{% endif %}</span>
+      <span class="muted small">{% if parakeet %}Slower, but spells more names right by itself. A few minutes for a 20-minute sermon.{% else %}Takes a few minutes for a 20-minute sermon, less with an NVIDIA graphics card.{% endif %}</span>
+    </label>
+    <div class="way-body">{{ state("faster_whisper", 1.6) }}</div>
+    {% if chosen == "mlx_whisper" %}
+    <label class="way">
+      <input type="radio" name="provider" value="mlx_whisper" checked>
+      <span><b>Whisper (MLX)</b></span><span class="muted small">Set in the config file. Can lose words.</span>
+    </label>
+    {% endif %}
+  </div>
+  <p class="muted small">Sermons already in the app keep the transcript they have.</p>
+</div>
+
+<div class="card">
+  <h2>Names to listen for</h2>
+  <p class="muted small">One per line: your pastor, your church, local places, unusual biblical names. List names only. Everyday words (even "Amen") can make the model hear them where they weren't said.</p>
+  <textarea name="vocabulary" rows="7" style="width:100%" aria-label="Names, one per line">{{ s.transcribe.vocabulary | join("\n") }}</textarea>
+</div>
+{% if parakeet %}<p class="small muted">Parakeet TDT 0.6B v2 is by NVIDIA, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, and converted for Apple's MLX by mlx-community.</p>{% endif %}
+</form>
+{% endblock %}

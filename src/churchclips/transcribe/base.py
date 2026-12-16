@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import platform
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -86,6 +87,10 @@ def speech_span(samples: np.ndarray, min_silence_ms: int) -> tuple[float, float]
     return chunks[0]["start"] / SAMPLE_RATE, chunks[-1]["end"] / SAMPLE_RATE
 
 
+def is_apple_silicon() -> bool:
+    return sys.platform == "darwin" and platform.machine() == "arm64"
+
+
 def _cuda_devices() -> int:
     try:
         import ctranslate2
@@ -96,10 +101,12 @@ def _cuda_devices() -> int:
 
 
 def resolve_device(device: str) -> str:
-    """auto -> cuda when an NVIDIA GPU is present, else cpu. Never picks mps by itself."""
+    """auto -> cuda with an NVIDIA GPU, mps (the Apple GPU) on Apple Silicon, else cpu."""
     if device != "auto":
         return device
-    return "cuda" if _cuda_devices() > 0 else "cpu"
+    if _cuda_devices() > 0:
+        return "cuda"
+    return "mps" if is_apple_silicon() else "cpu"
 
 
 def resolve_compute_type(compute_type: str, device: str) -> str:

@@ -12,9 +12,9 @@
 # models_dir = "..."          # built-in models; default: the app-data folder
 
 [transcribe]
-provider = "faster_whisper"   # or mlx_whisper (Apple Silicon, needs the mlx extra)
-model = "large-v3-turbo"      # chosen in the M0 spike
-device = "auto"               # auto (cuda if present, else cpu), cpu, cuda, or mps (experimental)
+provider = "auto"             # parakeet on Apple Silicon, else faster_whisper; or mlx_whisper
+model = "large-v3-turbo"      # the Whisper model (Parakeet has just one)
+device = "auto"               # auto (NVIDIA or Apple GPU if present, else cpu), cpu, cuda, or mps
 compute_type = "auto"         # auto: int8 on cpu, float16 on cuda and mps
 beam_size = 5
 language = "en"

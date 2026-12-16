@@ -23,7 +23,7 @@ from churchclips.transcribe.faster_whisper import FasterWhisperTranscriber
 def test_defaults_follow_the_m0_spike() -> None:
     s = TranscribeSettings()
     assert (s.provider, s.model, s.device, s.beam_size) == (
-        "faster_whisper",
+        "auto",
         "large-v3-turbo",
         "auto",
         5,
@@ -31,12 +31,16 @@ def test_defaults_follow_the_m0_spike() -> None:
     assert s.nonspeech == "trim_ends"
 
 
-def test_auto_device_never_picks_mps(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("churchclips.transcribe.base._cuda_devices", lambda: 0)
+def test_auto_device(monkeypatch: pytest.MonkeyPatch) -> None:
+    base = "churchclips.transcribe.base"
+    monkeypatch.setattr(f"{base}._cuda_devices", lambda: 0)
+    monkeypatch.setattr(f"{base}.is_apple_silicon", lambda: False)
     assert resolve_device("auto") == "cpu"
-    monkeypatch.setattr("churchclips.transcribe.base._cuda_devices", lambda: 1)
+    monkeypatch.setattr(f"{base}.is_apple_silicon", lambda: True)
+    assert resolve_device("auto") == "mps"
+    monkeypatch.setattr(f"{base}._cuda_devices", lambda: 1)
     assert resolve_device("auto") == "cuda"
-    assert resolve_device("mps") == "mps"
+    assert resolve_device("cpu") == "cpu"
 
 
 @pytest.mark.parametrize(
@@ -166,6 +170,34 @@ def test_no_speech_gives_no_words(
     assert fake_model.called == {}
 
 
+class BrokenGpuModel(FakeWhisperModel):
+    """Fails while transcribing on the Apple GPU, as CTranslate2 can."""
+
+    def transcribe(self, audio: np.ndarray, **kwargs: Any) -> tuple[Any, Any]:
+        if FakeWhisperModel.created["device"] == "mps":
+            raise IndexError("vector")
+        return super().transcribe(audio, **kwargs)
+
+
+def test_auto_falls_back_to_the_cpu_when_the_apple_gpu_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import faster_whisper
+
+    monkeypatch.setattr(faster_whisper, "WhisperModel", BrokenGpuModel)
+    monkeypatch.setattr("churchclips.transcribe.faster_whisper.resolve_device", lambda _: "mps")
+    stub_span(monkeypatch, (0.4, 1.8))
+    samples = np.zeros(32_000, np.float32)
+
+    result = FasterWhisperTranscriber(TranscribeSettings()).transcribe(samples)
+    assert [w.text for w in result.words] == [" Grace", " abounds."]
+    assert (result.settings["device"], result.settings["compute_type"]) == ("cpu", "int8")
+
+    # Asked for by name, the failure is reported instead of hidden.
+    with pytest.raises(IndexError):
+        FasterWhisperTranscriber(TranscribeSettings(device="mps")).transcribe(samples)
+
+
 def test_speech_span_of_silence_is_none() -> None:
     from churchclips.transcribe.base import speech_span
 
@@ -182,11 +214,12 @@ def test_mlx_refused_off_apple_silicon(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(TranscriptionError, match="Apple Silicon"):
         get_transcriber(TranscribeSettings(provider="mlx_whisper"))
     with pytest.raises(TranscriptionError, match="mps"):
-        get_transcriber(TranscribeSettings(device="mps"))
+        get_transcriber(TranscribeSettings(provider="faster_whisper", device="mps"))
 
 
-def test_default_provider_is_faster_whisper() -> None:
-    assert isinstance(get_transcriber(TranscribeSettings(device="cpu")), FasterWhisperTranscriber)
+def test_faster_whisper_by_name() -> None:
+    settings = TranscribeSettings(provider="faster_whisper", device="cpu")
+    assert isinstance(get_transcriber(settings), FasterWhisperTranscriber)
 
 
 def test_mlx_repo_names() -> None:
