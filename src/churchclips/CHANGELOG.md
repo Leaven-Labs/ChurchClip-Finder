@@ -1,5 +1,15 @@
 # What's new
 
+## Unreleased
+
+- **Run again:** a button by the run details lets you find clips again with any model that is ready, for that run only. Your earlier clips and decisions stay.
+- **One list of clips:** the review page now combines every run of a sermon. A moment that more than one run found is shown once ("Found twice"), with its other cuts folded under it, and a moment you rejected stays rejected. Show one run with the filter.
+- **How it came together:** each run says in plain sentences what the app did and how long it took.
+- **Second chance:** clips the checks or the ranking left out are listed as "Worth a look", "Needs a fix" and "Couldn't use", with the reason in plain words. Too short, too long or in a part marked not to clip: you can approve it anyway. A clip that raises something without the pastor's whole answer can't be approved: use **Include the answer**, which says how long the clip will become, or nudge it. **Reset** takes a nudged clip back to how it was found.
+- **Exports follow the sermon:** MP4s, vertical clips and the cut list now include every approved clip, in sermon order, in a new folder named for the sermon and its number. Folders from earlier exports are left alone. On the command line, `churchclips export --run` still exports one run, into the older folder name.
+- **Run and model in the cut list:** the JSON and CSV now list, for each clip, the run and model it came from.
+- **Easier to use:** the review page's left column scrolls, moments are numbered 1, 2, 3 down the list, and the page fits a phone.
+
 ## 0.0.1
 
 Much less waiting: on an M2 Max Mac, a 20-minute sermon now goes from video to clips in about two and a half minutes with the built-in Gemma 4 E4B model. It used to take about nine.

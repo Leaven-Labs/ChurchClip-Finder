@@ -131,6 +131,8 @@ A candidate is **rejected** if:
 3. it overlaps an `excluded` range;
 4. it includes any part of a setup's "raise" range without the whole "answer" range.
 
+The check returns **every** problem, each with a fixed code, not only the first. When a clip fails after the run, in review (a nudge, or a clip the run left out), a person may approve it anyway if it is too short, too long or overlaps an excluded range (the card keeps an "Approved anyway" note). Rule 4 can never be overridden: the server re-runs the checks at approval time and refuses a clip that raises a setup without its whole answer, or whose range is impossible, however it is asked. **Include the answer** widens the clip to cover the answer (and any answer that brings in); **Reset** puts a nudged clip back as it was found. Problems are shown in plain words, with the technical text in a tooltip.
+
 A candidate is **flagged** (not rejected; the cold read decides) if:
 
 - its first sentence starts with a connective (and, but, so, because, which, that's why) or a pronoun (he, she, they, it, this, that);
@@ -163,7 +165,11 @@ Then a separate short call compares the `gist` with the sermon map's `big_idea` 
 - Clicking a candidate plays exactly that range of the original video. The review app serves the original file itself, with HTTP byte-range support (browsers need it to play and seek video), only for videos registered in the database, never an arbitrary path. Start and stop are controlled by a few lines of plain JavaScript rather than a `#t=start,end` URL fragment, so playback is exact in every browser and replays after a nudge. If a source codec does not play in browsers (e.g. ProRes), make a small H.264 proxy once at ingest.
 - Approve, or reject with a reason: out of context, weak opening, weak ending, too long, not interesting, other (with a note).
 - Nudge the start or end by one sentence; the checks re-run and the new duration shows immediately.
-- Export approved clips as JSON and CSV (timecodes, text, suggested title) and as a frame-accurate 16:9 MP4 per clip.
+- Export approved clips as JSON and CSV (timecodes, text, suggested title, and the run and model each clip came from) and as a frame-accurate 16:9 MP4 per clip.
+- **Run again** with any model that is ready (built-in, LM Studio or Claude), for that run only. Earlier clips and decisions stay.
+- **One list across runs.** The page combines every finished run, matching clips by time: the same moment found again folds under its lead as "Other cuts of this moment" and says "Found twice" (or 3 times); a moment a person rejected stays rejected and is marked "Found again". Moments are numbered by position. A filter shows one run (`?run=`). Each run has a short account of how its clips came together.
+- **Second chance.** Clips the checks or the ranking left out are listed as "Worth a look", "Needs a fix" and "Couldn't use", each with its reason. They can be played, nudged and approved, within the rules in 4.5.
+- Exports follow the sermon, not the run: every approved clip, in sermon order, in `exports/<sermon>-<sermon id>/`. `churchclips export --run N` limits it to one run and keeps the older `-run<N>` folder name.
 
 ---
 
