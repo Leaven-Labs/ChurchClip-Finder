@@ -76,6 +76,7 @@ model = ""                    # e.g. gemma-4-12b-qat
 context = 81920               # the transcript plus max_tokens must fit
 max_tokens = 64000
 reasoning_budget = -1         # cap on thinking tokens; -1 = no cap
+# parallel = 4                # clips to check at the same time; default: chosen for the model
 # server_build = "windows-x64-vulkan"   # default: chosen for this computer
 
 # US dollars per million tokens, for cost estimates.

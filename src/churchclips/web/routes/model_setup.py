@@ -28,8 +28,8 @@ router = APIRouter()
 def model_context(request: Request) -> dict:
     """What the AI models page shows."""
     from churchclips.builtin.catalog import load_catalog
-    from churchclips.builtin.hardware import detect
-    from churchclips.builtin.install import installed_models
+    from churchclips.builtin.hardware import detect, platform_key
+    from churchclips.builtin.install import installed_models, lacks_helper
     from churchclips.builtin.recommend import recommend
 
     s = settings_of(request)
@@ -40,8 +40,9 @@ def model_context(request: Request) -> dict:
         machine = detect(models_dir)
         fits, choice, why = recommend(catalog, machine, installed)
         described = machine.describe()
+        build = s.llm.builtin.server_build or platform_key(machine)
     except Exception:  # an unusual machine: still let them choose
-        fits, choice, why, described = [], None, "", ""
+        fits, choice, why, described, build = [], None, "", "", None
     jobs = request.app.state.jobs
     ant = find_ant()
     return {
@@ -52,6 +53,7 @@ def model_context(request: Request) -> dict:
         "why": why,
         "machine": described,
         "installed": installed,
+        "lacks_helper": {m.id for m in catalog.models if lacks_helper(models_dir, m, build)},
         "install_jobs": {m.id: jobs.find("install", m.id) for m in catalog.models},
         "ant": ant,
         "claude_signed_in": claude_signed_in(ant) if s.llm.provider != "anthropic" else None,
@@ -154,7 +156,7 @@ def lmstudio_options(request: Request, lm_url: str = "") -> HTMLResponse:
 def install(request: Request, model_id: str) -> HTMLResponse:
     from churchclips.builtin.catalog import load_catalog
     from churchclips.builtin.hardware import detect, platform_key
-    from churchclips.builtin.install import install_model, install_server
+    from churchclips.builtin.install import install_helper, install_model, install_server
 
     settings = settings_of(request)
     catalog = load_catalog()
@@ -174,7 +176,12 @@ def install(request: Request, model_id: str) -> HTMLResponse:
             job.progress = done / total if total else 0.0
             job.message = f"Downloading {model.name}: {done / 2**30:.1f} of {total / 2**30:.1f} GB"
 
+        def helper(done: int, total: int) -> None:
+            job.progress = done / total if total else 0.0
+            job.message = f"Downloading the speed-up: {done / 1e6:.0f} of {total / 1e6:.0f} MB"
+
         install_model(models_dir, model, downloading)
+        install_helper(models_dir, model, build, helper)
         job.message = f"{model.name} is installed."
 
     request.app.state.jobs.start("install", model_id, work)

@@ -135,6 +135,7 @@
    "license": "Apache-2.0",
    "memory_gb": 15.0,
    "memory_measured": true,
+   "parallel": 4,
    "notes": "Tested on one sermon on an Apple M2 Max (32 GB): 13 minutes, peak memory about 15 GB, 7 clips shown; 5 of its 15 proposals were over 45 seconds.",
    "url": "https://huggingface.co/lmstudio-community/gemma-4-12B-it-QAT-GGUF/resolve/aaec3dd9d1012557147a627142759994d1fd8d37/gemma-4-12B-it-QAT-Q4_0.gguf"
   },
@@ -150,8 +151,14 @@
    "license": "Apache-2.0",
    "memory_gb": 7.0,
    "memory_measured": true,
+   "parallel": 8,
+   "helper": {
+    "url": "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/8903cb408c7df39cde2ed15fac397e6d7be92951/mtp-gemma-4-E4B-it-Q8_0.gguf",
+    "sha256": "f38ae62962657c7a6303c49bbb147e9ae23634e911cfa532fac0818c2e18b665",
+    "size": 98653280
+   },
    "last_resort": true,
-   "notes": "Small: expect weaker clips. Tested on one sermon on an Apple M2 Max: 4 minutes, peak memory about 7 GB, 6 clips shown; 9 of its 15 proposals failed the checks (lengths, muddled setup ranges).",
+   "notes": "Small: expect weaker clips. Tested on four sermons on an Apple M2 Max: about 2 minutes each with its helper model, peak memory about 7 GB; about half of its 15 proposals fail the checks (lengths, muddled setup ranges).",
    "url": "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/8903cb408c7df39cde2ed15fac397e6d7be92951/gemma-4-E4B-it-Q4_0.gguf"
   }
  ]

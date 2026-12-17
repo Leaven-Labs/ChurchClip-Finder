@@ -53,6 +53,11 @@ class CatalogModel(_Item):
     """Memory the model needs at the default context: file, context cache and overhead."""
     memory_measured: bool = False
     """True when memory_gb was measured on a real machine, False when estimated."""
+    parallel: int = Field(default=1, ge=1)
+    """Short checks to run at the same time: the fastest measured, or 1 if not measured."""
+    helper: Download | None = None
+    """A small companion model that guesses the next words; the model itself accepts or
+    replaces every guess, so it still chooses each word. Only where measured faster."""
     last_resort: bool = False
     notes: str = ""
 

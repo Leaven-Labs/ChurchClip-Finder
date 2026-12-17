@@ -157,6 +157,13 @@ app-data folder, then shows the two config lines that switch the finder to it
 (`provider = "builtin"`). The server runs only while the finder needs it, on
 127.0.0.1.
 
+On Apple Silicon the Gemma models check several clips at the same time, and Gemma 4
+E4B comes with a small helper model (99 MB): it guesses the next words, and Gemma
+accepts or replaces each guess, so Gemma still chooses every word. Together they take
+a search from about 4 minutes to about 2. If you installed Gemma 4 E4B before this,
+press **Add speed-up** on the AI models page, or run `llm install gemma-4-e4b` again.
+Other computers check one clip at a time; set `parallel` under `[llm.builtin]` to try more.
+
 ## Adding a sermon from the page
 
 **Add a sermon** on the sermon list shows the videos in Movies (Videos on Windows) that

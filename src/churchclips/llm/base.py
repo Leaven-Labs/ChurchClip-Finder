@@ -67,6 +67,9 @@ class Provider(Protocol):
     name: str
     model: str
 
+    # A provider may also have ``parallel``: how many short calls it answers fastest at the
+    # same time. Without it, calls are made one at a time.
+
     def complete(self, request: LLMRequest) -> Completion: ...
 
     def check(self) -> str:

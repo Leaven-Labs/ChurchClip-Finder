@@ -294,6 +294,10 @@ For churches without LM Studio: the app downloads and runs a local model itself.
 - It downloads llama.cpp's `llama-server` for the platform and the chosen model, with progress and checksum checks.
 - `provider = "builtin"` starts the server on 127.0.0.1 when the finder needs it and stops it afterwards. It speaks the same OpenAI-compatible API as LM Studio, so the finder is unchanged.
 - The catalog's recommendations are the local models that score well on the golden set in M3's eval.
+- **Speed (December 2026, Gemma 4 E4B, M2 Max, four sermons twice each):** 232 s a search with everything one at a time, 147 s with the clip checks side by side (8 at once), 119 s with the helper model (`--spec-type draft-mtp`) added for the sermon map and candidates. About 1.8 times as fast for the same number of clips. Prompts, thinking, validators and ranking are unchanged.
+  - The helper slows side-by-side checks, so the server restarts between the two (about 1 s). Other kinds of speculation (`ngram-mod`, `ngram-map-k`) gave nothing.
+  - Quality: with the same random seed, 4 of 6 sermon maps were identical with and without the helper, and 2 drifted apart partway. Proposals that pass the code checks: 6.1 a search with it, 7.1 without (16 searches each; p = 0.26), so no clear difference; worth watching.
+  - Not measured on Windows or Linux, so both are off there by default.
 
 ### M4 — Review page and export
 *Built: review page (`churchclips serve`), approve/reject with reasons, sentence nudges with re-checks, JSON/CSV cut lists and frame-accurate MP4s (`churchclips export`). Accent: coral `#d4572a`.*

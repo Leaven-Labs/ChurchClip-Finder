@@ -41,6 +41,29 @@ def is_installed(models_dir: Path, model: CatalogModel) -> bool:
     return is_verified(model_path(models_dir, model), model.sha256)
 
 
+def measured_here(build: str | None) -> bool:
+    """The speedups (helper model, checks side by side) were measured on Apple Silicon only."""
+    return build is not None and build.startswith("macos-arm64")
+
+
+def helper_path(models_dir: Path, model: CatalogModel) -> Path | None:
+    """The model's downloaded helper, or None. The model works without it."""
+    if model.helper is None:
+        return None
+    path = models_dir / model.id / model.helper.filename
+    return path if is_verified(path, model.helper.sha256) else None
+
+
+def lacks_helper(models_dir: Path, model: CatalogModel, build: str | None) -> bool:
+    """Installed before its helper was offered, on a computer where the helper is used."""
+    return (
+        model.helper is not None
+        and measured_here(build)
+        and is_installed(models_dir, model)
+        and helper_path(models_dir, model) is None
+    )
+
+
 @dataclass(frozen=True)
 class Installed:
     model: CatalogModel
@@ -111,6 +134,16 @@ def install_server(
 
 def install_model(models_dir: Path, model: CatalogModel, progress: Progress | None = None) -> Path:
     return download(model.download, model_path(models_dir, model), progress)
+
+
+def install_helper(
+    models_dir: Path, model: CatalogModel, build: str | None, progress: Progress | None = None
+) -> Path | None:
+    """Download the model's helper where it is used; None where there is nothing to add."""
+    if not lacks_helper(models_dir, model, build):
+        return helper_path(models_dir, model)
+    assert model.helper is not None
+    return download(model.helper, models_dir / model.id / model.helper.filename, progress)
 
 
 def remove_model(models_dir: Path, model: CatalogModel) -> bool:

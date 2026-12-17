@@ -398,6 +398,7 @@ def llm_install(
     from churchclips.builtin.hardware import detect, platform_key
     from churchclips.builtin.install import (
         InstallError,
+        install_helper,
         install_model,
         install_server,
         installed_models,
@@ -458,6 +459,8 @@ def llm_install(
             install_server(models_dir, catalog, server_build, tick)
         with _progress_bar(picked.model.id) as tick:
             install_model(models_dir, picked.model, tick)
+        with _progress_bar("helper model") as tick:
+            install_helper(models_dir, picked.model, server_build, tick)
     except (DownloadError, InstallError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
