@@ -22,6 +22,8 @@
       <small class="muted">{{ o.choice.where }}{% if o.note %} · {{ o.note }}{% endif %}</small></span></label>
     {% endfor %}
   </fieldset>
+  {% set also %}{% include "partials/learning_also.html" %}{% endset %}
+  {% if also | trim and picker | selectattr("choice.provider", "equalto", "anthropic") | list %}<p class="small muted">{{ also | trim }}</p>{% endif %}
   <p class="small muted">Your earlier clips and decisions stay. Each run reads the sermon fresh, so expect some of the same clips and some new ones.</p>
   <p class="actions"><button class="primary">Run again</button></p>
 </form>

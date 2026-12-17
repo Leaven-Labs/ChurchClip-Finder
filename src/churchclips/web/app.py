@@ -32,6 +32,15 @@ def _church_line(context) -> str:  # type: ignore[no-untyped-def]
     return settings.vertical.end_card_line2 if settings else ""
 
 
+@pass_context
+def _learning(context) -> dict[str, object]:  # type: ignore[no-untyped-def]
+    """What the pages say about learning from decisions, from the app's saved settings."""
+    from churchclips.web.routes.common import learning_of
+
+    return learning_of(context["request"].app.state.settings)
+
+
+templates.env.globals["learning_for"] = _learning
 templates.env.globals["app_version"] = __version__
 templates.env.globals["church_line"] = _church_line
 templates.env.globals["running_for"] = running_for

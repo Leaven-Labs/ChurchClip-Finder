@@ -700,6 +700,35 @@ def test_a_first_search_says_when_claude_will_read_the_text(
     assert (said in page) == (provider == "anthropic")
 
 
+@pytest.mark.parametrize(("provider", "learning"), [
+    ("anthropic", True), ("anthropic", False), ("builtin", True), ("builtin", False),
+])  # fmt: skip
+def test_the_first_search_adds_the_examples_line_only_when_they_will_be_sent(
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    provider: str,
+    learning: bool,
+) -> None:
+    monkeypatch.setattr("churchclips.web.model_status.find_ant", lambda: None)
+    sermon_id, run_id = seed(settings, tmp_path)
+    set_run(settings, run_id, status="failed")
+    chosen = settings_from_dict(
+        {
+            "paths": {"data_dir": "data"},
+            "llm": {"provider": provider},
+            "finder": {"learn_from_decisions": learning},
+        },
+        base_dir=tmp_path,
+    )
+    page = client(chosen).get(f"/sermons/{sermon_id}").text
+    line = (
+        "With Claude, up to 5 clips you approved and 5 you rejected on other sermons "
+        "are sent as examples too."
+    )
+    assert (line in page) == (provider == "anthropic" and learning)
+
+
 # --- export --------------------------------------------------------------------------------
 
 

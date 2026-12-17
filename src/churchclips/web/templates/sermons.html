@@ -4,7 +4,7 @@
 <div class="card">
   <div class="row">
     <div class="grow"><b>Learning from your decisions: {{ "on" if learning.on else "off" }}</b>
-    <div class="muted small">{% if learning.on %}New runs show the finder up to {{ learning.approved }} clips you approved and {{ learning.rejected }} you rejected, with your reasons, from <em>other</em> sermons, as examples of what you pick.{% else %}The finder doesn't use your approvals and rejections. Turn it on in Settings to let it learn what you pick.{% endif %} {% include "partials/learning_notice.html" %}</div></div>
+    <div class="muted small">{% if learning.on %}New runs show the finder up to {{ learning.approved }} clips you approved, and {{ learning.rejected }} you rejected with your reasons, from <em>other</em> sermons, as examples of what you pick.{% else %}The finder doesn't use your approvals and rejections. Turn it on in Settings to let it learn what you pick.{% endif %} {% include "partials/learning_notice.html" %}</div></div>
     <a class="button" href="/settings">Settings</a>
   </div>
 </div>

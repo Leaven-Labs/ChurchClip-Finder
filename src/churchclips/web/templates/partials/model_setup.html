@@ -84,7 +84,7 @@
       <label class="way">
         <input type="radio" name="provider" value="anthropic" {% if s.llm.provider == "anthropic" %}checked{% endif %}>
         <span><b>Claude</b> <span class="badge copper">cloud</span></span>
-        <span class="muted small">Anthropic's model, through an Anthropic Console account (pay as you go, a few cents per sermon). Only the transcript's text is sent.</span>
+        <span class="muted small">Anthropic's model, through an Anthropic Console account (pay as you go, a few cents per sermon). Only the transcript's text is sent. {% include "partials/learning_also.html" %}</span>
       </label>
       <div class="way-body way-claude">
         <div class="rows">

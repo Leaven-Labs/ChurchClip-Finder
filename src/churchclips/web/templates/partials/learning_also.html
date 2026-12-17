@@ -1,0 +1,2 @@
+{# The line for pages that say Claude gets only the transcript: past clips go too. Empty unless learning is on. #}
+{% set L = learning_for() %}{% if L.on %}With Claude, up to {{ L.approved }} clips you approved and {{ L.rejected }} you rejected on other sermons are sent as examples too.{% endif %}

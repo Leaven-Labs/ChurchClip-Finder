@@ -335,7 +335,7 @@ def test_decisions_are_only_said_to_stay_home_when_that_is_true(
 
     kept = "Your decisions are kept on this computer."
     sent = (
-        "If Claude finds your clips, up to 3 clips you approved and 2 you rejected, "
+        "If Claude finds your clips, up to 3 clips you approved, and 2 you rejected "
         "with your reasons, are sent to Anthropic as examples."
     )
 

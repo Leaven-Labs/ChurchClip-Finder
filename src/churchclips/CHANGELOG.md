@@ -35,7 +35,7 @@ The first test release, for a few churches to try. Expect rough edges, and tell 
 - **Review:** play each clip, approve or reject it with a reason, and nudge its start or end by a sentence.
 - **Vertical clips (9:16):** captions a few words at a time with the spoken word lit, the clip's title, an end card, even volume, and framing that follows the speaker as they move.
 - **Export:** a cut list (JSON and CSV), the clips as MP4s, and the vertical versions.
-- **Learning your taste (optional):** the finder can learn from your approvals and rejections on other sermons. Your decisions are kept on this computer. If Claude finds your clips, up to 5 clips you approved and 5 you rejected, with your reasons, are sent to Anthropic as examples.
+- **Learning your taste (optional):** the finder can learn from your approvals and rejections on other sermons. Your decisions are kept on this computer. If Claude finds your clips, up to 5 clips you approved, and 5 you rejected with your reasons, are sent to Anthropic as examples.
 - **Updates:** the app tells you when a new version is out (you can turn this off in Settings).
 
 The app never posts anything. A person chooses every clip.

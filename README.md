@@ -222,10 +222,10 @@ leaves them out.
 **Get a cold read.** On a clip you made, or one whose start or end you nudged, **Get a cold
 read** has the model hear the clip as a first-time listener and say whether it stands on its
 own and fits the sermon. It is advice only: it never approves, rejects or changes the clip,
-and the finder's own scores stay as they were. A cold read waits its turn: it won't start while a search, an added
-sermon or another read is running. With Claude as the
-model, the clip's text, the sermon's main idea and the part around it are sent to Anthropic;
-the page says so beside the button. Video never leaves this computer.
+and the finder's own scores stay as they were. A cold read waits its turn: it won't start
+while a search, an added sermon or another read is running. With Claude as the model, the
+clip's text, the sermon's main idea and the part around it are sent to Anthropic; the page
+says so beside the button. Video never leaves this computer.
 
 If a button or page fails, a short message appears at the bottom of the page. **Close**
 puts it away.
@@ -242,8 +242,9 @@ The page answers only on 127.0.0.1 and refuses requests made by other web sites.
 
 The finder can learn what your team picks from the approvals and rejections you
 make on the review page. **It's off unless you turn it on.** Your decisions are kept
-on this computer. If Claude finds your clips, up to 5 clips you approved and 5 you
-rejected, with your reasons, are sent to Anthropic as examples. To turn it on, add this to `churchclips.toml`:
+on this computer. If Claude finds your clips, up to 5 clips you approved, and 5 you
+rejected with your reasons, are sent to Anthropic as examples. To turn it on, add this to
+`churchclips.toml`:
 
 ```
 [finder]
