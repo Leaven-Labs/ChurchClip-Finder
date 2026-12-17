@@ -73,25 +73,37 @@ def with_answers(start: int, end: int, sermon_map: SermonMap) -> tuple[int, int]
 - [ ] **Step 1: Write the failing tests.** Build maps with `SermonMap.model_validate`; a helper `clip(start, end)` returns a `Proposal`.
 
 ```python
-SETUP = {"summary": "earn it", "raise_start": 20, "raise_end": 21, "answer_start": 22, "answer_end": 24}
+SETUP = {
+    "summary": "earn it",
+    "raise_start": 20,
+    "raise_end": 21,
+    "answer_start": 22,
+    "answer_end": 24,
+}
+
 
 def test_too_long_does_not_hide_a_missing_answer():
     found = problems(clip(12, 21), 60, sermon_map(setups=[SETUP]), 52.0, 20, 45)
     assert [p.code for p in found] == ["too_long", "unanswered_setup"]
 
+
 def test_rejection_is_still_the_first_problem():
-    assert rejection(clip(12, 21), 60, sermon_map(setups=[SETUP]), 52.0, 20, 45).startswith("too long")
+    assert rejection(clip(12, 21), 60, sermon_map(setups=[SETUP]), 52.0, 20, 45).startswith(
+        "too long"
+    )
+
 
 def test_bad_range_is_the_only_problem():
     assert [p.code for p in problems(clip(70, 75), 60, sermon_map(), None, 20, 45)] == ["range"]
 
+
 def test_answers_are_included_wherever_they_are():
-    assert with_answers(18, 21, sermon_map(setups=[SETUP])) == (18, 24)          # later
+    assert with_answers(18, 21, sermon_map(setups=[SETUP])) == (18, 24)  # later
     early = {**SETUP, "answer_start": 10, "answer_end": 12}
-    assert with_answers(18, 21, sermon_map(setups=[early])) == (10, 21)          # earlier
+    assert with_answers(18, 21, sermon_map(setups=[early])) == (10, 21)  # earlier
     second = {**SETUP, "raise_start": 24, "raise_end": 25, "answer_start": 26, "answer_end": 29}
     assert with_answers(18, 21, sermon_map(setups=[second, SETUP])) == (18, 29)  # leads to another
-    assert with_answers(30, 35, sermon_map(setups=[SETUP])) == (30, 35)          # nothing to do
+    assert with_answers(30, 35, sermon_map(setups=[SETUP])) == (30, 35)  # nothing to do
 ```
 
 - [ ] **Step 2:** `uv run pytest tests/test_validators.py -q`. Expected: import error for `problems`.
