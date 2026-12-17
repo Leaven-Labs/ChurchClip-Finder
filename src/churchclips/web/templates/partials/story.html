@@ -1,0 +1,11 @@
+{# What the app did with this run, in plain sentences. story: the lines (may be empty). #}
+{% if story %}
+<div class="card">
+  <p class="caps">How it came together</p>
+  <ul class="story">
+    {% for line in story %}
+    <li><span>{{ line.text }}</span>{% if line.aside %} <span class="aside small muted">{{ line.aside }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}

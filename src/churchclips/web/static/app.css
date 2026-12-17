@@ -240,6 +240,10 @@ table.list td:last-child { text-align: right; white-space: nowrap; }
 .player video { width: 100%; border-radius: 10px; background: #000; display: block; }
 .player .now { margin-top: .5rem; min-height: 1.4em; }
 .bigidea { font-family: var(--display); font-size: 17px; }
+.story { list-style: none; margin: .5rem 0 0; padding: 0; }
+.story li { display: flex; flex-wrap: wrap; column-gap: 1rem; padding: .2rem 0; }
+.story .aside { flex-basis: 100%; }
+@media (min-width: 600px) { .story .aside { flex-basis: auto; } }
 
 .candidate { scroll-margin-top: 1rem; }
 .candidate.approved { border-color: var(--ok); box-shadow: inset 4px 0 0 var(--ok); }

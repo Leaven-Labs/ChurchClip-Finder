@@ -14,8 +14,10 @@ from churchclips.export.render import BROWSER_CODECS, probe_codec
 from churchclips.ingest import AudioError, find_ffmpeg
 from churchclips.review.board import approved_clips, build_board
 from churchclips.review.service import REJECT_REASONS, sermon_map_of
+from churchclips.review.story import story
 from churchclips.web.app import templates
 from churchclips.web.cards import cards_for
+from churchclips.web.model_choices import cost_phrase
 from churchclips.web.model_status import status as model_status
 from churchclips.web.routes.common import (
     approved_of_sermon,
@@ -111,6 +113,12 @@ def review(request: Request, sermon_id: int, run: str | None = None) -> HTMLResp
             "learned_from": (board.run.settings or {}).get("examples") if board.run else None,
             "learning": settings_of(request).finder.learn_from_decisions,
             "approved": approved,
+            "story": story(session, board.run, settings_of(request).paths.data_dir)
+            if board.run
+            else [],
+            "cost": cost_phrase(board.run.estimated_cost)
+            if board.run and board.run.estimated_cost
+            else None,
         }
         return templates.TemplateResponse(request, "review.html", context)
 

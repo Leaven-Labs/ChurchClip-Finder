@@ -26,7 +26,7 @@
     <div class="card">
       <p class="caps">Big idea</p>
       <p class="bigidea">{{ big_idea }}</p>
-      <p class="small muted">{% if board.only %}Run{% else %}Newest run, run{% endif %} {{ board.run.id }}: {{ board.run.provider }} {{ board.run.model }}, {{ board.run.created_at.strftime("%Y-%m-%d %H:%M") }}.
+      <p class="small muted">{% if board.only %}Run{% else %}Newest run, run{% endif %} {{ board.run.id }}: {{ board.run.provider }} {{ board.run.model }}, {{ board.run.created_at.strftime("%Y-%m-%d %H:%M") }}{% if cost %}, cost {{ cost }}{% endif %}.
       {% if learned_from %}Learned from {{ learned_from | length }} of your past decisions on other sermons.{% else %}Didn't use your past decisions.{% endif %}</p>
       {% if board.only %}<p class="small">Showing run {{ board.run.id }} only. <a href="/sermons/{{ sermon.id }}">Show all runs</a></p>{% endif %}
       {% if finished | length > 1 or board.only %}
@@ -41,6 +41,7 @@
       {% endif %}
       <div id="run-again-{{ sermon.id }}">{% with picker = None %}{% include "partials/run_again.html" %}{% endwith %}</div>
     </div>
+    {% include "partials/story.html" %}
     {% include "partials/export_panel.html" %}
   </aside>
   <section>

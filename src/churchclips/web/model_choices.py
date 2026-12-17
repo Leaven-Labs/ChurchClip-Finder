@@ -99,8 +99,12 @@ def _settings_choice_id(settings: Settings) -> str:
     return f"{llm.provider}:{model}"
 
 
+def cost_phrase(cost: float) -> str:
+    return "less than $0.01" if cost < 0.01 else f"about ${cost:.2f}"
+
+
 def _cost_note(cost: float) -> str:
-    return "less than $0.01 last time" if cost < 0.01 else f"about ${cost:.2f} last time"
+    return f"{cost_phrase(cost)} last time"
 
 
 def options_for(
