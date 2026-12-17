@@ -1,5 +1,15 @@
 # What's new
 
+## 0.0.1
+
+Much less waiting: on an M2 Max Mac, a 20-minute sermon now goes from video to clips in about two and a half minutes with the built-in Gemma 4 E4B model. It used to take about nine.
+
+- **Faster transcription:** English sermons now use NVIDIA's Parakeet speech model. It takes about 20 seconds for a 20-minute sermon on an M2 Max Mac. On Windows it runs on the processor, with no graphics card needed. The first sermon downloads the new model once (2.5 GB on a Mac, 0.7 GB on Windows).
+- **Fewer missed words:** when the speech model skips over a passage, the app now listens to that part again.
+- **Choose your speech model:** Settings → Speech lets you pick the model, download it ahead of time, and list names to listen for. Whisper is still there, for other languages too, and now uses the Mac's graphics chip.
+- **Faster clip finding on Apple Silicon:** the built-in Gemma 4 E4B takes about 2 minutes a sermon on an M2 Max, down from almost 4. If you already have that model, press **Add speed-up** (99 MB) on the AI models page to get all of it.
+- **Fixed:** the AI models page no longer disappears while a model downloads.
+
 ## 0.0.0-alpha
 
 The first test release, for a few churches to try. Expect rough edges, and tell us what you find.

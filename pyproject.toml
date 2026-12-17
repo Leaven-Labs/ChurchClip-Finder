@@ -1,6 +1,6 @@
 [project]
 name = "churchclips"
-version = "0.0.0-alpha"
+version = "0.0.1"
 description = "Finds short, self-contained clips in a church's weekly sermon video for a person to review."
 readme = "README.md"
 license = "MIT"
