@@ -111,9 +111,11 @@ def make_route(
     start: Annotated[int, Form()],
     end: Annotated[int, Form()],
     title: Annotated[str, Form()] = "",
+    here: Annotated[str, Form()] = "",
 ) -> HTMLResponse:
     """Make the clip, on the run whose transcript the person saw. The answer is the part of
-    the picker under the transcript, and the new card for the top of the list."""
+    the picker under the transcript, and the card for the top of the list if the page doesn't
+    have it. ``here`` is the cards it has: a clip made in another tab isn't among them."""
     with session_for(request) as session:
         sermon = _sermon(session, sermon_id)
         context: dict[str, Any] = {"sermon": sermon, "run_id": run, "paragraphs": None}
@@ -131,11 +133,10 @@ def make_route(
         except ReviewError as exc:  # what the person picked and typed stays
             context |= {"problem": str(exc), "start": start, "end": end, "title": title}
         else:
-            if new:
+            context["made" if new else "already"] = clip
+            if f"cand-{clip.id}" not in here.split():
                 cards = cards_for(request, session, [clip])
-                context |= {"made": clip, "cards": cards, "reasons": REJECT_REASONS}
-            else:
-                context["already"] = clip
+                context |= {"card_of": clip, "cards": cards, "reasons": REJECT_REASONS}
         return templates.TemplateResponse(request, "partials/clip_maker.html", context)
 
 

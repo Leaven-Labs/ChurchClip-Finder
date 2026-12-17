@@ -123,6 +123,20 @@ def test_empty_sermon_list_explains_how_to_start(settings: Settings) -> None:
     assert "/static/htmx.min.js" in page.text and "/static/app.css" in page.text
 
 
+def test_every_page_can_say_that_a_request_failed(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    c = client(settings)
+    for address in ("/", "/sermons", f"/sermons/{sermon_id}", "/settings", "/whats-new"):
+        page = c.get(address).text
+        assert page.count('<div id="trouble" role="status"></div>') == 1
+        assert "/static/trouble.js" in page
+    script = c.get("/static/trouble.js").text
+    assert "That clip was removed. Reload the page to see your clips as they are now." in script
+    assert "That didn't work. Try again, or reload the page." in script
+    assert "The app isn't answering. Check that it's still open." in script
+    assert "innerHTML" not in script
+
+
 def test_static_theme_and_fonts(settings: Settings) -> None:
     c = client(settings)
     css = c.get("/static/app.css").text

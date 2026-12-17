@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.exc import StaleDataError
 
 from churchclips.core.database import make_engine, make_session_factory
 from churchclips.core.models import CandidateRow, Run, Sermon
@@ -54,10 +55,19 @@ def check(c: TestClient, sermon_id: int, run_id: int, start: int, end: int) -> s
     return html.unescape(response.text)
 
 
-def make(c: TestClient, sermon_id: int, run_id: int, start: int, end: int, title: str = "") -> str:
+def make(
+    c: TestClient,
+    sermon_id: int,
+    run_id: int,
+    start: int,
+    end: int,
+    title: str = "",
+    here: str = "",
+) -> str:
+    """``here`` is the cards the page has, as it would send them."""
     response = c.post(
         f"/sermons/{sermon_id}/clip-maker",
-        data={"run": run_id, "start": start, "end": end, "title": title},
+        data={"run": run_id, "start": start, "end": end, "title": title, "here": here},
     )
     assert response.status_code == 200
     return html.unescape(response.text)
@@ -288,10 +298,36 @@ def test_making_it_again_leads_to_the_clip(
     cid = own_clips(settings)[0].id
     if decision:
         c.post(f"/candidates/{cid}/decide", data=decision)
-    answer = make(c, sermon_id, run_id, 32, 27, "Another title")
+    here = f"cand-{cid}0 cand-{cid} cand-9"
+    answer = make(c, sermon_id, run_id, 32, 27, "Another title", here)
     assert f'<a href="#cand-{cid}">{said}' in answer
     assert "hx-swap-oob" not in answer and "<article" not in answer
     assert len(own_clips(settings)) == 1
+
+
+@pytest.mark.parametrize("here", ["", "cand-1 cand-2", "{card}0"])
+def test_a_clip_made_in_another_tab_brings_its_card(
+    settings: Settings, tmp_path: Path, here: str
+) -> None:
+    """The message links to the card, so a page that doesn't have it gets it."""
+    sermon_id, run_id = seed(settings, tmp_path)
+    c = client(settings)
+    make(c, sermon_id, run_id, 27, 32)
+    cid = own_clips(settings)[0].id
+    answer = make(c, sermon_id, run_id, 27, 32, here=here.format(card=f"cand-{cid}"))
+    assert f'<a href="#cand-{cid}">You already have that clip.</a>' in answer
+    assert answer.count('<div id="own-clips" hx-swap-oob="afterbegin">') == 1
+    assert answer.count(f'<article id="cand-{cid}"') == 1
+    assert len(own_clips(settings)) == 1
+
+
+def test_the_bar_cannot_be_typed_in_while_a_clip_is_made(
+    settings: Settings, tmp_path: Path
+) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    page = client(settings).get(f"/sermons/{sermon_id}/clip-maker").text
+    form = re.findall(r'<form id="maker-make"[^>]*>', page)[0]
+    assert 'hx-disabled-elt="find input, find button"' in form
 
 
 def test_the_clip_comes_from_the_transcript_the_person_saw(
@@ -389,6 +425,74 @@ def test_changing_a_clip_that_was_just_removed_is_a_404(
 
     monkeypatch.setattr(actions, "sentences_of_run", then_removed)
     assert c.post(f"/candidates/{cid}/{action}", data=data).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("action", "data"),
+    [("decide", {"action": "approve"}), ("nudge", {"edge": "end", "delta": "1"})],
+)
+def test_a_clip_removed_just_before_its_card_is_drawn_is_a_404(
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    action: str,
+    data: dict[str, str],
+) -> None:
+    sermon_id, run_id = seed(settings, tmp_path)
+    c = client(settings)
+    make(c, sermon_id, run_id, 27, 32)
+    cid = own_clips(settings)[0].id
+    change = getattr(actions, action)
+
+    def then_removed(*args: Any, **kwargs: Any) -> Any:
+        changed = change(*args, **kwargs)
+        removed_by_another(settings, cid)
+        return changed
+
+    monkeypatch.setattr(actions, action, then_removed)
+    assert c.post(f"/candidates/{cid}/{action}", data=data).status_code == 404
+
+
+def test_another_stale_row_is_not_taken_for_a_removed_clip(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sermon_id, run_id = seed(settings, tmp_path)
+    c = client(settings)
+    make(c, sermon_id, run_id, 27, 32)
+
+    def broken(*_: object, **__: object) -> None:
+        raise StaleDataError("another row")
+
+    monkeypatch.setattr(actions, "reset", broken)
+    with pytest.raises(StaleDataError):
+        c.post(f"/candidates/{own_clips(settings)[0].id}/reset")
+
+
+def test_moving_the_framing_of_a_clip_that_was_just_removed_is_a_404(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sermon_id, run_id = seed(settings, tmp_path)
+    c = client(settings)
+    make(c, sermon_id, run_id, 27, 32)
+    cid = own_clips(settings)[0].id
+    real = vertical.session_for
+
+    @contextmanager
+    def removed_after_loading(request: Any) -> Iterator[Session]:
+        with real(request) as session:
+            load = session.get
+
+            def get(*args: Any, **kwargs: Any) -> Any:
+                found = load(*args, **kwargs)
+                monkeypatch.setattr(session, "get", load)
+                removed_by_another(settings, cid)
+                return found
+
+            monkeypatch.setattr(session, "get", get)
+            yield session
+
+    monkeypatch.setattr(vertical, "session_for", removed_after_loading)
+    assert c.post(f"/candidates/{cid}/vertical", data={"crop_x": "0.3"}).status_code == 404
 
 
 def keep_nothing(clip: CandidateRow) -> None:

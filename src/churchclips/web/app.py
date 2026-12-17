@@ -10,7 +10,6 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
-from sqlalchemy.orm.exc import StaleDataError
 
 from churchclips import __version__
 from churchclips.core.database import make_engine, make_session_factory, upgrade_database
@@ -103,7 +102,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return await call_next(request)
 
     @app.exception_handler(ClipGone)
-    @app.exception_handler(StaleDataError)  # saving a change to a row that is gone
     def removed_meanwhile(request: Request, exc: Exception) -> JSONResponse:
         return JSONResponse({"detail": "Candidate not found"}, status_code=404)
 

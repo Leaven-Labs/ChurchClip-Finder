@@ -15,7 +15,7 @@ from churchclips.core.models import CandidateRow, Sermon
 from churchclips.export.cutlist import clip_filename
 from churchclips.export.render import export_dir
 from churchclips.ingest import AudioError, find_ffmpeg
-from churchclips.review.service import current_range, editing
+from churchclips.review.service import ClipGone, current_range, editing
 from churchclips.vertical.captions import CaptionError
 from churchclips.vertical.framing import window_fraction
 from churchclips.vertical.render import VerticalError, probe_size, render_vertical
@@ -146,6 +146,14 @@ def frame(request: Request, sermon_id: int, t: float = 0.0) -> FileResponse:
         return FileResponse(still, media_type="image/jpeg")
 
 
+def _commit(session: Session, candidate_id: int) -> None:
+    try:
+        session.commit()
+    except StaleDataError:
+        session.rollback()
+        raise ClipGone(candidate_id) from None  # removed since it was loaded
+
+
 @router.post("/candidates/{candidate_id}/vertical", response_class=HTMLResponse)
 def save_vertical(
     request: Request,
@@ -160,12 +168,13 @@ def save_vertical(
         c = session.get(CandidateRow, candidate_id)
         if c is None:
             raise not_found("Candidate")
+        sermon = c.run.sermon  # loaded before anything changes, so only a commit writes
         if crop_x is not None:
             c.crop_x = min(1.0, max(0.0, crop_x))
-            c.run.sermon.last_crop_x = c.crop_x  # the next clip starts here
+            sermon.last_crop_x = c.crop_x  # the next clip starts here
         if follow is not None:
             c.follow_preacher = follow == "true"
-        session.commit()  # before the slow part, which would keep the database locked
+        _commit(session, candidate_id)  # before the slow part, which would keep the database locked
         if follows(c, settings_of(request).vertical.follow_preacher) and c.status == "approved":
             # Work out the path now (a few seconds), so the preview shows where it goes.
             try:
@@ -173,7 +182,7 @@ def save_vertical(
                 track_for(c, ffmpeg, ffprobe_path(ffmpeg))
             except AudioError:
                 pass
-        session.commit()
+        _commit(session, candidate_id)
         message = None
         try:
             with editing(session, candidate_id) as c:

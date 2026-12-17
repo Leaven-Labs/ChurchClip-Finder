@@ -126,14 +126,19 @@
   });
 
   document.body.addEventListener("htmx:afterSwap", (event) => {
-    const id = event.detail.target && event.detail.target.id;
-    if (id === "clip-maker" && one(".makerhint")) {  // opened
+    const target = event.detail.target;
+    if (target && target.id === "clip-maker" && one(".makerhint")) {  // opened
       opener.hidden = true;
       one(".makerhint").focus({ preventScroll: true });
-    } else if (id === "maker-bar" && one("#maker-pick")) {  // made, or refused
-      show();
-      const said = one(".said");
-      if (said) said.focus({ preventScroll: true });
     }
+  });
+
+  // Made, or refused: only once htmx has settled does the new form listen for "picked".
+  document.body.addEventListener("htmx:afterSettle", (event) => {
+    const target = event.detail.target;
+    if (!target || target.id !== "maker-bar" || event.target.id !== "maker-pick") return;
+    show();
+    const said = one(".said");
+    if (said) said.focus({ preventScroll: true });
   });
 })();

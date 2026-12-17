@@ -9,6 +9,7 @@ from typing import Any
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse
+from sqlalchemy import inspect
 from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Session
 
@@ -191,10 +192,11 @@ def card_response(
 ) -> HTMLResponse:
     """The card, as the database has the clip now: another request may have changed it since
     it was loaded. ``decided`` is for decisions and nudges, which change the approved count."""
+    (clip_id,) = inspect(c).identity  # c.id can need the row, which may be gone
     try:
         session.refresh(c)
     except InvalidRequestError:  # no row to read again
-        raise ClipGone(c.id) from None
+        raise ClipGone(clip_id) from None
     response = templates.TemplateResponse(
         request,
         "partials/candidate.html",
