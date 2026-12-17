@@ -18,7 +18,7 @@ from churchclips.core.models import CandidateRow, Run, Sermon
 from churchclips.core.settings import ClipSettings
 from churchclips.finder.cutpoints import cut_points
 from churchclips.finder.schemas import Proposal, SermonMap
-from churchclips.finder.validators import flags, rejection
+from churchclips.finder.validators import OVERRIDABLE, Problem, flags, problems, with_answers
 from churchclips.segment import Sentence
 
 REJECT_REASONS = {
@@ -98,6 +98,41 @@ def _audio(path: str) -> np.ndarray | None:
         return None
 
 
+def _proposal(c: CandidateRow) -> Proposal:
+    start, end = current_range(c)
+    return Proposal(start=start, end=end, kind=c.kind, idea=c.idea, why=c.why, title=c.title)
+
+
+def _length(c: CandidateRow, count: int) -> float | None:
+    start, end = current_range(c)
+    if 0 <= start <= end < count and c.start_time is not None and c.end_time is not None:
+        return c.end_time - c.start_time
+    return None
+
+
+def problems_now(
+    c: CandidateRow,
+    sentences: list[Sentence],
+    clips: ClipSettings,
+    sermon_map: SermonMap | None = None,
+) -> list[Problem]:
+    """Every problem with the clip as it stands, worked out again from its current range
+    and its own run's sermon map. Never read from ``failed_check``, so a stored value
+    can't let a clip through. A clip that passed its length check when the run was made
+    keeps that pass, even if the length settings have changed since."""
+    found = problems(
+        _proposal(c),
+        len(sentences),
+        sermon_map or sermon_map_of(c.run),
+        _length(c, len(sentences)),
+        clips.min_seconds,
+        clips.max_seconds,
+    )
+    if c.failed_check is None:
+        found = [p for p in found if p.code not in ("too_short", "too_long")]
+    return found
+
+
 def recheck(
     c: CandidateRow,
     sentences: list[Sentence],
@@ -107,17 +142,32 @@ def recheck(
 ) -> None:
     """Recompute cut points, text, flags and checks for the candidate's current range."""
     start, end = current_range(c)
-    proposal = Proposal(start=start, end=end, kind=c.kind, idea=c.idea, why=c.why, title=c.title)
-    length = None
+    proposal = _proposal(c)
     if 0 <= start <= end < len(sentences):
         audio = _audio(audio_path) if audio_path else None
         c.start_time, c.end_time = cut_points(sentences, start, end, audio)
         c.text = " ".join(s.text for s in sentences[start : end + 1])
         c.flags = flags(proposal, sentences)
-        length = c.end_time - c.start_time
-    c.failed_check = rejection(
-        proposal, len(sentences), sermon_map, length, clips.min_seconds, clips.max_seconds
+    found = problems(
+        proposal,
+        len(sentences),
+        sermon_map,
+        _length(c, len(sentences)),
+        clips.min_seconds,
+        clips.max_seconds,
     )
+    c.failed_check = found[0].message if found else None
+
+
+def _edited(c: CandidateRow, start: int, end: int) -> None:
+    """Set the person's range (none if it's the original), and un-approve the clip."""
+    c.edited_start_index, c.edited_end_index = start, end
+    if (start, end) == (c.start_index, c.end_index):
+        c.edited_start_index = c.edited_end_index = None
+    c.override = None
+    if c.status == "approved":
+        c.status = "proposed"  # an approved clip that changes must be approved again
+        c.decision_reason = None
 
 
 def nudge(
@@ -140,25 +190,50 @@ def nudge(
         raise ReviewError("That would go past the start or end of the sermon.")
     if start > end:
         raise ReviewError("A clip needs at least one sentence.")
-    c.edited_start_index, c.edited_end_index = start, end
-    if (start, end) == (c.start_index, c.end_index):
-        c.edited_start_index = c.edited_end_index = None
-    if c.status == "approved":
-        c.status = "proposed"  # an approved clip that changes must be approved again
-        c.decision_reason = None
+    _edited(c, start, end)
     recheck(c, sentences, sermon_map_of(c.run), clips, c.run.sermon.audio_path)
     session.commit()
     return c
 
 
+def include_answer(
+    session: Session, candidate_id: int, sentences: list[Sentence], clips: ClipSettings
+) -> CandidateRow:
+    """Widen the clip to take in the whole answer to every setup it raises."""
+    c = _candidate(session, candidate_id)
+    start, end = current_range(c)
+    if not 0 <= start <= end < len(sentences):
+        raise ReviewError("This clip's sentence range is not in the transcript.")
+    sermon_map = sermon_map_of(c.run)
+    _edited(c, *with_answers(start, end, sermon_map))
+    recheck(c, sentences, sermon_map, clips, c.run.sermon.audio_path)
+    session.commit()
+    return c
+
+
 def decide(
-    session: Session, candidate_id: int, action: str, reason: str = "", note: str = ""
+    session: Session,
+    candidate_id: int,
+    action: str,
+    reason: str = "",
+    note: str = "",
+    *,
+    sentences: list[Sentence],
+    clips: ClipSettings,
 ) -> CandidateRow:
     c = _candidate(session, candidate_id)
-    if action == "approve":
-        if c.failed_check:
-            raise ReviewError(f"Can't approve: {c.failed_check}. Nudge it into shape first.")
+    if action in ("approve", "approve_anyway"):
+        found = problems_now(c, sentences, clips)
+        blocking = found if action == "approve" else [p for p in found if p.code not in OVERRIDABLE]
+        if blocking:
+            what = "; ".join(p.message for p in blocking)
+            raise ReviewError(f"Can't approve: {what}. Nudge it into shape first.")
         c.status, c.decision_reason = "approved", None
+        c.override = (
+            [{"code": p.code, "message": p.message} for p in found]
+            if action == "approve_anyway" and found
+            else None
+        )
     elif action == "reject":
         if reason not in REJECT_REASONS:
             raise ReviewError("Choose why it's rejected.")
@@ -167,8 +242,9 @@ def decide(
             raise ReviewError("Say why, in a few words.")
         c.status = "rejected"
         c.decision_reason = REJECT_REASONS[reason] + (f": {note}" if note else "")
+        c.override = None
     elif action == "undo":
-        c.status, c.decision_reason = "proposed", None
+        c.status, c.decision_reason, c.override = "proposed", None, None
     else:
         raise ReviewError(f"Unknown action {action!r}.")
     session.commit()

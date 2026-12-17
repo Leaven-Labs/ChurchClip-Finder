@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import html
 import io
 import json
 import shutil
@@ -15,10 +16,11 @@ from churchclips import __version__
 from churchclips.core.database import make_engine, make_session_factory, upgrade_database
 from churchclips.core.models import CandidateRow, Run, Sermon, Transcript
 from churchclips.core.models import Sentence as SentenceRow
-from churchclips.core.settings import Settings
+from churchclips.core.settings import Settings, settings_from_dict
 from churchclips.export.render import render_clip
 from churchclips.finder.llm_finder import LLMFinder
 from churchclips.finder.service import run_and_store
+from churchclips.finder.validators import OVERRIDABLE
 from churchclips.web.app import create_app
 from tests.finder_fixture import recorded, synthetic_sentences
 
@@ -291,6 +293,140 @@ def test_nudge_limits(settings: Settings, tmp_path: Path) -> None:
         c.post(f"/candidates/{cid}/nudge", data={"edge": "end", "delta": -1})
     empty = c.post(f"/candidates/{cid}/nudge", data={"edge": "end", "delta": -1}).text
     assert "at least one sentence" in empty
+
+
+def set_row(settings: Settings, cid: int, **values: object) -> None:
+    """Change a stored candidate directly, as a damaged or older database could have it."""
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine).begin() as session:
+            row = session.get(CandidateRow, cid)
+            assert row is not None
+            for name, value in values.items():
+                setattr(row, name, value)
+    finally:
+        engine.dispose()
+
+
+def decide_post(settings: Settings, cid: int, action: str) -> str:
+    return client(settings).post(f"/candidates/{cid}/decide", data={"action": action}).text
+
+
+def test_overridable_never_includes_a_missing_answer_or_bad_range() -> None:
+    assert "range" not in OVERRIDABLE and "unanswered_setup" not in OVERRIDABLE
+
+
+def test_approve_anyway_records_what_was_accepted(settings: Settings, tmp_path: Path) -> None:
+    seed(settings, tmp_path)
+    cid = candidate_id(settings, 41, 48)  # 46 s, too long
+    c = client(settings)
+    refused = html.unescape(c.post(f"/candidates/{cid}/decide", data={"action": "approve"}).text)
+    assert "Can't approve: too long" in refused
+    assert "Approve anyway" in refused and "Include the answer" not in refused
+    assert candidate(settings, cid).status == "proposed"
+
+    card = c.post(f"/candidates/{cid}/decide", data={"action": "approve_anyway"}).text
+    row = candidate(settings, cid)
+    assert row.status == "approved"
+    assert [o["code"] for o in row.override] == ["too_long"]
+    assert "Approved anyway" in card
+
+    c.post(f"/candidates/{cid}/decide", data={"action": "undo"})
+    row = candidate(settings, cid)
+    assert row.override is None and row.status == "proposed"
+
+    c.post(f"/candidates/{cid}/decide", data={"action": "approve_anyway"})
+    assert candidate(settings, cid).override
+    c.post(f"/candidates/{cid}/nudge", data={"edge": "end", "delta": -1})
+    row = candidate(settings, cid)
+    assert row.override is None and row.status == "proposed"
+
+
+def test_an_excluded_section_can_be_approved_anyway(settings: Settings, tmp_path: Path) -> None:
+    seed(settings, tmp_path)
+    cid = candidate_id(settings, 2, 7)
+    c = client(settings)
+    c.post(f"/candidates/{cid}/decide", data={"action": "approve_anyway"})
+    row = candidate(settings, cid)
+    assert row.status == "approved"
+    assert "excluded" in [o["code"] for o in row.override]
+    c.post(f"/candidates/{cid}/decide", data={"action": "reject", "reason": "weak_opening"})
+    assert candidate(settings, cid).override is None
+
+
+@pytest.mark.parametrize("action", ["approve", "approve_anyway"])
+def test_a_missing_answer_is_always_refused(
+    settings: Settings, tmp_path: Path, action: str
+) -> None:
+    seed(settings, tmp_path)
+    cid = candidate_id(settings, 18, 23)  # setup without its answer
+    for stored in ("keep", None, "too long"):
+        if stored != "keep":
+            set_row(settings, cid, failed_check=stored)
+        card = html.unescape(decide_post(settings, cid, action))
+        assert "Can't approve: plays setup" in card
+        assert "Include the answer" in card and "Approve anyway" not in card
+        row = candidate(settings, cid)
+        assert row.status == "proposed" and row.override is None
+
+
+def test_include_the_answer(settings: Settings, tmp_path: Path) -> None:
+    seed(settings, tmp_path)
+    cid = candidate_id(settings, 18, 23)
+    c = client(settings)
+    response = c.post(f"/candidates/{cid}/include-answer")
+    assert response.headers["HX-Trigger"] == "decided"
+    row = candidate(settings, cid)
+    assert (row.edited_start_index, row.edited_end_index) == (18, 24)
+    assert row.failed_check is None
+    assert c.post(f"/candidates/{cid}/decide", data={"action": "approve"}).status_code == 200
+    assert candidate(settings, cid).status == "approved"
+    c.post(f"/candidates/{cid}/include-answer")  # editing never leaves a clip approved
+    assert candidate(settings, cid).status == "proposed"
+
+
+def test_including_the_answer_can_make_a_clip_too_long(settings: Settings, tmp_path: Path) -> None:
+    seed(settings, tmp_path)
+    cid = candidate_id(settings, 18, 23)  # 33 s; with the answer 39 s
+    short = settings_from_dict(
+        {"paths": {"data_dir": "data"}, "clips": {"max_seconds": 36, "target_seconds": 30}},
+        base_dir=tmp_path,
+    )
+    card = html.unescape(client(short).post(f"/candidates/{cid}/include-answer").text)
+    assert "too long" in card and "Approve anyway" in card
+    assert "Include the answer" not in card
+    row = candidate(settings, cid)
+    assert (row.edited_start_index, row.edited_end_index) == (18, 24)
+    assert row.failed_check and "too long" in row.failed_check
+
+
+def test_changed_lengths_dont_block_clips_that_passed(settings: Settings, tmp_path: Path) -> None:
+    seed(settings, tmp_path)
+    cid = candidate_id(settings, 4, 9)  # 33 s and passed when the run was made
+    assert candidate(settings, cid).failed_check is None
+    shorter = settings_from_dict(
+        {"paths": {"data_dir": "data"}, "clips": {"max_seconds": 25, "target_seconds": 25}},
+        base_dir=tmp_path,
+    )
+    client(shorter).post(f"/candidates/{cid}/decide", data={"action": "approve"})
+    row = candidate(settings, cid)
+    assert row.status == "approved" and row.override is None
+
+
+@pytest.mark.parametrize("action", ["approve", "approve_anyway"])
+def test_bad_range_cannot_be_approved(settings: Settings, tmp_path: Path, action: str) -> None:
+    seed(settings, tmp_path)
+    cid = candidate_id(settings, 70, 75)
+    card = html.unescape(decide_post(settings, cid, action))
+    assert "Can't approve: sentence range" in card
+    assert "Approve anyway" not in card and "Include the answer" not in card
+    assert candidate(settings, cid).status == "proposed"
+
+
+def test_the_review_page_shows_every_problem(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    page = html.unescape(client(settings).get(f"/sermons/{sermon_id}").text)
+    assert "Approve anyway" in page and "Include the answer" in page
 
 
 # --- export --------------------------------------------------------------------------------

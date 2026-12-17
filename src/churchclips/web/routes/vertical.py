@@ -14,7 +14,7 @@ from churchclips.core.models import CandidateRow, Run, Sermon
 from churchclips.export.cutlist import clip_filename
 from churchclips.export.render import export_dir
 from churchclips.ingest import AudioError, find_ffmpeg
-from churchclips.review.service import REJECT_REASONS, approved
+from churchclips.review.service import approved
 from churchclips.vertical.captions import CaptionError, apply_corrections, parse_correction
 from churchclips.vertical.framing import window_fraction
 from churchclips.vertical.render import VerticalError, probe_size, render_vertical
@@ -28,6 +28,7 @@ from churchclips.vertical.service import (
 )
 from churchclips.vertical.tracking import Track
 from churchclips.web.app import templates
+from churchclips.web.cards import card_response
 from churchclips.web.jobs import Job
 from churchclips.web.routes.common import ffprobe_path, not_found, session_for, settings_of
 
@@ -47,8 +48,11 @@ def window_for(request: Request, sermon: Sermon) -> float:
     return cache[sermon.id]
 
 
-def vertical_context(request: Request, session: Session, c: CandidateRow) -> dict[str, Any]:
-    """What the Vertical section of an approved candidate's card shows."""
+def vertical_context(
+    request: Request, session: Session, c: CandidateRow, position: int | None
+) -> dict[str, Any]:
+    """What the Vertical section of an approved candidate's card shows. ``position`` is
+    the clip's file number, the same one the render job gives it."""
     try:
         words = caption_words(session, c)
         error = None
@@ -57,7 +61,6 @@ def vertical_context(request: Request, session: Session, c: CandidateRow) -> dic
     jobs = request.app.state.jobs
     run = c.run
     out = export_dir(settings_of(request).paths.data_dir, run) / "vertical"
-    position = next((n for n, a in enumerate(approved(run), start=1) if a.id == c.id), None)
     done = out / clip_filename(position, c) if position else None
     follow = follows(c, settings_of(request).vertical.follow_preacher)
     preview = []
@@ -91,17 +94,6 @@ def vertical_context(request: Request, session: Session, c: CandidateRow) -> dic
         "job": jobs.find("vertical", str(c.id)),
         "done": str(done) if done and done.is_file() else None,
     }
-
-
-def card(
-    request: Request, session: Session, c: CandidateRow, error: str | None = None
-) -> HTMLResponse:
-    vertical = {c.id: vertical_context(request, session, c)} if c.status == "approved" else {}
-    return templates.TemplateResponse(
-        request,
-        "partials/candidate.html",
-        {"c": c, "reasons": REJECT_REASONS, "error": error, "open": True, "vertical": vertical},
-    )
 
 
 @router.get("/media/sermons/{sermon_id}/frame")
@@ -173,10 +165,10 @@ def save_vertical(
                     apply_corrections(original, words)
                 except CaptionError as exc:
                     session.rollback()
-                    return card(request, session, c, str(exc))
+                    return card_response(request, session, c, str(exc))
                 c.caption_words = words
         session.commit()
-        return card(request, session, c)
+        return card_response(request, session, c)
 
 
 def _render_job(request: Request, candidate_ids: list[int], key: str) -> Job:
@@ -223,7 +215,7 @@ def render_one(request: Request, candidate_id: int) -> HTMLResponse:
         if c is None:
             raise not_found("Candidate")
         if c.status != "approved":
-            return card(request, session, c, "Approve the clip first.")
+            return card_response(request, session, c, "Approve the clip first.")
     job = _render_job(request, [candidate_id], str(candidate_id))
     return templates.TemplateResponse(request, "partials/job.html", {"job": job})
 

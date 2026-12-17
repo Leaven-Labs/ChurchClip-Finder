@@ -1,4 +1,4 @@
-{% set v = vertical[c.id] %}
+{% set v = cards[c.id].vertical %}
 <details class="vertical" {% if open %}open{% endif %}>
   <summary class="caps">Vertical clip (9:16)</summary>
   {% if v.error %}<p class="notice no">{{ v.error }}</p>{% endif %}
