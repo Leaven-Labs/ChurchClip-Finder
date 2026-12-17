@@ -26,7 +26,7 @@
     <div class="card">
       <p class="caps">Big idea</p>
       <p class="bigidea">{{ big_idea }}</p>
-      <p class="small muted">{% if board.only %}Run{% else %}Newest run, run{% endif %} {{ board.run.id }}: {{ board.run.provider }} {{ board.run.model }}, {{ board.run.created_at.strftime("%Y-%m-%d %H:%M") }}{% if cost %}, cost {{ cost }}{% endif %}.
+      <p class="small muted">{% if board.only %}Run {{ board.run.id }}{% else %}Newest run{% endif %}: {{ run_label(board.run) }}, {{ run_when(board.run) }}{% if cost %}, cost {{ cost }}{% endif %}.
       {% if learned_from %}Learned from {{ learned_from | length }} of your past decisions on other sermons.{% else %}Didn't use your past decisions.{% endif %}</p>
       {% if board.only %}<p class="small">Showing run {{ board.run.id }} only. <a href="/sermons/{{ sermon.id }}">Show all runs</a></p>{% endif %}
       {% if finished | length > 1 or board.only %}
@@ -34,17 +34,17 @@
         <label for="run-filter">Show</label>
         <select id="run-filter" name="run" onchange="this.form.submit()">
           <option value="">All runs</option>
-          {% for r in finished %}<option value="{{ r.id }}" {% if board.only and r.id == board.run.id %}selected{% endif %}>Run {{ r.id }} · {{ r.model }}</option>{% endfor %}
+          {% for r in finished %}<option value="{{ r.id }}" {% if board.only and r.id == board.run.id %}selected{% endif %}>Run {{ r.id }} · {{ run_label(r) }}</option>{% endfor %}
         </select>
         <noscript><button class="mini">Show</button></noscript>
       </form>
       {% endif %}
       <div id="run-again-{{ sermon.id }}">{% with picker = None %}{% include "partials/run_again.html" %}{% endwith %}</div>
     </div>
-    {% include "partials/story.html" %}
     {% include "partials/export_panel.html" %}
+    {% include "partials/story.html" %}
   </aside>
-  <section>
+  <section{% if not board.only %} class="combined"{% endif %}>
     <p class="caps">Clips, best first</p>
     {% for m in board.moments %}
     <div class="moment">
@@ -78,7 +78,8 @@
         {% for c in board.unusable %}
         <article id="cand-{{ c.id }}" class="unusable">
           <div class="title">{{ c.title }}</div>
-          <p class="small muted">{{ c.left_out or c.failed_check or "Its times could not be worked out from the transcript." }}</p>
+          {% for r in cards[c.id].reasons %}<p class="small muted" title="{{ r.title }}">{{ r.text }}</p>
+          {% else %}<p class="small muted">{{ c.left_out or c.failed_check or "Its times could not be worked out from the transcript." }}</p>{% endfor %}
         </article>
         {% endfor %}
       </details>

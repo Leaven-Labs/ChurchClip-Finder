@@ -31,7 +31,22 @@ REJECT_REASONS = {
 
 
 class ReviewError(ValueError):
-    """An action that can't be done, with a message for the person."""
+    """An action that can't be done, with a message for the person. A refusal to approve also
+    carries the problems behind it, so the pages can say them in plain words."""
+
+    def __init__(self, message: str, problems: list[Problem] | None = None) -> None:
+        super().__init__(message)
+        self.problems = problems or []
+
+
+def advice(found: list[Problem]) -> str:
+    """What to do next about the problems that stopped an approval; nothing for a bad range."""
+    codes = {p.code for p in found}
+    if "unanswered_setup" in codes:
+        return "Include the answer first."
+    if "range" in codes:
+        return ""
+    return "Nudge it into shape, or approve it anyway."
 
 
 def runs_for(session: Session, sermon_id: int) -> list[Run]:
@@ -90,9 +105,10 @@ def problems_now(
     sermon_map: SermonMap | None = None,
 ) -> list[Problem]:
     """Every problem with the clip as it stands, worked out again from its current range
-    and its own run's sermon map. Never read from ``failed_check``, so a stored value
-    can't let a clip through. A clip that passed its length check when the run was made
-    keeps that pass, even if the length settings have changed since."""
+    and its own run's sermon map. A stored ``failed_check`` never adds a problem, so it
+    can't let a clip through or hold one back. It is read for one thing only: a clip with
+    none, which passed every check when the run was made, keeps its length pass even if the
+    length settings have changed since."""
     found = problems(
         _proposal(c),
         len(sentences),
@@ -106,6 +122,13 @@ def problems_now(
     return found
 
 
+def _cut(
+    sentences: list[Sentence], start: int, end: int, audio_path: str | None
+) -> tuple[float, float]:
+    audio = _audio(audio_path) if audio_path else None
+    return cut_points(sentences, start, end, audio)
+
+
 def recheck(
     c: CandidateRow,
     sentences: list[Sentence],
@@ -117,8 +140,7 @@ def recheck(
     start, end = current_range(c)
     proposal = _proposal(c)
     if 0 <= start <= end < len(sentences):
-        audio = _audio(audio_path) if audio_path else None
-        c.start_time, c.end_time = cut_points(sentences, start, end, audio)
+        c.start_time, c.end_time = _cut(sentences, start, end, audio_path)
         c.text = " ".join(s.text for s in sentences[start : end + 1])
         c.flags = flags(proposal, sentences)
     found = problems(
@@ -169,17 +191,52 @@ def nudge(
     return c
 
 
+def _range_with_answers(
+    c: CandidateRow, sentences: list[Sentence], sermon_map: SermonMap
+) -> tuple[int, int]:
+    """The range the clip would have with the whole answer to every setup it raises. The one
+    place that works it out, for both the button's label and the action."""
+    start, end = current_range(c)
+    if not 0 <= start <= end < len(sentences):
+        raise ReviewError("This clip's sentence range is not in the transcript.")
+    return with_answers(start, end, sermon_map)
+
+
+def length_with_answers(
+    c: CandidateRow, sentences: list[Sentence], sermon_map: SermonMap
+) -> float | None:
+    """How long the clip would be after Include the answer, from the cut points that range
+    would get. Changes nothing. None when the range is not in the transcript."""
+    try:
+        start, end = _range_with_answers(c, sentences, sermon_map)
+    except ReviewError:
+        return None
+    first, last = _cut(sentences, start, end, c.run.sermon.audio_path)
+    return last - first
+
+
 def include_answer(
     session: Session, candidate_id: int, sentences: list[Sentence], clips: ClipSettings
 ) -> CandidateRow:
     """Widen the clip to take in the whole answer to every setup it raises."""
     c = _candidate(session, candidate_id)
-    start, end = current_range(c)
-    if not 0 <= start <= end < len(sentences):
-        raise ReviewError("This clip's sentence range is not in the transcript.")
     sermon_map = sermon_map_of(c.run)
-    _edited(c, *with_answers(start, end, sermon_map))
+    _edited(c, *_range_with_answers(c, sentences, sermon_map))
     recheck(c, sentences, sermon_map, clips, c.run.sermon.audio_path)
+    session.commit()
+    return c
+
+
+def reset(
+    session: Session, candidate_id: int, sentences: list[Sentence], clips: ClipSettings
+) -> CandidateRow:
+    """Back to the clip as it was found: the edited range goes, the checks run again, and an
+    approved clip is proposed again. A clip nobody edited is left exactly as it is."""
+    c = _candidate(session, candidate_id)
+    if c.edited_start_index is None and c.edited_end_index is None:
+        return c
+    _edited(c, c.start_index, c.end_index)
+    recheck(c, sentences, sermon_map_of(c.run), clips, c.run.sermon.audio_path)
     session.commit()
     return c
 
@@ -200,7 +257,7 @@ def decide(
         blocking = found if action == "approve" else [p for p in found if p.code not in OVERRIDABLE]
         if blocking:
             what = "; ".join(p.message for p in blocking)
-            raise ReviewError(f"Can't approve: {what}. Nudge it into shape first.")
+            raise ReviewError(f"Can't approve: {what}. {advice(blocking)}".rstrip(), blocking)
         c.status, c.decision_reason = "approved", None
         c.override = (
             [{"code": p.code, "message": p.message} for p in found]

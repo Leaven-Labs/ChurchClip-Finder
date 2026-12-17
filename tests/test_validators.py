@@ -64,3 +64,11 @@ def test_answers_are_included_wherever_they_are():
     second = {**SETUP, "raise_start": 24, "raise_end": 25, "answer_start": 26, "answer_end": 29}
     assert with_answers(18, 21, sermon_map(setups=[second, SETUP])) == (18, 29)  # leads to another
     assert with_answers(30, 35, sermon_map(setups=[SETUP])) == (30, 35)  # nothing to do
+
+
+def test_a_problem_carries_its_facts_without_changing_equality():
+    from churchclips.finder.validators import Problem
+
+    found = problems(clip(30, 35), 60, sermon_map(), 52.0, 20, 45)
+    assert found == [Problem("too_long", "too long (52.0 s; maximum 45 s)")]
+    assert (found[0].length, found[0].limit) == (52.0, 45)

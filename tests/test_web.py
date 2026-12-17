@@ -255,7 +255,7 @@ def test_failed_check_cant_be_approved(settings: Settings, tmp_path: Path) -> No
     seed(settings, tmp_path)
     cid = candidate_id(settings, 18, 23)  # setup without its answer
     card = client(settings).post(f"/candidates/{cid}/decide", data={"action": "approve"}).text
-    assert "t approve: plays setup" in card
+    assert "t approve: Raises something without" in card
     assert candidate(settings, cid).status == "proposed"
 
 
@@ -322,12 +322,14 @@ def test_approve_anyway_records_what_was_accepted(settings: Settings, tmp_path: 
     cid = candidate_id(settings, 41, 48)  # 46 s, too long
     c = client(settings)
     refused = html.unescape(c.post(f"/candidates/{cid}/decide", data={"action": "approve"}).text)
-    assert "Can't approve: too long" in refused
+    assert "Can't approve: Too long: " in refused
+    assert refused.count("Nudge it into shape, or approve it anyway.") == 1
     assert "Approve anyway" in refused and "Include the answer" not in refused
     assert candidate(settings, cid).status == "proposed"
 
     form = re.search(r"<form[^>]*>(?=\s*<input[^>]*approve_anyway)", refused)
-    assert form and "hx-confirm=" in form.group(0) and "too long" in form.group(0)
+    assert form and "hx-confirm=" in form.group(0)
+    assert re.search(r'hx-confirm="Approve this clip anyway\? Too long: ', form.group(0))
     card = c.post(f"/candidates/{cid}/decide", data={"action": "approve_anyway"}).text
     row = candidate(settings, cid)
     assert row.status == "approved"
@@ -367,8 +369,9 @@ def test_a_missing_answer_is_always_refused(
         if stored != "keep":
             set_row(settings, cid, failed_check=stored)
         card = html.unescape(decide_post(settings, cid, action))
-        assert "Can't approve: plays setup" in card
-        assert "Include the answer" in card and "Approve anyway" not in card
+        assert "Can't approve: Raises something without the pastor's whole answer" in card
+        assert "Include the answer first." in card
+        assert "Include the answer (makes it " in card and "Approve anyway" not in card
         row = candidate(settings, cid)
         assert row.status == "proposed" and row.override is None
 
@@ -421,7 +424,8 @@ def test_bad_range_cannot_be_approved(settings: Settings, tmp_path: Path, action
     seed(settings, tmp_path)
     cid = candidate_id(settings, 70, 75)
     card = html.unescape(decide_post(settings, cid, action))
-    assert "Can't approve: sentence range" in card
+    assert "Can't approve: The model pointed to sentences that aren't in this sermon." in card
+    assert "Nudge it" not in card and "Include the answer first" not in card
     assert "Approve anyway" not in card and "Include the answer" not in card
     assert candidate(settings, cid).status == "proposed"
 
@@ -872,3 +876,269 @@ def test_removing_a_sermon_keeps_the_video(settings: Settings, tmp_path: Path) -
     assert not audio.exists()  # the app's own copy is gone
     assert video.is_file() == video_existed  # the video itself is never touched
     assert c.post(f"/sermons/{sermon_id}/remove").status_code == 404
+
+
+# --- plain words, the way back, and the page's layout ---------------------------------------
+
+
+def page_of(settings: Settings, sermon_id: int, query: str = "") -> str:
+    return html.unescape(client(settings).get(f"/sermons/{sermon_id}{query}").text)
+
+
+def card_of(page: str, cid: int) -> str:
+    start = page.index(f'<article id="cand-{cid}"')
+    return page[start : page.index("</article>", start)]
+
+
+def test_reasons_are_plain_words_with_the_technical_text_in_the_title(
+    settings: Settings, tmp_path: Path
+) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    page = page_of(settings, sermon_id)
+    long_card = card_of(page, candidate_id(settings, 41, 48))
+    assert re.search(r"Too long: \d+\.\d s, and your longest is 45 s", long_card)
+    assert "Fails a check" not in long_card and "too long (" not in long_card.split("title=")[0]
+    assert re.search(r'title="too long \(\d+\.\d s; maximum 45 s\)"', long_card)
+    assert re.search(r"Approve this clip anyway\? Too long: ", long_card)
+
+    excluded = card_of(page, candidate_id(settings, 2, 7))
+    assert re.search(r"Includes a part marked not to clip: \w", excluded)
+    assert "overlaps excluded sentences" in excluded  # in the title
+
+    missing = card_of(page, candidate_id(settings, 18, 23))
+    assert "Raises something without the pastor's whole answer: " in missing
+    assert "without its whole answer (22-24)" in missing  # sentence numbers, in the title
+
+    unusable = page[page.index("Couldn't use") :]
+    unusable = unusable[: unusable.index("</details>")]
+    assert "The model pointed to sentences that aren't in this sermon" in unusable
+    assert "reversed or outside" in unusable
+
+
+def test_each_problem_is_its_own_line(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    cid = candidate_id(settings, 18, 23)
+    short = settings_from_dict(
+        {"paths": {"data_dir": "data"}, "clips": {"max_seconds": 30, "target_seconds": 25}},
+        base_dir=tmp_path,
+    )
+    seed_page = page_of(short, sermon_id)
+    lines = re.findall(r'<p class="notice no"[^>]*>', card_of(seed_page, cid))
+    assert len(lines) == 2  # too long, and the missing answer
+
+
+def test_the_plain_wording_of_each_problem() -> None:
+    from churchclips.finder.validators import Problem
+    from churchclips.web.cards import plain_reason
+
+    short = Problem("too_short", "x", length=19.62, limit=20)
+    long_ = Problem("too_long", "x", length=157.2, limit=60)
+    under = Problem("too_long", "x", length=47.14, limit=45)
+    assert plain_reason(short) == "Too short: 19.6 s, and your shortest is 20 s"
+    assert plain_reason(long_) == "Too long: 2:37, and your longest is 1:00"
+    assert plain_reason(under) == "Too long: 47.1 s, and your longest is 45 s"
+    assert plain_reason(Problem("excluded", "x", detail="prayer")) == (
+        "Includes a part marked not to clip: prayer"
+    )
+    assert plain_reason(Problem("unanswered_setup", "x", detail="why we wait")) == (
+        "Raises something without the pastor's whole answer: why we wait"
+    )
+    assert plain_reason(Problem("range", "x")) == (
+        "The model pointed to sentences that aren't in this sermon"
+    )
+
+
+def test_an_approved_anyway_note_uses_plain_words_and_old_rows_still_show(
+    settings: Settings, tmp_path: Path
+) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    cid = candidate_id(settings, 41, 48)
+    client(settings).post(f"/candidates/{cid}/decide", data={"action": "approve_anyway"})
+    row = candidate(settings, cid)
+    assert [set(o) for o in row.override] == [{"code", "message"}]
+    note = card_of(page_of(settings, sermon_id), cid)
+    assert re.search(r"Approved anyway: Too long: \d+\.\d s, and your longest is 45 s", note)
+    set_row(settings, cid, override=[{"code": "too_long", "message": "too long (46.0 s)"}])
+    assert "Approved anyway: too long (46.0 s)" in card_of(page_of(settings, sermon_id), cid)
+
+
+def test_the_button_says_how_long_the_clip_will_become(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    cid = candidate_id(settings, 18, 23)
+    before = candidate(settings, cid)
+    label = re.search(
+        r"Include the answer \(makes it ([^)]+)\)", card_of(page_of(settings, sermon_id), cid)
+    )
+    assert label
+    assert candidate(settings, cid).edited_start_index is None  # showing it changed nothing
+    assert (candidate(settings, cid).start_time, candidate(settings, cid).end_time) == (
+        before.start_time,
+        before.end_time,
+    )
+    client(settings).post(f"/candidates/{cid}/include-answer")
+    after = candidate(settings, cid)
+    seconds = after.end_time - after.start_time
+    assert label.group(1) == f"{seconds:.1f} s"  # under a minute
+
+
+def test_the_label_is_minutes_for_a_long_answer() -> None:
+    from churchclips.web.cards import clock_length
+
+    assert clock_length(157.2) == "2:37"
+    assert clock_length(59.96) == "1:00"
+    assert clock_length(47.14) == "47.1 s"
+
+
+def test_reset_goes_back_to_the_clip_as_found(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    cid = candidate_id(settings, 18, 23)
+    c = client(settings)
+    original = candidate(settings, cid)
+    assert "/reset" not in card_of(page_of(settings, sermon_id), cid)
+    c.post(f"/candidates/{cid}/include-answer")
+    page = page_of(settings, sermon_id)
+    assert f'hx-post="/candidates/{cid}/reset"' in card_of(page, cid)
+    assert 'title="Back to the clip as it was found"' in card_of(page, cid)
+    c.post(f"/candidates/{cid}/decide", data={"action": "approve"})
+    assert candidate(settings, cid).status == "approved"
+
+    response = c.post(f"/candidates/{cid}/reset")
+    assert response.status_code == 200 and response.headers["HX-Trigger"] == "decided"
+    row = candidate(settings, cid)
+    assert row.edited_start_index is None and row.edited_end_index is None
+    assert row.status == "proposed" and row.override is None
+    assert (row.start_time, row.end_time, row.text) == (
+        original.start_time,
+        original.end_time,
+        original.text,
+    )
+    assert row.failed_check == original.failed_check
+    assert "/reset" not in card_of(page_of(settings, sermon_id), cid)
+
+
+def test_reset_changes_nothing_on_a_clip_that_was_not_edited(
+    settings: Settings, tmp_path: Path
+) -> None:
+    seed(settings, tmp_path)
+    cid = candidate_id(settings, 4, 9)
+    c = client(settings)
+    c.post(f"/candidates/{cid}/decide", data={"action": "approve"})
+    before = candidate(settings, cid)
+    c.post(f"/candidates/{cid}/reset")
+    after = candidate(settings, cid)
+    assert after.status == "approved" and after.decision_reason == before.decision_reason
+    assert after.override == before.override
+    assert c.post("/candidates/999999/reset").status_code == 404
+
+
+def test_reset_drops_an_override(settings: Settings, tmp_path: Path) -> None:
+    seed(settings, tmp_path)
+    cid = candidate_id(settings, 41, 48)  # too long
+    c = client(settings)
+    c.post(f"/candidates/{cid}/nudge", data={"edge": "end", "delta": -1})
+    c.post(f"/candidates/{cid}/decide", data={"action": "approve_anyway"})
+    c.post(f"/candidates/{cid}/reset")
+    row = candidate(settings, cid)
+    assert row.override is None and row.status == "proposed"
+    assert (row.edited_start_index, row.edited_end_index) == (None, None)
+
+
+@pytest.mark.parametrize("action", ["approve", "approve_anyway"])
+def test_a_missing_answer_stays_refused_after_reset(
+    settings: Settings, tmp_path: Path, action: str
+) -> None:
+    seed(settings, tmp_path)
+    cid = candidate_id(settings, 18, 23)
+    c = client(settings)
+    c.post(f"/candidates/{cid}/nudge", data={"edge": "end", "delta": 1})
+    c.post(f"/candidates/{cid}/decide", data={"action": "approve"})
+    assert candidate(settings, cid).status == "approved"
+    c.post(f"/candidates/{cid}/reset")
+    row = candidate(settings, cid)
+    assert row.status == "proposed" and "without its whole answer" in (row.failed_check or "")
+    refused = html.unescape(decide_post(settings, cid, action))
+    assert "Can't approve: " in refused and "Include the answer first." in refused
+    row = candidate(settings, cid)
+    assert row.status == "proposed" and row.override is None
+
+
+def test_numbers_run_through_the_combined_list(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    same_again(settings)
+    combined = page_of(settings, sermon_id)
+    assert '<section class="combined">' in combined
+    assert combined.count('<div class="moment">') > 1
+    only = page_of(settings, sermon_id, "?run=1")
+    assert '<section class="combined">' not in only and 'class="rank"' in only
+    css = (Path(__file__).parents[1] / "src/churchclips/web/static/app.css").read_text("utf-8")
+    assert "counter-increment: moment" in css and "counter(moment)" in css
+    assert ".combined .candidate .rank { display: none" in css
+
+
+def test_the_left_column_scrolls_and_the_page_fits_a_phone() -> None:
+    css = (Path(__file__).parents[1] / "src/churchclips/web/static/app.css").read_text("utf-8")
+    sticky = re.search(r"@media \(min-width: 1101px\) \{ \.player \{([^}]*)\}", css)
+    assert sticky and "max-height: calc(100vh - 2.4rem)" in sticky.group(1)
+    assert "overflow-y: auto" in sticky.group(1)
+    assert re.search(
+        r"max-width: 1100px\) \{ \.review \{ grid-template-columns: minmax\(0, 1fr\)", css
+    )
+    assert re.search(r"\.actions form \{[^}]*flex-wrap: wrap", css)
+
+
+def test_the_export_card_comes_before_the_story(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    page = page_of(settings, sermon_id)
+    assert "How it came together" in page
+    assert page.index("Export approved clips") < page.index("How it came together")
+
+
+def set_run(settings: Settings, run_id: int, **values: object) -> None:
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine).begin() as session:
+            run = session.get(Run, run_id)
+            assert run is not None
+            for name, value in values.items():
+                setattr(run, name, value)
+    finally:
+        engine.dispose()
+
+
+def test_runs_are_named_for_people(settings: Settings, tmp_path: Path) -> None:
+    from datetime import datetime
+
+    sermon_id, run_id = seed(settings, tmp_path)
+    set_run(
+        settings,
+        run_id,
+        provider="builtin",
+        model="gemma-4-e4b",
+        created_at=datetime(2026, 12, 4, 22, 8),
+    )
+    same_again(settings)
+    combined = page_of(settings, sermon_id)
+    assert "Gemma 4 E4B (Q4_0)" in combined and "builtin gemma" not in combined
+    assert re.search(r"Newest run: [^<]*, \w{3} \d{1,2}, \d{4} at \d\d:\d\d", combined)
+    assert f"Run {run_id} · Gemma 4 E4B (Q4_0)" in combined  # the run filter
+    only = page_of(settings, sermon_id, f"?run={run_id}")
+    assert f"Run {run_id}: Gemma 4 E4B (Q4_0), Dec 4, 2026 at 22:08" in only
+    assert "Newest run" not in only
+
+
+def test_other_models_are_named_by_their_id(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, run_id = seed(settings, tmp_path)
+    set_run(settings, run_id, provider="anthropic", model="claude-test-model")
+    same_again(settings)  # the run filter shows with more than one run
+    assert f"Run {run_id} · claude-test-model" in page_of(settings, sermon_id)
+    assert "anthropic claude-test-model" not in page_of(settings, sermon_id)
+
+
+@pytest.mark.parametrize("run", ["²", "٣", "1.5", "-1", "x"])
+def test_the_run_filter_takes_only_plain_digits(
+    settings: Settings, tmp_path: Path, run: str
+) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    response = client(settings).get(f"/sermons/{sermon_id}", params={"run": run})
+    assert response.status_code == 200
+    assert "Showing run" not in response.text

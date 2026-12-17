@@ -10,11 +10,76 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
+from churchclips.builtin.catalog import load_catalog
 from churchclips.core.models import CandidateRow, Run
 from churchclips.finder.validators import OVERRIDABLE, Problem
-from churchclips.review.service import REJECT_REASONS, problems_now, sermon_map_of
+from churchclips.review.service import (
+    REJECT_REASONS,
+    advice,
+    length_with_answers,
+    problems_now,
+    sermon_map_of,
+)
 from churchclips.web.app import templates
 from churchclips.web.routes.common import approved_of_sermon, sentences_of_run, settings_of
+
+
+def clock_length(seconds: float) -> str:
+    """A length for people: ``47.1 s`` under a minute, ``2:37`` from a minute up."""
+    if round(seconds) < 60:
+        return f"{seconds:.1f} s"
+    return f"{round(seconds) // 60}:{round(seconds) % 60:02d}"
+
+
+def _limit(seconds: float) -> str:
+    return f"{seconds:g} s" if round(seconds) < 60 else clock_length(seconds)
+
+
+def plain_reason(p: Problem) -> str:
+    """A problem in plain words. The stored message, with its sentence numbers, stays the
+    record; the pages put it in a tooltip."""
+    if p.code == "too_short" and p.length is not None and p.limit is not None:
+        return f"Too short: {clock_length(p.length)}, and your shortest is {_limit(p.limit)}"
+    if p.code == "too_long" and p.length is not None and p.limit is not None:
+        return f"Too long: {clock_length(p.length)}, and your longest is {_limit(p.limit)}"
+    if p.code == "excluded":
+        return f"Includes a part marked not to clip: {p.detail}"
+    if p.code == "unanswered_setup":
+        return f"Raises something without the pastor's whole answer: {p.detail}"
+    if p.code == "range":
+        return "The model pointed to sentences that aren't in this sermon"
+    return p.message
+
+
+def refusal(found: list[Problem]) -> str:
+    """Why a clip can't be approved, in plain words, and what to do about it."""
+    what = "; ".join(plain_reason(p) for p in found)
+    return f"Can't approve: {what}. {advice(found)}".rstrip()
+
+
+def run_label(run: Run) -> str:
+    """The model that made a run: the catalog's name for a built-in model, else its id."""
+    if run.provider == "builtin":
+        entry = load_catalog().model(run.model)
+        if entry is not None:
+            return entry.name
+    return run.model
+
+
+def run_when(run: Run) -> str:
+    when = run.created_at
+    return f"{when:%b} {when.day}, {when.year} at {when:%H:%M}"
+
+
+templates.env.globals["run_label"] = run_label
+templates.env.globals["run_when"] = run_when
+
+
+@dataclass
+class Reason:
+    text: str
+    title: str
+    """The technical wording, for a tooltip."""
 
 
 @dataclass
@@ -22,6 +87,12 @@ class Card:
     problems: list[Problem]
     blocked: bool  # a problem a person may not accept: a missing answer or a bad range
     vertical: dict[str, Any] | None
+    reasons: list[Reason]
+    """One for each problem, in the same order."""
+    accepted: list[str]
+    """What an approved-anyway clip accepted, in plain words where it can be."""
+    answer_length: str | None
+    """What Include the answer would make the clip, when it is offered."""
 
 
 def cards_for(
@@ -50,14 +121,22 @@ def cards_for(
         numbers = numbers_by_sermon[run.sermon_id]
         for c in group:
             found = problems_now(c, sentences, clips, sermon_map)
+            plain = {p.message: plain_reason(p) for p in found}
+            answer = None
+            if any(p.code == "unanswered_setup" for p in found):
+                seconds = length_with_answers(c, sentences, sermon_map)
+                answer = clock_length(seconds) if seconds is not None else None
             cards[c.id] = Card(
                 problems=found,
                 blocked=any(p.code not in OVERRIDABLE for p in found),
                 vertical=(
                     vertical_context(request, session, c, numbers.get(c.id))
-                    if c.status == "approved"
+                    if c.status == "approved" and c.start_time is not None
                     else None
                 ),
+                reasons=[Reason(plain_reason(p), p.message) for p in found],
+                accepted=[plain.get(o["message"], o["message"]) for o in c.override or []],
+                answer_length=answer,
             )
     return cards
 

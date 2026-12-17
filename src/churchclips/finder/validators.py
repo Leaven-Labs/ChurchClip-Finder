@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from churchclips.finder.schemas import Proposal, SermonMap
 from churchclips.segment import Sentence
@@ -52,6 +52,12 @@ class Problem:
 
     code: str  # "range", "too_short", "too_long", "excluded", "unanswered_setup"
     message: str
+    # The facts behind the message, for the pages to say in plain words. They are left out of
+    # comparisons, so two problems are equal when their code and message are.
+    length: float | None = field(default=None, compare=False)
+    limit: float | None = field(default=None, compare=False)
+    detail: str = field(default="", compare=False)
+    """The excluded part's reason, or the setup's summary."""
 
 
 # Problems a person may choose to accept. A bad range or a missing answer never is.
@@ -76,13 +82,31 @@ def problems(
         ]
     found = []
     if length is not None and length < min_seconds:
-        found.append(Problem("too_short", f"too short ({length:.1f} s; minimum {min_seconds:g} s)"))
+        found.append(
+            Problem(
+                "too_short",
+                f"too short ({length:.1f} s; minimum {min_seconds:g} s)",
+                length=length,
+                limit=min_seconds,
+            )
+        )
     if length is not None and length > max_seconds:
-        found.append(Problem("too_long", f"too long ({length:.1f} s; maximum {max_seconds:g} s)"))
+        found.append(
+            Problem(
+                "too_long",
+                f"too long ({length:.1f} s; maximum {max_seconds:g} s)",
+                length=length,
+                limit=max_seconds,
+            )
+        )
     for e in sermon_map.excluded:
         if _overlaps(p.start, p.end, e.start, e.end):
             found.append(
-                Problem("excluded", f"overlaps excluded sentences {e.start}-{e.end} ({e.reason})")
+                Problem(
+                    "excluded",
+                    f"overlaps excluded sentences {e.start}-{e.end} ({e.reason})",
+                    detail=e.reason,
+                )
             )
     for s in sermon_map.setups:
         raises = _overlaps(p.start, p.end, s.raise_start, s.raise_end)
@@ -93,6 +117,7 @@ def problems(
                     "unanswered_setup",
                     f"plays setup '{s.summary}' (sentences {s.raise_start}-{s.raise_end}) "
                     f"without its whole answer ({s.answer_start}-{s.answer_end})",
+                    detail=s.summary,
                 )
             )
     return found

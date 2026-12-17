@@ -74,7 +74,9 @@ def review(request: Request, sermon_id: int, run: str | None = None) -> HTMLResp
     The filter sends an empty value for all runs."""
     with session_for(request) as session:
         try:
-            board = build_board(session, sermon_id, int(run) if run and run.isdigit() else None)
+            board = build_board(
+                session, sermon_id, int(run) if run and re.fullmatch(r"[0-9]+", run) else None
+            )
         except LookupError:
             raise not_found("Sermon") from None
         sermon = board.sermon
@@ -89,8 +91,8 @@ def review(request: Request, sermon_id: int, run: str | None = None) -> HTMLResp
         jobs = request.app.state.jobs
         shown = [c for m in board.moments for c in (m.lead, *m.others)]
         cards = cards_for(
-            request, session, [*shown, *board.worth_a_look, *board.needs_a_fix]
-        )  # the unusable clips show no card
+            request, session, [*shown, *board.worth_a_look, *board.needs_a_fix, *board.unusable]
+        )  # the unusable clips show no card, only their reasons
         approved = (
             len(approved_of_sermon(session, sermon_id)[1])
             if board.only
