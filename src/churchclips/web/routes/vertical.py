@@ -14,14 +14,17 @@ from churchclips.core.models import CandidateRow, Sermon
 from churchclips.export.cutlist import clip_filename
 from churchclips.export.render import export_dir
 from churchclips.ingest import AudioError, find_ffmpeg
-from churchclips.vertical.captions import CaptionError, apply_corrections, parse_correction
+from churchclips.review.service import current_range, editing
+from churchclips.vertical.captions import CaptionError
 from churchclips.vertical.framing import window_fraction
 from churchclips.vertical.render import VerticalError, probe_size, render_vertical
 from churchclips.vertical.service import (
     MIN_FOUND,
     caption_words,
     default_crop,
+    fixes_fit,
     follows,
+    save_captions,
     track_for,
     vertical_clip,
 )
@@ -53,6 +56,13 @@ def window_for(request: Request, sermon: Sermon) -> float:
     return cache[sermon.id]
 
 
+def _range_text(c: CandidateRow) -> str:
+    """The clip's sentences as the caption form sends them back, so that a form shown for
+    other sentences is recognized."""
+    first, last = current_range(c)
+    return f"{first}-{last}"
+
+
 def vertical_context(
     request: Request, session: Session, c: CandidateRow, position: int | None
 ) -> dict[str, Any]:
@@ -63,6 +73,7 @@ def vertical_context(
         error = None
     except (VerticalError, CaptionError) as exc:
         words, error = [], str(exc)
+    corrected = fixes_fit(c, words)
     jobs = request.app.state.jobs
     run = c.run
     out = export_dir(settings_of(request).paths.data_dir, run.sermon) / "vertical"
@@ -93,7 +104,9 @@ def vertical_context(
         "window": window_for(request, run.sermon),
         "frame_t": (c.start_time or 0) + min(2.0, ((c.end_time or 0) - (c.start_time or 0)) / 2),
         "caption": " ".join(w.text for w in words),
-        "corrected": bool(c.caption_words),
+        "caption_range": _range_text(c),
+        "corrected": corrected,
+        "set_aside": bool(c.caption_words) and not corrected and error is None,
         "title": c.title_override if c.title_override is not None else c.title,
         "error": error,
         "job": jobs.find("vertical", str(c.id)),
@@ -139,6 +152,7 @@ def save_vertical(
     crop_x: float | None = Form(None),
     title: str | None = Form(None),
     caption: str | None = Form(None),
+    caption_range: str | None = Form(None),
     follow: str | None = Form(None),
 ) -> HTMLResponse:
     with session_for(request) as session:
@@ -158,23 +172,24 @@ def save_vertical(
                 track_for(c, ffmpeg, ffprobe_path(ffmpeg))
             except AudioError:
                 pass
-        if title is not None:
-            title = " ".join(title.split())
-            c.title_override = title if title != c.title else None
-        if caption is not None:
-            original = caption_words(session, c, corrected=False)
-            words = parse_correction(caption)
-            if words == [w.text for w in original]:
-                c.caption_words = None
-            else:
-                try:
-                    apply_corrections(original, words)
-                except CaptionError as exc:
-                    session.rollback()
-                    return card_response(request, session, c, str(exc))
-                c.caption_words = words
         session.commit()
-        return card_response(request, session, c)
+        message = None
+        try:
+            with editing(session, candidate_id) as c:
+                if title is not None:
+                    title = " ".join(title.split())
+                    c.title_override = title if title != c.title else None
+                if caption is not None:
+                    if caption_range in (None, _range_text(c)):
+                        save_captions(session, c, caption)
+                    else:
+                        message = (
+                            "This clip's sentences changed after the page showed them, so the "
+                            "caption words were not saved. Check them below and save again."
+                        )
+        except (CaptionError, VerticalError) as exc:
+            message = str(exc)
+        return card_response(request, session, c, message)
 
 
 def _render_job(request: Request, candidate_ids: list[int], key: str) -> Job:

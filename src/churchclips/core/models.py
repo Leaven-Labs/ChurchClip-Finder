@@ -200,6 +200,9 @@ class CandidateRow(Base):
     """Horizontal center of the 9:16 crop, 0 (left) to 1 (right)."""
     caption_words: Mapped[list[str] | None] = mapped_column(JSON)
     """A person's corrections of misheard words: one entry per transcript word."""
+    caption_range: Mapped[list[int] | None] = mapped_column(JSON)
+    """The first and last sentence ``caption_words`` was made for. The corrections are used
+    only while the clip has exactly these sentences; otherwise they are kept, unused."""
     title_override: Mapped[str | None] = mapped_column(Text)
     """The title a person chose for the vertical clip."""
     follow_preacher: Mapped[bool | None] = mapped_column()
