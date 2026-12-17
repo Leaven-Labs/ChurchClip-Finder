@@ -139,12 +139,67 @@ def test_decisions_survive_a_new_transcript(session: Session, sermon: Sermon) ->
     assert [c.id for c in approved_clips(board)] == [moment.lead.id]
 
 
-def test_undecided_clips_of_an_older_transcript_stay_out(session: Session, sermon: Sermon) -> None:
+def test_shown_clips_of_an_older_transcript_stay_listed(session: Session, sermon: Sermon) -> None:
     add_run(session, sermon, [(4, 9, 1, "proposed"), (20, 25, 2, "rejected")], model="first")
     newer = add_transcript(session, sermon, shift=3)
     add_run(session, sermon, [(33, 38, 1, "proposed")], transcript=newer)
     board = build_board(session, sermon.id)
-    assert sorted(m.lead.start_index for m in board.moments) == [20, 33]
+    assert sorted(m.lead.start_index for m in board.moments) == [4, 20, 33]
+
+
+def test_a_rejected_clip_still_collects_later_versions(session: Session, sermon: Sermon) -> None:
+    add_run(session, sermon, [(6, 11, 1, "rejected")], model="one")
+    add_run(session, sermon, [(8, 13, 1, "approved")], model="two")
+    add_run(session, sermon, [(4, 9, 1, "proposed")], model="three")
+    board = build_board(session, sermon.id)
+    assert len(board.moments) == 2
+    rejected = next(m for m in board.moments if m.lead.status == "rejected")
+    assert [(o.start_index, o.end_index) for o in rejected.others] == [(4, 9)]
+    assert rejected.found_again is True and rejected.found_in == 3
+
+
+def test_undo_on_an_older_transcript_keeps_the_clip_listed(
+    session: Session, sermon: Sermon
+) -> None:
+    old = add_run(session, sermon, [(4, 9, None, "approved")], model="first")
+    newer = add_transcript(session, sermon, shift=3)
+    add_run(session, sermon, [(33, 38, 1, "proposed")], transcript=newer)
+    assert [c.id for c in approved_clips(build_board(session, sermon.id))] == [old.candidates[0].id]
+    old.candidates[0].status = "proposed"
+    session.flush()
+    board = build_board(session, sermon.id)
+    assert [c.id for c in board.worth_a_look] == [old.candidates[0].id]
+
+
+def test_two_rejected_clips_of_one_moment_both_lead(session: Session, sermon: Sermon) -> None:
+    add_run(session, sermon, [(4, 9, 1, "rejected")], model="first")
+    add_run(session, sermon, [(5, 9, 1, "rejected")])
+    board = build_board(session, sermon.id)
+    assert len(board.moments) == 2 and all(not m.others for m in board.moments)
+
+
+def test_found_in_does_not_change_when_a_clip_is_approved(session: Session, sermon: Sermon) -> None:
+    old = add_run(session, sermon, [(4, 9, 1, "proposed")], model="first")
+    new = add_run(session, sermon, [(5, 9, 1, "proposed")])
+    assert only_moment(build_board(session, sermon.id)).found_in == 2
+    new.candidates[0].status = "approved"
+    session.flush()
+    assert only_moment(build_board(session, sermon.id)).found_in == 2
+    old.candidates[0].status = "approved"
+    session.flush()
+    board = build_board(session, sermon.id)
+    assert len(board.moments) == 2 and [m.found_in for m in board.moments] == [2, 2]
+
+
+def test_a_nudged_clip_with_an_impossible_range_is_still_listed(
+    session: Session, sermon: Sermon
+) -> None:
+    run = add_run(session, sermon, [(30, 35, None, "approved")])
+    c = run.candidates[0]
+    c.start_index, c.end_index = 70, 75  # the model's range was outside the sermon
+    session.flush()
+    board = build_board(session, sermon.id)
+    assert [x.id for x in approved_clips(board)] == [c.id] and board.unusable == []
 
 
 def test_new_transcript_without_a_new_run(session: Session, sermon: Sermon) -> None:
@@ -217,6 +272,7 @@ def test_a_clip_without_times_is_unusable_even_if_rejected(
 ) -> None:
     run = add_run(session, sermon, [(4, 9, 1, "proposed"), (30, 35, None, "proposed")])
     bad = run.candidates[1]
+    bad.start_index, bad.end_index = 70, 75
     bad.start_time = bad.end_time = None
     bad.status = "rejected"
     session.flush()
