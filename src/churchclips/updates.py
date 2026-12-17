@@ -80,7 +80,7 @@ def check(settings: Settings, *, force: bool = False, timeout: float = 5.0) -> U
     except (urllib.error.URLError, OSError, ValueError) as exc:
         log.info("Couldn't check for a new version: %s", exc)
         return None
-    update = newer_release(releases if isinstance(releases, list) else [])
+    update = newer_release(releases if isinstance(releases, list) else [], __version__)
     try:
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_text(
