@@ -1,10 +1,11 @@
 """Parakeet (NVIDIA's parakeet-tdt-0.6b-v2, through parakeet-mlx) on the Apple GPU.
 
-The default on Apple Silicon, where it is installed; never imported anywhere else. English
-only. On the four test sermons it took 17-23 s each, against 87-127 s for Whisper on the
-same GPU, with no sentence dropped. It mishears names more than Whisper does: the names in
-``vocabulary`` are favored with a beam search, which takes about three times as long. Beams
-narrower than 5 skipped up to a minute of speech, so the width is not a setting.
+The default on Apple Silicon, where it is installed; ``parakeet_onnx`` builds on it for other
+computers, so MLX is imported only inside the methods that need it. English only. On the
+four test sermons it took 17-23 s each, against 87-127 s for Whisper on the same GPU, with no
+sentence dropped. It mishears names more than Whisper does: the names in ``vocabulary`` are
+favored with a beam search, which takes about three times as long. Beams narrower than 5
+skipped up to a minute of speech, so the width is not a setting.
 
 The audio goes through in overlapping pieces (the model holds a piece in memory at once),
 joined where their words agree, as parakeet-mlx does for files. That code is not called
@@ -31,9 +32,6 @@ from churchclips.transcribe.base import (
 from churchclips.transcribe.repair import FRAMES_PER_SECOND, fill_gaps, speech_frames
 
 MODEL = "parakeet-tdt-0.6b-v2"
-REPO = f"mlx-community/{MODEL}"
-REVISION = "8ae155301e23d820d82aa60d24817c900e69e487"
-MODEL_FILES = ("config.json", "model.safetensors")
 PIECE_SECONDS = 120
 OVERLAP_SECONDS = 15
 BEAM_SIZE = 5
@@ -43,9 +41,11 @@ MIN_WORD_SECONDS = 0.08
 """The model's own time step."""
 
 
-def pieces(length: int) -> Iterator[tuple[int, int]]:
+def pieces(
+    length: int, seconds: int = PIECE_SECONDS, overlap: int = OVERLAP_SECONDS
+) -> Iterator[tuple[int, int]]:
     """Overlapping (start, end) sample ranges that cover ``length`` samples."""
-    size, step = PIECE_SECONDS * SAMPLE_RATE, (PIECE_SECONDS - OVERLAP_SECONDS) * SAMPLE_RATE
+    size, step = seconds * SAMPLE_RATE, (seconds - overlap) * SAMPLE_RATE
     start = 0
     while True:
         yield start, min(start + size, length)
@@ -97,35 +97,40 @@ def trim_word_ends(words: Sequence[Word], frames: np.ndarray) -> list[Word]:
     return trimmed
 
 
-def is_downloaded() -> bool:
+def is_downloaded(repo: str, revision: str, files: Sequence[str]) -> bool:
     from huggingface_hub import try_to_load_from_cache
 
     return all(
-        isinstance(try_to_load_from_cache(REPO, name, revision=REVISION), str)
-        for name in MODEL_FILES
+        isinstance(try_to_load_from_cache(repo, name, revision=revision), str) for name in files
     )
 
 
 class ParakeetTranscriber:
     engine = "parakeet"
     model_name = MODEL
+    repo = f"mlx-community/{MODEL}"
+    revision = "8ae155301e23d820d82aa60d24817c900e69e487"
+    files: tuple[str, ...] = ("config.json", "model.safetensors")
     download_gb = 2.5
+    device = "gpu"
+    favors_names = True
 
     def __init__(self, settings: TranscribeSettings) -> None:
         self.settings = settings
-        self.names = [" ".join(v.split()) for v in settings.vocabulary if v.strip()]
+        names = settings.vocabulary if self.favors_names else []
+        self.names = [" ".join(v.split()) for v in names if v.strip()]
         self.progress: Callable[[float], None] | None = None
         """Called with the share of the sermon transcribed so far (the app's progress bar)."""
 
     def needs_download(self) -> bool:
-        return not is_downloaded()
+        return not is_downloaded(self.repo, self.revision, self.files)
 
     def describe(self, span: tuple[float, float] | None = None) -> dict[str, Any]:
         s = self.settings
         return {
-            "device": "gpu",
-            "repo": REPO,
-            "revision": REVISION,
+            "device": self.device,
+            "repo": self.repo,
+            "revision": self.revision,
             "beam_size": BEAM_SIZE if self.names else None,
             "language": "en",
             "nonspeech": s.nonspeech,
@@ -140,10 +145,10 @@ class ParakeetTranscriber:
 
         try:
             return snapshot_download(
-                REPO,
-                revision=REVISION,
-                allow_patterns=list(MODEL_FILES),
-                local_files_only=is_downloaded(),  # no network once it is here
+                self.repo,
+                revision=self.revision,
+                allow_patterns=list(self.files),
+                local_files_only=not self.needs_download(),  # no network once it is here
             )
         except Exception as exc:
             raise TranscriptionError(
@@ -192,7 +197,7 @@ class ParakeetTranscriber:
             words, filled, left = fill_gaps(words, samples, words_in, start, end, frames)
             words = trim_word_ends(words, frames)
             del model, decoding
-            _free_memory()
+            self._free_memory()
         return TranscriptionResult(
             words=words,
             engine=self.engine,
@@ -234,9 +239,8 @@ class ParakeetTranscriber:
                 self.progress(b / len(samples))
         return words_from_tokens(tokens)
 
+    def _free_memory(self) -> None:
+        """Give the GPU memory back: the built-in language model usually runs next."""
+        import mlx.core as mx
 
-def _free_memory() -> None:
-    """Give the GPU memory back: the built-in language model usually runs next."""
-    import mlx.core as mx
-
-    mx.clear_cache()
+        mx.clear_cache()

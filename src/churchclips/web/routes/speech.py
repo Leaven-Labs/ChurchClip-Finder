@@ -11,6 +11,7 @@ from churchclips.transcribe import (
     TranscriptionError,
     get_transcriber,
     parakeet_available,
+    parakeet_favors_names,
     resolve_provider,
 )
 from churchclips.web.app import templates
@@ -51,6 +52,8 @@ def _page(request: Request, message: str | None = None, error: str | None = None
             "chosen": resolve_provider(s.transcribe),
             "label": speech_label(s.transcribe),
             "parakeet": parakeet_available(),
+            "favors_names": parakeet_favors_names(),
+            "parakeet_gb": 2.5 if parakeet_favors_names() else 0.7,
             "english": s.transcribe.language == "en",
             "downloaded": {p: _downloaded(s.transcribe, p) for p in shown},
             "jobs": {p: jobs.find("speech", p) for p in shown},

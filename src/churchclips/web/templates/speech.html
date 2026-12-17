@@ -27,14 +27,14 @@
     <label class="way">
       <input type="radio" name="provider" value="parakeet" {% if chosen == "parakeet" %}checked{% endif %} {% if not english %}disabled{% endif %}>
       <span><b>Parakeet</b> <span class="badge now">recommended</span> <span class="badge">fast</span></span>
-      <span class="muted small">About five times as fast as Whisper, or twice as fast with names listed below. English only. Can misspell names that aren't listed.</span>
+      <span class="muted small">{% if favors_names %}About five times as fast as Whisper, or twice as fast with names listed below. English only. Can misspell names that aren't listed.{% else %}About five times as fast as Whisper on a computer without an NVIDIA graphics card. English only. Can misspell names, and can't use the list below.{% endif %}</span>
     </label>
-    <div class="way-body">{{ state("parakeet", 2.5) }}</div>
+    <div class="way-body">{{ state("parakeet", parakeet_gb) }}</div>
     {% endif %}
     <label class="way">
       <input type="radio" name="provider" value="faster_whisper" {% if chosen == "faster_whisper" %}checked{% endif %}>
       <span><b>Whisper</b>{% if parakeet %} <span class="badge">better with names</span>{% endif %}</span>
-      <span class="muted small">{% if parakeet %}Slower, but spells more names right by itself. A few minutes for a 20-minute sermon.{% else %}Takes a few minutes for a 20-minute sermon, less with an NVIDIA graphics card.{% endif %}</span>
+      <span class="muted small">{% if parakeet %}Slower, but spells more names right{% if favors_names %} by itself{% else %} and uses the list below{% endif %}. A few minutes for a 20-minute sermon{% if not favors_names %}, less with an NVIDIA graphics card{% endif %}.{% else %}Takes a few minutes for a 20-minute sermon, less with an NVIDIA graphics card.{% endif %}</span>
     </label>
     <div class="way-body">{{ state("faster_whisper", 1.6) }}</div>
     {% if chosen == "mlx_whisper" %}
@@ -49,9 +49,9 @@
 
 <div class="card">
   <h2>Names to listen for</h2>
-  <p class="muted small">One per line: your pastor, your church, local places, unusual biblical names. List names only. Everyday words (even "Amen") can make the model hear them where they weren't said.</p>
+  <p class="muted small">One per line: your pastor, your church, local places, unusual biblical names. List names only. Everyday words (even "Amen") can make the model hear them where they weren't said.{% if parakeet and not favors_names %} On this computer only Whisper uses this list.{% endif %}</p>
   <textarea name="vocabulary" rows="7" style="width:100%" aria-label="Names, one per line">{{ s.transcribe.vocabulary | join("\n") }}</textarea>
 </div>
-{% if parakeet %}<p class="small muted">Parakeet TDT 0.6B v2 is by NVIDIA, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, and converted for Apple's MLX by mlx-community.</p>{% endif %}
+{% if parakeet %}<p class="small muted">Parakeet TDT 0.6B v2 is by NVIDIA, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, and converted {% if favors_names %}for Apple's MLX by mlx-community{% else %}to 8-bit ONNX by istupakov{% endif %}.</p>{% endif %}
 </form>
 {% endblock %}

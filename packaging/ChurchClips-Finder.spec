@@ -28,10 +28,13 @@ if sys.platform == "darwin":  # Parakeet runs on MLX, whose GPU code is a data f
     datas += copy_metadata("mlx") + copy_metadata("parakeet-mlx")  # with their licenses
     datas += collect_data_files("mlx", includes=["**/*.metallib"])
     binaries += collect_dynamic_libs("mlx")
+if sys.platform == "win32":  # there it runs on ONNX Runtime
+    datas += copy_metadata("onnx-asr") + collect_data_files("onnx_asr")
 hiddenimports = (
     collect_submodules("churchclips")
     + collect_submodules("uvicorn")
     + (collect_submodules("mlx") + collect_submodules("parakeet_mlx") if sys.platform == "darwin" else [])
+    + (collect_submodules("onnx_asr") if sys.platform == "win32" else [])
     + (["webview.platforms.cocoa"] if sys.platform == "darwin" else [])
     + (["webview.platforms.winforms", "webview.platforms.edgechromium", "clr"] if sys.platform == "win32" else [])
 )

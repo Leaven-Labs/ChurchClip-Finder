@@ -180,6 +180,24 @@ def selftest(settings: Settings, say) -> bool:  # type: ignore[no-untyped-def]
                 fail(f"the Apple GPU gave a wrong answer ({total})")
         except Exception as exc:
             fail(f"Parakeet's libraries: {exc}")
+    elif sys.platform == "win32" and getattr(sys, "frozen", False):
+        # The same model's libraries here. The model itself is not downloaded for this.
+        try:
+            import numpy as np
+            import onnx_asr
+            import onnxruntime
+            from onnx_asr.preprocessors.numpy_preprocessor import NemoPreprocessorNumpy
+
+            from churchclips.transcribe.repair import speech_frames
+
+            second = np.zeros((1, 16_000), np.float32)
+            features, _ = NemoPreprocessorNumpy("nemo128")(second, np.array([16_000]))
+            speech_frames(second[0])  # runs a small model on ONNX Runtime
+            say(f"Parakeet: {onnx_asr.__name__} on ONNX Runtime {onnxruntime.__version__}")
+            if features.shape[1] != 128:
+                fail(f"Parakeet's audio features have the wrong shape ({features.shape})")
+        except Exception as exc:
+            fail(f"Parakeet's libraries: {exc}")
 
     say("selftest: OK" if ok else "selftest: FAILED")
     return ok

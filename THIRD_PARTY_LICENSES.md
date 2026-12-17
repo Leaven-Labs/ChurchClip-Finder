@@ -91,16 +91,19 @@ libraries), and the Anthropic SDK (MIT).
 
 ## Parakeet TDT 0.6B v2 (downloaded, not bundled)
 
-The default speech model on Apple Silicon Macs. The app downloads it from Hugging Face
+The default speech model. The app downloads it from Hugging Face
 the first time it is needed; it is not in this repository or in the installers.
 
 - "Parakeet TDT 0.6B V2" by NVIDIA (huggingface.co/nvidia/parakeet-tdt-0.6b-v2), licensed
   under Creative Commons Attribution 4.0 International
   (https://creativecommons.org/licenses/by/4.0/).
-- Changed: converted to the MLX format by mlx-community
-  (huggingface.co/mlx-community/parakeet-tdt-0.6b-v2). The app uses that copy as it is.
+- Changed: on Apple Silicon Macs, converted to the MLX format by mlx-community
+  (huggingface.co/mlx-community/parakeet-tdt-0.6b-v2); elsewhere, converted to ONNX at 8-bit
+  precision by istupakov (huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx). The app uses
+  those copies as they are.
 
 The Mac app includes the libraries that run it: parakeet-mlx
 (github.com/senstella/parakeet-mlx, Apache License 2.0) and MLX
 (github.com/ml-explore/mlx, MIT License, Copyright © 2023 Apple Inc.). The app carries
-their license texts.
+their license texts. The Windows app includes onnx-asr (github.com/istupakov/onnx-asr,
+MIT License), with its license text, and runs it on ONNX Runtime.
