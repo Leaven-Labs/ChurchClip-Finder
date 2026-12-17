@@ -204,7 +204,8 @@ def _render_job(request: Request, candidate_ids: list[int], key: str) -> Job:
             numbers: dict[int, dict[int, int]] = {}  # per sermon, once
             for n, cid in enumerate(candidate_ids):
                 c = session.get(CandidateRow, cid)
-                assert c is not None
+                if c is None:
+                    continue  # taken out since the job was asked for
                 sermon_id = c.run.sermon_id
                 if sermon_id not in numbers:
                     clips = approved_of_sermon(session, sermon_id)[1]

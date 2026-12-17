@@ -196,6 +196,10 @@ class CandidateRow(Base):
     decision_reason: Mapped[str | None] = mapped_column(Text)
     edited_start_index: Mapped[int | None] = mapped_column(Integer)
     edited_end_index: Mapped[int | None] = mapped_column(Integer)
+    made_by: Mapped[str] = mapped_column(String(10), default="finder", server_default="finder")
+    """finder, or person for a clip a person made from a range of sentences."""
+    reread: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    """A cold read of the clip's own text, made when a person asks for one."""
     crop_x: Mapped[float | None] = mapped_column(Float)
     """Horizontal center of the 9:16 crop, 0 (left) to 1 (right)."""
     caption_words: Mapped[list[str] | None] = mapped_column(JSON)

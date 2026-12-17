@@ -732,7 +732,7 @@ def test_cut_list_json_and_csv(settings: Settings, tmp_path: Path) -> None:
     rows = list(csv.DictReader(io.StringIO(sheet.text)))
     assert [r["number"] for r in rows] == ["1", "2"]
     assert rows[1]["kind"] == "closing"
-    assert list(rows[0])[-2:] == ["run", "model"]
+    assert list(rows[0])[-3:] == ["run", "model", "made_by"]
 
 
 def test_cut_list_combines_runs(settings: Settings, tmp_path: Path) -> None:

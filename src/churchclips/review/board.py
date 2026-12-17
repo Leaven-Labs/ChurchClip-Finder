@@ -25,7 +25,7 @@ class Moment:
     lead: CandidateRow
     others: list[CandidateRow]
     found_in: int
-    """Runs that showed it: those with a clip that has a rank."""
+    """Runs that showed it: those with a clip that has a rank. 0 for a clip a person made."""
     found_again: bool
     """The lead was rejected and a later run showed the same moment."""
 
@@ -95,31 +95,44 @@ def build_board(session: Session, sermon_id: int, run_id: int | None = None) -> 
 
     by_id = {r.id: r for r in scope}
     clips = list(session.scalars(select(CandidateRow).where(CandidateRow.run_id.in_(list(by_id)))))
+    if chosen:  # a clip a person made belongs to the whole sermon, not to one run's view
+        clips = [c for c in clips if c.made_by != "person"]
     sentences = _sentences(session, {r.transcript_id for r in scope})
 
     pool: list[tuple[CandidateRow, Span]] = []
     left: list[tuple[CandidateRow, Span | None]] = []
     for c in clips:
         span = _span_of(by_id[c.run_id], c, sentences)
-        if span is not None and (c.rank is not None or c.status != "proposed"):
+        if c.made_by == "person":
+            if span is not None:  # always shown, decided or not, and never in a second chance
+                pool.append((c, span))
+        elif span is not None and (c.rank is not None or c.status != "proposed"):
             pool.append((c, span))
         elif span is None or c.status == "proposed":
             left.append((c, span))  # not shown or decided, or with no times at all
 
     board.moments = _group(pool, scope[0].id)
-    seen: set[object] = {span for _, span in pool}
+    seen: set[object] = {span for c, span in pool if c.made_by != "person"}
     _second_chance(board, left, by_id, seen)
     return board
 
 
 def _same(a: tuple[CandidateRow, Span], b: tuple[CandidateRow, Span]) -> bool:
+    """The same moment of the sermon in another run. A clip a person made is never the same
+    as another: it stands on its own."""
+    if "person" in (a[0].made_by, b[0].made_by):
+        return False
     return a[0].run_id != b[0].run_id and _overlap(a[1], b[1]) > DUPLICATE_OVERLAP
 
 
 def _group(pool: list[tuple[CandidateRow, Span]], newest: int) -> list[Moment]:
-    """Every decided clip leads its own moment. An undecided clip joins the first moment
-    whose lead is the same moment of the sermon (another run, overlapping by more than half
-    the shorter); only the lead is compared, so overlaps are never chained."""
+    """Every decided clip, and every clip a person made, leads its own moment. An undecided
+    clip joins the first moment whose lead is the same moment of the sermon (another run,
+    overlapping by more than half the shorter); only the lead is compared, so overlaps are
+    never chained.
+
+    A clip a person made comes first among the undecided, in sermon order by its current
+    start; once decided it comes after the finder's moments, in the same order."""
     standing = {"approved": 0, "rejected": 1}
     ordered = sorted(
         pool,
@@ -145,13 +158,16 @@ def _group(pool: list[tuple[CandidateRow, Span]], newest: int) -> list[Moment]:
         again = lead[0].status == "rejected" and any(c.run_id > lead[0].run_id for c in twins)
         moments.append(Moment(lead[0], members[1:], len(shown), again))
 
-    def position(m: Moment) -> tuple[int, float, int, float]:
+    def position(m: Moment) -> tuple[int, int, float, int, float]:
+        if m.lead.made_by == "person":
+            decided = m.lead.status != "proposed"
+            return (2 if decided else 0, 0, m.lead.start_time or 0.0, m.lead.id, 0.0)
         members = [m.lead, *m.others]
         in_newest = [x.rank for x in members if x.run_id == newest and x.rank is not None]
         if in_newest:
-            return (0, float(min(in_newest)), 0, 0.0)
+            return (1, 0, float(min(in_newest)), 0, 0.0)
         best = min((x.rank for x in members if x.rank is not None), default=_NEVER)
-        return (1, float(best), -m.lead.run_id, m.lead.start_time or 0.0)
+        return (1, 1, float(best), -m.lead.run_id, m.lead.start_time or 0.0)
 
     return sorted(moments, key=position)
 

@@ -29,6 +29,7 @@ FIELDS = [
     "file",
     "run",
     "model",
+    "made_by",
 ]
 
 
@@ -64,7 +65,8 @@ def rows(clips: Sequence[CandidateRow]) -> list[dict[str, Any]]:
                 "text": c.text,
                 "file": clip_filename(n, c),
                 "run": c.run_id,
-                "model": c.run.model,
+                "model": "" if c.made_by == "person" else c.run.model,
+                "made_by": c.made_by,
             }
         )
     return out

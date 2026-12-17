@@ -133,7 +133,8 @@ def story(session: Session, run: Run, data_dir: Path) -> list[Line]:
         lines.append(
             Line(f"Read the whole sermon in {spoken(times['map'])}", "and found its big idea")
         )
-    proposed = len(run.candidates)
+    theirs = [c for c in run.candidates if c.made_by != "person"]  # the finder's own clips
+    proposed = len(theirs)
     if "candidates" in times:
         lines.append(
             Line(
@@ -141,7 +142,7 @@ def story(session: Session, run: Run, data_dir: Path) -> list[Line]:
                 f"{proposed} proposed" if proposed else "",
             )
         )
-    read = sum(1 for c in run.candidates if c.scores)
+    read = sum(1 for c in theirs if c.scores)
     if "checks" in times and read:
         took = ("about " if approximate else "") + spoken(times["checks"])
         lines.append(
@@ -150,7 +151,7 @@ def story(session: Session, run: Run, data_dir: Path) -> list[Line]:
                 "as if hearing them for the first time",
             )
         )
-    kept = sum(1 for c in run.candidates if c.rank is not None)
+    kept = sum(1 for c in theirs if c.rank is not None)
     if kept:
         lines.append(Line("Kept the best one" if kept == 1 else f"Kept the best {kept}"))
     return lines
