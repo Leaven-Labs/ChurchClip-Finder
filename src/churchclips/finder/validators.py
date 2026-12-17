@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from churchclips.finder.schemas import Proposal, SermonMap
 from churchclips.segment import Sentence
@@ -45,6 +46,58 @@ def map_problems(m: SermonMap, count: int) -> list[str]:
     return problems
 
 
+@dataclass(frozen=True)
+class Problem:
+    """One thing wrong with a clip. ``code`` says what kind, ``message`` says it in words."""
+
+    code: str  # "range", "too_short", "too_long", "excluded", "unanswered_setup"
+    message: str
+
+
+# Problems a person may choose to accept. A bad range or a missing answer never is.
+OVERRIDABLE = frozenset({"too_short", "too_long", "excluded"})
+
+
+def problems(
+    p: Proposal,
+    count: int,
+    sermon_map: SermonMap,
+    length: float | None,
+    min_seconds: float,
+    max_seconds: float,
+) -> list[Problem]:
+    """Every problem with the candidate, in the order the checks run. ``length`` is after
+    cut points (None if the indices are invalid)."""
+    if not 0 <= p.start <= p.end < count:
+        return [
+            Problem(
+                "range", f"sentence range {p.start}-{p.end} is reversed or outside 0-{count - 1}"
+            )
+        ]
+    found = []
+    if length is not None and length < min_seconds:
+        found.append(Problem("too_short", f"too short ({length:.1f} s; minimum {min_seconds:g} s)"))
+    if length is not None and length > max_seconds:
+        found.append(Problem("too_long", f"too long ({length:.1f} s; maximum {max_seconds:g} s)"))
+    for e in sermon_map.excluded:
+        if _overlaps(p.start, p.end, e.start, e.end):
+            found.append(
+                Problem("excluded", f"overlaps excluded sentences {e.start}-{e.end} ({e.reason})")
+            )
+    for s in sermon_map.setups:
+        raises = _overlaps(p.start, p.end, s.raise_start, s.raise_end)
+        answered = p.start <= s.answer_start and s.answer_end <= p.end
+        if raises and not answered:
+            found.append(
+                Problem(
+                    "unanswered_setup",
+                    f"plays setup '{s.summary}' (sentences {s.raise_start}-{s.raise_end}) "
+                    f"without its whole answer ({s.answer_start}-{s.answer_end})",
+                )
+            )
+    return found
+
+
 def rejection(
     p: Proposal,
     count: int,
@@ -53,26 +106,23 @@ def rejection(
     min_seconds: float,
     max_seconds: float,
 ) -> str | None:
-    """Why the candidate fails, or None. ``length`` is after cut points (None if the
-    indices are invalid)."""
-    if not 0 <= p.start <= p.end < count:
-        return f"sentence range {p.start}-{p.end} is reversed or outside 0-{count - 1}"
-    if length is not None and length < min_seconds:
-        return f"too short ({length:.1f} s; minimum {min_seconds:g} s)"
-    if length is not None and length > max_seconds:
-        return f"too long ({length:.1f} s; maximum {max_seconds:g} s)"
-    for e in sermon_map.excluded:
-        if _overlaps(p.start, p.end, e.start, e.end):
-            return f"overlaps excluded sentences {e.start}-{e.end} ({e.reason})"
-    for s in sermon_map.setups:
-        raises = _overlaps(p.start, p.end, s.raise_start, s.raise_end)
-        answered = p.start <= s.answer_start and s.answer_end <= p.end
-        if raises and not answered:
-            return (
-                f"plays setup '{s.summary}' (sentences {s.raise_start}-{s.raise_end}) "
-                f"without its whole answer ({s.answer_start}-{s.answer_end})"
-            )
-    return None
+    """Why the candidate fails (the first problem), or None."""
+    found = problems(p, count, sermon_map, length, min_seconds, max_seconds)
+    return found[0].message if found else None
+
+
+def with_answers(start: int, end: int, sermon_map: SermonMap) -> tuple[int, int]:
+    """Widen a range to take in the answer to every setup it raises, and so on until
+    nothing more is needed."""
+    changed = True
+    while changed:
+        changed = False
+        for s in sermon_map.setups:
+            if _overlaps(start, end, s.raise_start, s.raise_end):
+                lo, hi = min(start, s.answer_start), max(end, s.answer_end)
+                if (lo, hi) != (start, end):
+                    start, end, changed = lo, hi, True
+    return start, end
 
 
 def _words(text: str) -> list[str]:
