@@ -66,3 +66,16 @@ def approved_of_sermon(session: Session, sermon_id: int) -> tuple[Sermon, list[C
     except LookupError:
         raise not_found("Sermon") from None
     return board.sermon, approved_clips(board)
+
+
+def model_problem(error: str) -> bool:
+    """Does this error mean the model itself isn't set up or reachable?"""
+    words = (
+        "credentials",
+        "sign in",
+        "couldn't be reached",
+        "not installed",
+        "no model",
+        "api key",
+    )
+    return any(w in error.lower() for w in words)

@@ -31,8 +31,9 @@ NOT_FOR_THIS = "A cold read is for a clip you made or moved. The finder has read
 
 
 def can_reread(c: CandidateRow) -> bool:
-    """A clip a person made, or one whose range a person changed."""
-    return c.made_by == "person" or c.edited_start_index is not None
+    """A clip a person made, or one whose range a person changed, that has its times. The
+    one rule for the button and for the route."""
+    return (c.made_by == "person" or c.edited_start_index is not None) and c.start_time is not None
 
 
 def reread_of(c: CandidateRow) -> dict[str, Any] | None:
@@ -57,7 +58,8 @@ def reread(
 ) -> bool:
     """Read the clip as a first-time listener and check that it fits the sermon, then keep
     the result with the range it was made for. False when the clip's range changed while
-    the model was answering: nothing is kept. The model is called with no lock held."""
+    the model was answering: the read is still kept, but with its own range, so it shows
+    only if the clip comes back to that range. The model is called with no lock held."""
     with editing(session, candidate_id) as c:  # a fresh read, under the lock
         if not can_reread(c):
             raise ReviewError(NOT_FOR_THIS)
@@ -74,8 +76,9 @@ def reread(
     fits = consistency(provider, prompts, read.gist, sermon_map, proposal, sentences, usage, raw)
 
     with editing(session, candidate_id) as c:
-        if current_range(c) != (start, end):
-            return False
+        changed = current_range(c) != (start, end)
+        if changed and reread_of(c) is not None:
+            return False  # the clip has a read for its words now; this one would replace it
         c.reread = {
             "range": [start, end],
             "provider": provider.name,
@@ -89,4 +92,4 @@ def reread(
             "consistent": fits.consistent,
             "consistency_reason": fits.reason,
         }
-    return True
+    return not changed

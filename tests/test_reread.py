@@ -268,7 +268,7 @@ def test_the_finders_read_is_labelled_on_a_nudged_clip(
     assert "what a first-time listener hears" in c.post(f"/candidates/{cid}/reset").text
 
 
-def test_a_clip_nudged_while_the_model_answers_keeps_nothing(
+def test_a_clip_nudged_while_the_model_answers_keeps_the_read_but_does_not_show_it(
     settings: Settings, app: tuple[TestClient, int, int], provider: Reader
 ) -> None:
     c, sermon_id, run_id = app
@@ -281,8 +281,39 @@ def test_a_clip_nudged_while_the_model_answers_keeps_nothing(
     page = wait(c, cid)
     assert "The clip changed while it was being read. Get another cold read." in page
     assert HEARD not in page and "Get a cold read" in page
-    assert stored(settings, cid).reread is None
+    assert stored(settings, cid).reread["range"] == [27, 32]  # type: ignore[index]
     assert provider.closed == 1
+    # A card drawn before the next poll still tells how it ended.
+    assert "The clip changed while it was being read." in c.get(f"/sermons/{sermon_id}").text
+    # Reset: the clip is as it was read, so the result shows, and the message goes.
+    card = c.post(f"/candidates/{cid}/reset").text
+    assert f"A first-time listener hears: {HEARD}" in card
+    assert "The clip changed while it was being read." not in card
+    assert "Read it again" in card
+
+
+def test_a_late_read_does_not_replace_one_that_fits_the_clip(
+    settings: Settings, app: tuple[TestClient, int, int], provider: Reader
+) -> None:
+    c, sermon_id, run_id = app
+    cid = own(c, settings, sermon_id, run_id)
+    c.post(f"/candidates/{cid}/cold-read")
+    wait(c, cid)  # a read of 27-32 is kept
+    nudge(c, cid)
+    provider.answers = read_answers(gist="A late gist.")
+    provider.gate = threading.Event()
+    provider.waiting.clear()
+    c.post(f"/candidates/{cid}/cold-read")  # of 27-33
+    assert provider.waiting.wait(10)
+    c.post(f"/candidates/{cid}/reset")  # back to 27-32, which has its read
+    provider.gate.set()
+    page = wait(c, cid)
+    assert "A late gist." not in page and f"A first-time listener hears: {HEARD}" in page
+    assert (
+        _job(c, cid).message == "The clip changed while it was being read. Get another cold read."
+    )
+    assert stored(settings, cid).reread["gist"] == HEARD  # type: ignore[index]
+    assert f"A first-time listener hears: {HEARD}" in c.post(f"/candidates/{cid}/reset").text
 
 
 def test_a_clip_removed_while_the_model_answers_ends_the_job(
@@ -344,6 +375,33 @@ def test_no_model_ready_links_to_the_models_page(
     page = wait(c, cid)
     assert "No model is ready to read the clip: Sign in first." in page
     assert 'href="/settings/models"' in page and "Get a cold read" in page
+
+
+def test_a_model_that_fails_at_the_first_call_links_to_the_models_page(
+    settings: Settings, app: tuple[TestClient, int, int], provider: Reader
+) -> None:
+    c, sermon_id, run_id = app
+
+    def down(request: LLMRequest) -> Completion:
+        raise LLMError("Claude credentials are missing. Sign in first.")
+
+    provider.complete = down  # type: ignore[method-assign]
+    cid = own(c, settings, sermon_id, run_id)
+    c.post(f"/candidates/{cid}/cold-read")
+    page = wait(c, cid)
+    assert "Claude credentials are missing." in page
+    assert 'href="/settings/models"' in page and "Get a cold read" in page
+    assert provider.closed == 1 and stored(settings, cid).reread is None
+
+
+def test_an_answer_that_is_only_unusable_does_not_blame_the_model_setup(
+    settings: Settings, app: tuple[TestClient, int, int], provider: Reader
+) -> None:
+    c, sermon_id, run_id = app
+    provider.answers = {"coldread": ["no", "no"], "consistency": ["x"]}
+    cid = own(c, settings, sermon_id, run_id)
+    c.post(f"/candidates/{cid}/cold-read")
+    assert 'href="/settings/models"' not in wait(c, cid)
 
 
 # --- one model job at a time ------------------------------------------------------------
@@ -428,10 +486,11 @@ def test_an_untouched_finder_clip_has_no_button_and_the_route_refuses(
     card = c.get(f"/sermons/{sermon_id}").text.split(f'id="cand-{cid}"')[1].split("</article>")[0]
     assert f"reread-{cid}" not in card and "Get a cold read" not in card
     assert c.post(f"/candidates/{cid}/cold-read").status_code == 409
-    assert c.get(f"/candidates/{cid}/cold-read").status_code == 409
+    section = c.get(f"/candidates/{cid}/cold-read")  # stops any polling: no job, no button
+    assert section.status_code == 200 and "Get a cold read" not in section.text
     assert provider.asked == []
     assert c.post("/candidates/999999/cold-read").status_code == 404
-    assert c.get("/candidates/999999/cold-read").status_code == 404
+    assert c.get("/candidates/999999/cold-read").text.strip() == '<div id="reread-999999"></div>'
     assert f'id="reread-{cid}"' in nudge(c, cid)
     c.post(f"/candidates/{cid}/reset")
     assert f'id="reread-{cid}"' not in c.get(f"/sermons/{sermon_id}").text
@@ -453,7 +512,7 @@ def test_the_claude_line_follows_the_setting_only(
 ) -> None:
     c, sermon_id, run_id = app
     own(c, settings, sermon_id, run_id)
-    line = "Claude reads this clip's text at Anthropic."
+    line = "Claude reads this clip, the sermon's main idea and the part around it at Anthropic."
     page = html.unescape(c.get(f"/sermons/{sermon_id}").text)
     assert "Get a cold read" in page and line in page
     local = settings_from_dict(
@@ -461,15 +520,115 @@ def test_the_claude_line_follows_the_setting_only(
         base_dir=tmp_path,
     )
     page = html.unescape(client(local).get(f"/sermons/{sermon_id}").text)
-    assert "Get a cold read" in page and line not in page
+    assert "Get a cold read" in page and "at Anthropic" not in page
 
 
-def test_removing_a_clip_leaves_no_job_to_find(
+def test_the_claude_line_says_what_the_two_requests_send(
+    settings: Settings, app: tuple[TestClient, int, int], provider: Reader
+) -> None:
+    c, sermon_id, run_id = app
+    cid = own(c, settings, sermon_id, run_id)
+    c.post(f"/candidates/{cid}/cold-read")
+    wait(c, cid)
+    read, fits = provider.asked
+    assert read.blocks == [f"<clip>\n{TEXT}\n</clip>"]
+    sermon_map = json.loads((FIXTURES / "map.json").read_text(encoding="utf-8"))
+    sentences = [s.text for s in synthetic_sentences()]
+    point = next(p for p in sermon_map["points"] if p["start"] <= 27 <= p["end"])
+    around = " ".join(sentences[point["start"] : point["end"] + 1])
+    assert fits.blocks == [
+        f"<gist>\n{HEARD}\n</gist>",
+        f"<big_idea>\n{sermon_map['big_idea']}\n</big_idea>",
+        f"<point>\n{point['label']}: {around}\n</point>",
+    ]  # the clip's gist, the main idea, and the part around it: nothing else of the sermon
+
+
+def test_the_button_offers_another_read_after_a_result(
+    settings: Settings, app: tuple[TestClient, int, int], provider: Reader
+) -> None:
+    c, sermon_id, run_id = app
+    cid = own(c, settings, sermon_id, run_id)
+    c.post(f"/candidates/{cid}/cold-read")
+    page = wait(c, cid)
+    assert "Read it again" in page and "Get a cold read" not in page
+    assert "Get a cold read" in nudge(c, cid)  # the result is hidden, so it is the first read
+
+
+def test_the_poll_answers_without_drawing_the_whole_card(
+    settings: Settings, app: tuple[TestClient, int, int], provider: Reader, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    c, sermon_id, run_id = app
+    cid = own(c, settings, sermon_id, run_id)
+    provider.gate = threading.Event()
+    c.post(f"/candidates/{cid}/cold-read")
+
+    def never(*a: object, **k: object) -> None:
+        raise AssertionError("the whole card was worked out")
+
+    monkeypatch.setattr("churchclips.web.cards.cards_for", never)
+    monkeypatch.setattr("churchclips.web.routes.common.sentences_of_run", never, raising=False)
+    assert "Working…" in c.get(f"/candidates/{cid}/cold-read").text
+    provider.gate.set()
+    assert "Read it again" in wait(c, cid)
+
+
+def test_the_poll_stops_when_the_clip_no_longer_qualifies_or_is_gone(
+    settings: Settings, app: tuple[TestClient, int, int], provider: Reader
+) -> None:
+    c, sermon_id, run_id = app
+    cid = finder_clip(settings)
+    nudge(c, cid)
+    provider.gate = threading.Event()
+    c.post(f"/candidates/{cid}/cold-read")
+    c.post(f"/candidates/{cid}/reset")  # in another tab
+    page = c.get(f"/candidates/{cid}/cold-read")
+    assert page.status_code == 200 and f'id="reread-{cid}"' in page.text
+    assert "hx-get" not in page.text and "Get a cold read" not in page.text
+    provider.gate.set()
+    mine = own(c, settings, sermon_id, run_id)
+    c.post(f"/candidates/{mine}/remove")
+    gone = c.get(f"/candidates/{mine}/cold-read")
+    assert gone.status_code == 200 and gone.text.strip() == f'<div id="reread-{mine}"></div>'
+    assert c.post(f"/candidates/{mine}/cold-read").status_code == 404
+
+
+def test_what_was_left_out_is_about_the_clip_as_it_was_found(
+    settings: Settings, app: tuple[TestClient, int, int]
+) -> None:
+    c, sermon_id, _ = app
+    cid = finder_clip(settings)
+    with database(settings) as session:
+        row = session.get(CandidateRow, cid)
+        assert row is not None
+        row.left_out = "a close copy of another clip"
+        session.commit()
+    assert "Left out: a close copy" in c.get(f"/sermons/{sermon_id}").text
+    card = nudge(c, cid, "end", -1)
+    assert "Left out as it was found: a close copy of another clip" in card
+    assert "Left out: a close" not in card
+
+
+def test_a_clip_without_times_has_no_button_and_the_route_refuses(
+    settings: Settings, app: tuple[TestClient, int, int], provider: Reader
+) -> None:
+    c, sermon_id, run_id = app
+    cid = own(c, settings, sermon_id, run_id)
+    with database(settings) as session:
+        row = session.get(CandidateRow, cid)
+        assert row is not None
+        row.start_time = None
+        session.commit()
+    assert "Get a cold read" not in c.get(f"/sermons/{sermon_id}").text
+    assert c.post(f"/candidates/{cid}/cold-read").status_code == 409
+    assert provider.asked == []
+
+
+def test_a_removed_clip_has_no_job_left_to_poll_and_cannot_be_read(
     settings: Settings, app: tuple[TestClient, int, int]
 ) -> None:
     c, sermon_id, run_id = app
     cid = own(c, settings, sermon_id, run_id)
     c.post(f"/candidates/{cid}/remove")
-    assert c.get(f"/candidates/{cid}/cold-read").status_code == 404
+    assert c.post(f"/candidates/{cid}/cold-read").status_code == 404
     with database(settings) as session, pytest.raises(ClipGone), editing(session, cid):
         pass

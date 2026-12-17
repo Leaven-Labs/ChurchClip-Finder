@@ -334,6 +334,11 @@ table.list td:last-child { text-align: right; white-space: nowrap; }
 #trouble p { margin: 0; }
 #trouble button { flex: none; }
 
+/* Cold read of a clip a person made or nudged: set apart like the vertical section */
+.reread { margin-top: .8rem; border-top: 1px solid var(--line); padding-top: .6rem; }
+.candidate .reread p, .candidate .reread .scores, .candidate .reread .job { font-size: 14px; margin: .35rem 0; }
+.candidate .reread .actions { margin-top: .5rem; }
+
 /* Vertical clips */
 .vertical { margin-top: .8rem; border-top: 1px solid var(--line); padding-top: .6rem; }
 .framing { position: relative; margin: .5rem 0; border-radius: 10px; overflow: hidden; background: #000; }

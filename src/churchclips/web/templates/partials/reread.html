@@ -1,24 +1,26 @@
 {# The cold read of a clip a person made or nudged. Never inside a form: it swaps itself.
-   Needs c and card; reread_job is the job to show (running, or failed); notice is a line to say. #}
+   Needs c and reading (none: the clip can't be read, so the section is empty); notice is a line to say. #}
 {% set edited = c.edited_start_index is not none %}
-<div id="reread-{{ c.id }}" class="reread">
+<div id="reread-{{ c.id }}"{% if reading %} class="reread"{% endif %}>
+{% if reading %}
   {% if edited and c.scores %}<p class="scores">Cold read of the clip as it was found: stands alone {{ c.scores.standalone }}/5 · hook {{ c.scores.hook }}/5 · payoff {{ c.scores.payoff }}/5{% if c.misread_risk and c.misread_risk != "none" %} · misread risk {{ c.misread_risk }}{% endif %}</p>{% endif %}
-  {% set r = card.reread %}
+  {% set r = reading.reread %}
   {% if r %}
   <p class="scores">Cold read: stands alone {{ r.standalone }}/5 · hook {{ r.hook }}/5 · payoff {{ r.payoff }}/5</p>
   <p class="small">A first-time listener hears: {{ r.gist }}</p>
   {% if r.misread_risk == "high" %}<p class="notice no">Could be taken the wrong way: {{ r.misread_reason }}</p>{% endif %}
   {% if r.consistent is false %}<p class="notice no">May not match what the sermon says: {{ r.consistency_reason }}</p>{% endif %}
   {% endif %}
-  {% if reread_job %}
-  {% set job = reread_job %}
+  {% if reading.job %}
+  {% set job = reading.job %}
   {% with poll_url = "/candidates/" ~ c.id ~ "/cold-read", poll_target = "#reread-" ~ c.id %}{% include "partials/job.html" %}{% endwith %}
   {% endif %}
   {% if notice %}<p class="notice no">{{ notice }}</p>{% endif %}
-  {% if not (reread_job and reread_job.status == "running") %}
+  {% if not (reading.job and reading.job.status == "running") %}
   <p class="actions">
-    <button hx-post="/candidates/{{ c.id }}/cold-read" hx-target="#reread-{{ c.id }}" hx-swap="outerHTML">Get a cold read</button>
-    {% if card.claude %}<span class="small muted">Claude reads this clip's text at Anthropic.</span>{% endif %}
+    <button hx-post="/candidates/{{ c.id }}/cold-read" hx-target="#reread-{{ c.id }}" hx-swap="outerHTML">{{ "Read it again" if r else "Get a cold read" }}</button>
+    {% if reading.claude %}<span class="muted">Claude reads this clip, the sermon's main idea and the part around it at Anthropic.</span>{% endif %}
   </p>
   {% endif %}
+{% endif %}
 </div>

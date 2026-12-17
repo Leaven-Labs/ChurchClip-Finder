@@ -17,7 +17,7 @@
   {% if error %}<p class="notice no">{{ error }}</p>{% endif %}
   {% if c.override %}<p class="notice" title="{{ c.override | map(attribute="message") | join("; ") }}">Approved anyway: {{ card.accepted | join("; ") }}</p>{% endif %}
   {% for r in card.notices %}<p class="notice no" title="{{ r.title }}">{{ r.text }}</p>{% endfor %}
-  {% if c.left_out and not card.problems %}<p class="small muted">Left out: {{ c.left_out }}</p>{% endif %}
+  {% if c.left_out and not card.problems %}<p class="small muted">Left out{% if edited %} as it was found{% endif %}: {{ c.left_out }}</p>{% endif %}
   {% if c.decision_reason %}<p class="small muted">{{ c.decision_reason }}</p>{% endif %}
   {% if c.scores and not edited %}<p class="scores">Cold read: stands alone {{ c.scores.standalone }}/5 · hook {{ c.scores.hook }}/5 · payoff {{ c.scores.payoff }}/5{% if c.misread_risk and c.misread_risk != "none" %} · misread risk {{ c.misread_risk }}{% endif %}</p>{% endif %}
   {% for f in c.flags %}<span class="pill warn">{{ f }}</span>{% endfor %}
@@ -72,6 +72,6 @@
     {% endif %}
     {% if c.made_by == "person" %}<button class="mini danger" hx-post="/candidates/{{ c.id }}/remove" hx-target="closest .moment" hx-swap="outerHTML" hx-confirm="Remove this clip? Any captions you fixed on it go too. Files you've made stay.">Remove</button>{% endif %}
   </div>
-  {% if card.can_reread %}{% set reread_job = card.reread_job %}{% include "partials/reread.html" %}{% endif %}
+  {% if card.reading %}{% set reading = card.reading %}{% include "partials/reread.html" %}{% endif %}
   {% if card.vertical %}{% include "partials/vertical.html" %}{% endif %}
 </article>

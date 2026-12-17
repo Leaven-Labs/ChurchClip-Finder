@@ -96,9 +96,26 @@ def test_a_clip_is_made_from_the_transcript(session: Session, run: Run, settings
 def test_a_blank_title_uses_the_first_words(session: Session, run: Run, settings: Settings) -> None:
     c = make(session, run, 27, 32, "   ")
     assert 0 < len(c.title) <= 60
-    assert c.text.startswith(c.title)
-    assert c.text[len(c.title)] == " "  # cut at a whole word
-    assert c.title == "Sentence number 27 says something true. Sentence number 28"[: len(c.title)]
+    assert c.title.endswith("…")  # the clip is longer than the title
+    words = c.title.removesuffix("…")
+    assert c.text.startswith(words)
+    assert c.text[len(words)] == " "  # cut at a whole word
+
+
+def test_a_title_made_from_the_first_words_never_ends_in_a_comma() -> None:
+    from churchclips.review.own_clips import _first_words
+
+    text = "Let us pray for one another day. Lord, hear us now and always, amen."
+    assert _first_words(text) == "Let us pray for one another day. Lord, hear us now and…"
+    ends = (",", ";", ":", "-", "\u2013", "\u2014", " ")
+    for stop in ("day. Lord,", "day. Lord;", "day. Lord:", "day. Lord -"):
+        title = _first_words(f"Let us pray for one another {stop} hear us now and always, amen.")
+        assert not title.rstrip("…").endswith(ends)
+        assert len(title) <= 60
+    assert _first_words("Short one, and done,") == "Short one, and done"
+    assert _first_words("Short and done.") == "Short and done."
+    long_word = "x" * 80
+    assert _first_words(long_word) == "x" * 59 + "…"
 
 
 def test_the_same_checks_apply(session: Session, run: Run, settings: Settings) -> None:

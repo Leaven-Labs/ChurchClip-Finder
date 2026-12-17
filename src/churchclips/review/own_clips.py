@@ -27,6 +27,7 @@ from churchclips.review.service import (
 from churchclips.segment import Sentence
 
 TITLE_LIMIT = 60
+TRAILING = " ,;:-\u2013\u2014"  # a space, comma, semicolon, colon and dashes
 
 
 @dataclass(frozen=True)
@@ -82,15 +83,19 @@ def check_selection(
 
 
 def _first_words(text: str) -> str:
-    """The start of the text, up to the title limit and cut at a whole word."""
+    """The start of the text as a title: whole words, no more than the title limit. A title
+    cut short ends with "…" and still fits, and none ends in a comma or the like."""
     words = text.split()
+    if len(" ".join(words)) <= TITLE_LIMIT:
+        return " ".join(words).rstrip(TRAILING)
+    room = TITLE_LIMIT - 1  # for the "…"
     title = ""
     for word in words:
         joined = f"{title} {word}" if title else word
-        if len(joined) > TITLE_LIMIT:
+        if len(joined) > room:
             break
         title = joined
-    return title or text[:TITLE_LIMIT]
+    return (title or text[:room]).rstrip(TRAILING) + "…"
 
 
 def make_clip(

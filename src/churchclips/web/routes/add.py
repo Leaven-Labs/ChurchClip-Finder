@@ -14,7 +14,7 @@ from churchclips.web.app import templates
 from churchclips.web.jobs import Job, step
 from churchclips.web.model_choices import ModelChoice, choice_by_id, options_for, ready_choices
 from churchclips.web.model_status import status as model_status
-from churchclips.web.routes.common import not_found, session_for, settings_of
+from churchclips.web.routes.common import model_problem, not_found, session_for, settings_of
 
 router = APIRouter()
 TRANSCRIBE_SHARE = 0.4
@@ -98,24 +98,11 @@ def find_clips(  # type: ignore[no-untyped-def]
         if callable(close):
             close()
     if stored.error:
-        job.needs_model = _model_problem(stored.error)
+        job.needs_model = model_problem(stored.error)
         raise RuntimeError(f"The finder stopped: {stored.error}")
     shown = len(stored.finder_run.shown) if stored.finder_run else 0
     job.message = f"{name}: {shown} clips found."
     job.link_label = "Review the clips"
-
-
-def _model_problem(error: str) -> bool:
-    """Does this finder error mean the model itself isn't set up or reachable?"""
-    words = (
-        "credentials",
-        "sign in",
-        "couldn't be reached",
-        "not installed",
-        "no model",
-        "api key",
-    )
-    return any(w in error.lower() for w in words)
 
 
 def _run_again(request: Request, sermon_id: int, job: Job | None, **extra: object) -> HTMLResponse:

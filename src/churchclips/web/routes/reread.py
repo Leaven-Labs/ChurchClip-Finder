@@ -11,9 +11,9 @@ from churchclips.core.settings import Settings
 from churchclips.review.reread import CHANGED, NOT_FOR_THIS, can_reread, prompts_for, reread
 from churchclips.review.service import ClipGone, ReviewError
 from churchclips.web.app import templates
-from churchclips.web.cards import cards_for
+from churchclips.web.cards import reading_of
 from churchclips.web.jobs import MODEL_JOBS, Busy, Job, step
-from churchclips.web.routes.common import not_found, sentences_of_run, session_for
+from churchclips.web.routes.common import model_problem, not_found, sentences_of_run, session_for
 
 router = APIRouter()
 
@@ -49,6 +49,9 @@ def read_clip(settings: Settings, sessions, candidate_id: int, job: Job) -> None
         raise RuntimeError("That clip was removed while it was being read.") from None
     except ReviewError as exc:
         raise RuntimeError(str(exc)) from None
+    except LLMError as exc:  # no sign-in or no server shows only at the first call
+        job.needs_model = model_problem(str(exc))
+        raise
     finally:
         close = getattr(provider, "close", None)
         if callable(close):
@@ -58,31 +61,27 @@ def read_clip(settings: Settings, sessions, candidate_id: int, job: Job) -> None
 
 
 def _section(
-    request: Request, candidate_id: int, job: Job | None = None, notice: str | None = None
+    request: Request, candidate_id: int, *, notice: str | None = None, show_job: bool = True
 ) -> HTMLResponse:
-    """The clip's cold read section, as the database has it now. ``job`` is shown while it
-    runs or when it failed."""
+    """The clip's cold read section, as the database has it now. Only the clip's row is read,
+    because a running read is polled every second. A clip that can no longer be read, or is
+    gone, gets an empty section, which ends the polling."""
     with session_for(request) as session:
         c = session.get(CandidateRow, candidate_id)
+        reading = reading_of(request, c, show_job=show_job) if c is not None else None
         if c is None:
-            raise not_found("Candidate")
-        if not can_reread(c):
-            raise HTTPException(status_code=409, detail=NOT_FOR_THIS)
-        card = cards_for(request, session, [c])[c.id]
-        shown = job if job is not None and job.status in ("running", "failed") else None
+            return HTMLResponse(f'<div id="reread-{candidate_id}"></div>')
         return templates.TemplateResponse(
             request,
             "partials/reread.html",
-            {"c": c, "card": card, "reread_job": shown, "notice": notice},
+            {"c": c, "reading": reading, "notice": notice},
         )
 
 
 @router.get("/candidates/{candidate_id}/cold-read", response_class=HTMLResponse)
 def cold_read_progress(request: Request, candidate_id: int) -> HTMLResponse:
     """What the section polls while the clip is being read, and shows how it ended."""
-    return _section(
-        request, candidate_id, request.app.state.jobs.find("coldread", str(candidate_id))
-    )
+    return _section(request, candidate_id)
 
 
 @router.post("/candidates/{candidate_id}/cold-read", response_class=HTMLResponse)
@@ -102,8 +101,8 @@ def cold_read(request: Request, candidate_id: int) -> HTMLResponse:
         read_clip(settings, sessions, candidate_id, job)
 
     try:
-        job = app.state.jobs.start("coldread", str(candidate_id), work, unless_running=MODEL_JOBS)
+        app.state.jobs.start("coldread", str(candidate_id), work, unless_running=MODEL_JOBS)
     except Busy as busy:
         notice = READING if busy.other.kind == "coldread" else SEARCHING
-        return _section(request, candidate_id, notice=notice)
-    return _section(request, candidate_id, job)
+        return _section(request, candidate_id, notice=notice, show_job=False)
+    return _section(request, candidate_id)

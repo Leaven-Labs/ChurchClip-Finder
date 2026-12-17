@@ -113,6 +113,20 @@ class Reason:
 
 
 @dataclass
+class Reading:
+    """What the cold read section of a clip shows. Worked out from the clip row, the jobs and
+    the setting alone, so the section can be answered every second while a read runs."""
+
+    reread: dict[str, Any] | None
+    """The cold read made for the clip's current words, if there is one."""
+    job: Job | None
+    """The read being made, or the last one if it failed and the clip has no read now."""
+    claude: bool
+    """Settings use Claude, so text goes to Anthropic. From the setting only: cards are
+    drawn often, and a status check can take seconds."""
+
+
+@dataclass
 class Card:
     problems: list[Problem]
     blocked: bool  # a problem a person may not accept: a missing answer or a bad range
@@ -125,15 +139,8 @@ class Card:
     """What an approved-anyway clip accepted, in plain words where it can be."""
     answer_length: str | None
     """What Include the answer would make the clip, when it is offered."""
-    can_reread: bool = False
-    """The clip is a person's, or nudged: it can be given a cold read."""
-    reread: dict[str, Any] | None = None
-    """The cold read made for the clip's current words, if there is one."""
-    reread_job: Job | None = None
-    """The cold read being made now."""
-    claude: bool = False
-    """Settings use Claude, so the text goes to Anthropic. From the setting only: cards are
-    drawn often, and a status check can take seconds."""
+    reading: Reading | None = None
+    """The cold read section; none for a clip that can't be read."""
 
 
 def _worth_showing(c: CandidateRow, p: Problem) -> bool:
@@ -146,9 +153,16 @@ def _worth_showing(c: CandidateRow, p: Problem) -> bool:
     return not (c.status == "approved" and p.code in ("too_short", "too_long"))
 
 
-def _running_read(request: Request, candidate_id: int) -> Job | None:
-    job = request.app.state.jobs.find("coldread", str(candidate_id))
-    return job if job is not None and job.status == "running" else None
+def reading_of(request: Request, c: CandidateRow, *, show_job: bool = True) -> Reading | None:
+    """The cold read section for a clip, or None when it can't be read. A job shows while it
+    runs, and after it failed until another starts or the clip's own read fits again."""
+    if not can_reread(c):
+        return None
+    shown = reread_of(c)
+    job = request.app.state.jobs.find("coldread", str(c.id)) if show_job else None
+    if job is not None and not (job.status == "running" or (job.status == "failed" and not shown)):
+        job = None
+    return Reading(shown, job, settings_of(request).llm.provider == "anthropic")
 
 
 def cards_for(
@@ -159,8 +173,7 @@ def cards_for(
     which is the file number the render job gives them."""
     from churchclips.web.routes.vertical import vertical_context
 
-    settings = settings_of(request)
-    clips = settings.clips
+    clips = settings_of(request).clips
     by_run: dict[int, list[CandidateRow]] = {}
     for c in candidates:
         by_run.setdefault(c.run_id, []).append(c)
@@ -196,10 +209,7 @@ def cards_for(
                 notices=[r for r, p in zip(reasons, found, strict=True) if _worth_showing(c, p)],
                 accepted=[plain.get(o["message"], o["message"]) for o in c.override or []],
                 answer_length=answer,
-                can_reread=can_reread(c) and c.start_time is not None,
-                reread=reread_of(c),
-                reread_job=_running_read(request, c.id),
-                claude=settings.llm.provider == "anthropic",
+                reading=reading_of(request, c),
             )
     return cards
 
