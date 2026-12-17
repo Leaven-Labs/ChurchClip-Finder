@@ -5,21 +5,22 @@ from __future__ import annotations
 import contextlib
 import re
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from churchclips.core.models import Run
+from churchclips.core.models import CandidateRow, Run, Sermon
 from churchclips.export.cutlist import clip_filename, slug, to_csv, to_json
 from churchclips.export.encoders import h264_args
-from churchclips.review.service import approved
 
 
 class RenderError(RuntimeError):
     pass
 
 
-def export_dir(data_dir: Path, run: Run) -> Path:
-    return data_dir / "exports" / f"{slug(run.sermon.title)}-run{run.id}"
+def export_dir(data_dir: Path, sermon: Sermon, run: Run | None = None) -> Path:
+    """The sermon's export folder, or that of one run (``--run`` on the command line)."""
+    tail = f"run{run.id}" if run else str(sermon.id)
+    return data_dir / "exports" / f"{slug(sermon.title)}-{tail}"
 
 
 def render_clip(ffmpeg: Path, source: Path, start: float, end: float, dest: Path) -> Path:
@@ -48,23 +49,24 @@ def render_clip(ffmpeg: Path, source: Path, start: float, end: float, dest: Path
     return dest
 
 
-def export_run(
-    run: Run,
+def export_clips(
+    sermon: Sermon,
+    clips: Sequence[CandidateRow],
     out_dir: Path,
     ffmpeg: Path | None = None,
     progress: Callable[[int, int, str], None] | None = None,
 ) -> list[Path]:
-    """Write the cut list (JSON, CSV) and, with ffmpeg, one MP4 per approved clip."""
-    clips = approved(run)
+    """Write the cut list (JSON, CSV) and, with ffmpeg, one MP4 per approved clip. The clips
+    are numbered in the order given."""
     if not clips:
         raise RenderError("No approved clips to export.")
     out_dir.mkdir(parents=True, exist_ok=True)
     written = [out_dir / "clips.json", out_dir / "clips.csv"]
-    written[0].write_text(to_json(run), encoding="utf-8")
-    written[1].write_text(to_csv(run), encoding="utf-8", newline="")
+    written[0].write_text(to_json(sermon, clips), encoding="utf-8")
+    written[1].write_text(to_csv(clips), encoding="utf-8", newline="")
     if ffmpeg is None:
         return written
-    source = Path(run.sermon.source_path)
+    source = Path(sermon.source_path)
     if not source.is_file():
         raise RenderError(f"The original video is no longer at {source}.")
     for n, c in enumerate(clips, start=1):

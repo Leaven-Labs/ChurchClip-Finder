@@ -23,6 +23,7 @@ from churchclips.finder.llm_finder import LLMFinder
 from churchclips.finder.service import run_and_store
 from churchclips.finder.validators import OVERRIDABLE
 from churchclips.web.app import create_app
+from tests.board_fixture import add_run
 from tests.finder_fixture import recorded, synthetic_sentences
 
 VIDEO = bytes(range(256)) * 400  # stands in for a video file: only bytes are served
@@ -170,7 +171,7 @@ def test_cross_site_posts_are_refused(settings: Settings, tmp_path: Path) -> Non
 
 
 def test_sermon_list_and_review_page(settings: Settings, tmp_path: Path) -> None:
-    sermon_id, run_id = seed(settings, tmp_path)
+    sermon_id, _ = seed(settings, tmp_path)
     c = client(settings)
     listing = c.get("/sermons").text
     assert "Synthetic sermon" in listing and f'href="/sermons/{sermon_id}"' in listing
@@ -186,7 +187,7 @@ def test_sermon_list_and_review_page(settings: Settings, tmp_path: Path) -> None
     assert "7 other candidates" in page
     assert "without its whole answer" in page
     assert f'src="/media/sermons/{sermon_id}/video"' in page
-    assert f"/runs/{run_id}/clips.csv" in page
+    assert f"/sermons/{sermon_id}/clips.csv" in page
     assert 'data-start="22.75"' in page  # cut point from the transcript
 
 
@@ -226,7 +227,7 @@ def test_changed_or_missing_video_is_refused(settings: Settings, tmp_path: Path)
 
 
 def test_approve_reject_and_undo(settings: Settings, tmp_path: Path) -> None:
-    seed(settings, tmp_path)
+    sermon_id, _ = seed(settings, tmp_path)
     cid = candidate_id(settings, 4, 9)
     c = client(settings)
     response = c.post(f"/candidates/{cid}/decide", data={"action": "approve"})
@@ -234,8 +235,7 @@ def test_approve_reject_and_undo(settings: Settings, tmp_path: Path) -> None:
     assert "Approved" in card and "<html" not in card
     assert response.headers["HX-Trigger"] == "decided"
     assert candidate(settings, cid).status == "approved"
-    run_id = candidate(settings, cid).run_id
-    panel = c.get(f"/runs/{run_id}/export-panel").text
+    panel = c.get(f"/sermons/{sermon_id}/export-panel").text
     assert "1 approved" in panel and 'hx-trigger="decided from:body"' in panel
 
     c.post(f"/candidates/{cid}/decide", data={"action": "undo"})
@@ -441,13 +441,30 @@ def approve(settings: Settings, *ranges: tuple[int, int]) -> None:
         c.post(f"/candidates/{candidate_id(settings, *r)}/decide", data={"action": "approve"})
 
 
+def second_run(settings: Settings, *clips: tuple[int, int, int | None, str]) -> int:
+    """A second finished run on the seeded sermon, with hand-made clips. Returns its id."""
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine).begin() as session:
+            sermon = session.scalars(select(Sermon)).one()
+            return add_run(session, sermon, list(clips), model="second").id
+    finally:
+        engine.dispose()
+
+
 def test_cut_list_json_and_csv(settings: Settings, tmp_path: Path) -> None:
-    _, run_id = seed(settings, tmp_path)
+    sermon_id, run_id = seed(settings, tmp_path)
     approve(settings, (56, 59), (4, 9))
     c = client(settings)
-    data = c.get(f"/runs/{run_id}/clips.json")
+    data = c.get(f"/sermons/{sermon_id}/clips.json")
+    assert "synthetic-sermon-clips.json" in data.headers["content-disposition"]
     assert "attachment" in data.headers["content-disposition"]
-    clips = json.loads(data.text)["clips"]
+    body = json.loads(data.text)
+    assert "run" not in body and "model" not in body
+    clips = body["clips"]
+    assert {x["run"] for x in clips} == {run_id} and {x["model"] for x in clips} == {
+        "recorded-model"
+    }
     assert [(x["number"], x["first_sentence"], x["last_sentence"]) for x in clips] == [
         (1, 4, 9),
         (2, 56, 59),
@@ -456,9 +473,46 @@ def test_cut_list_json_and_csv(settings: Settings, tmp_path: Path) -> None:
     assert first["start"] == "00:00:22.8" and first["title"] == "The lighthouse keeper"
     assert first["file"] == "01-the-lighthouse-keeper.mp4"
     assert first["text"].startswith("Have you ever met a lighthouse keeper?")
-    rows = list(csv.DictReader(io.StringIO(c.get(f"/runs/{run_id}/clips.csv").text)))
+    sheet = c.get(f"/sermons/{sermon_id}/clips.csv")
+    assert "synthetic-sermon-clips.csv" in sheet.headers["content-disposition"]
+    rows = list(csv.DictReader(io.StringIO(sheet.text)))
     assert [r["number"] for r in rows] == ["1", "2"]
     assert rows[1]["kind"] == "closing"
+    assert list(rows[0])[-2:] == ["run", "model"]
+
+
+def test_cut_list_combines_runs(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, first = seed(settings, tmp_path)
+    second = second_run(settings, (20, 24, 1, "approved"))
+    approve(settings, (56, 59), (4, 9))
+    c = client(settings)
+    clips = json.loads(c.get(f"/sermons/{sermon_id}/clips.json").text)["clips"]
+    assert [(x["number"], x["first_sentence"], x["run"], x["model"]) for x in clips] == [
+        (1, 4, first, "recorded-model"),
+        (2, 20, second, "second"),
+        (3, 56, first, "recorded-model"),
+    ]
+    assert clips[1]["file"] == "02-clip-20-24.mp4"
+    rows = list(csv.DictReader(io.StringIO(c.get(f"/sermons/{sermon_id}/clips.csv").text)))
+    assert [(r["number"], r["run"], r["model"]) for r in rows][1] == ("2", str(second), "second")
+
+
+def test_nothing_to_download_without_a_finished_run(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, run_id = seed(settings, tmp_path)
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine).begin() as session:
+            session.get(Run, run_id).status = "failed"  # type: ignore[union-attr]
+    finally:
+        engine.dispose()
+    c = client(settings)
+    for name in ("clips.json", "clips.csv"):
+        r = c.get(f"/sermons/{sermon_id}/{name}")
+        assert r.status_code == 409 and "No approved clips" in r.text
+        assert c.get(f"/sermons/999/{name}").status_code == 404
+    assert "0 approved" in c.get(f"/sermons/{sermon_id}/export-panel").text
+    assert c.get("/sermons/999/export-panel").status_code == 404
+    assert c.post("/sermons/999/export").status_code == 404
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not on PATH")
@@ -490,7 +544,8 @@ def test_render_clip_is_frame_accurate(tmp_path: Path) -> None:
 def test_mp4_export_job(
     settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _, run_id = seed(settings, tmp_path)
+    sermon_id, run_id = seed(settings, tmp_path)
+    second_run(settings, (20, 24, 1, "approved"))
     approve(settings, (4, 9))
     cuts: list[tuple[float, float, str]] = []
 
@@ -502,7 +557,7 @@ def test_mp4_export_job(
     monkeypatch.setattr("churchclips.export.render.render_clip", fake_render)
     monkeypatch.setattr("churchclips.web.routes.export.find_ffmpeg", lambda s: Path("ffmpeg"))
     c = client(settings)
-    started = c.post(f"/runs/{run_id}/export").text
+    started = c.post(f"/sermons/{sermon_id}/export").text
     job_id = int(started.split("/jobs/")[1].split('"')[0]) if "/jobs/" in started else None
     import time
 
@@ -511,28 +566,33 @@ def test_mp4_export_job(
             break
         time.sleep(0.05)
     final = c.get(f"/jobs/{job_id}").text if job_id else started
-    assert "1 clips and the cut list" in final
-    assert cuts == [(pytest.approx(22.75), pytest.approx(55.75), "01-the-lighthouse-keeper.mp4")]
-    out = settings.paths.data_dir / "exports" / f"synthetic-sermon-run{run_id}"
+    assert "2 clips and the cut list" in final
+    assert cuts == [
+        (pytest.approx(22.75), pytest.approx(55.75), "01-the-lighthouse-keeper.mp4"),
+        (pytest.approx(111.0), pytest.approx(138.0), "02-clip-20-24.mp4"),
+    ]
+    out = settings.paths.data_dir / "exports" / f"synthetic-sermon-{sermon_id}"
     assert {p.name for p in out.iterdir()} == {
         "clips.json",
         "clips.csv",
         "01-the-lighthouse-keeper.mp4",
+        "02-clip-20-24.mp4",
     }
+    assert not (settings.paths.data_dir / "exports" / f"synthetic-sermon-run{run_id}").exists()
 
 
 def test_export_with_nothing_approved_fails_clearly(
     settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from churchclips.export.render import RenderError, export_run
+    from churchclips.export.render import RenderError, export_clips
 
-    _, run_id = seed(settings, tmp_path)
+    sermon_id, _ = seed(settings, tmp_path)
     engine = make_engine(settings)
     try:
         with make_session_factory(engine)() as session:
-            run = session.get(Run, run_id)
+            sermon = session.get(Sermon, sermon_id)
             with pytest.raises(RenderError, match="No approved clips"):
-                export_run(run, tmp_path / "out")
+                export_clips(sermon, [], tmp_path / "out")
     finally:
         engine.dispose()
 
@@ -550,6 +610,31 @@ def test_cli_export_cut_list(settings: Settings, tmp_path: Path) -> None:
     result = runner.invoke(app, ["export", "ab" * 6, "--out", str(tmp_path / "cut")])
     assert result.exit_code == 0, result.output
     assert sorted(p.name for p in (tmp_path / "cut").iterdir()) == ["clips.csv", "clips.json"]
+
+
+def test_cli_export_combines_runs_or_takes_one(settings: Settings, tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    from churchclips.cli import app
+
+    sermon_id, first = seed(settings, tmp_path)
+    second = second_run(settings, (20, 24, 1, "approved"))
+    approve(settings, (4, 9))
+    runner = CliRunner()
+    exports = settings.paths.data_dir / "exports"
+
+    both = runner.invoke(app, ["export", "ab" * 6])
+    assert both.exit_code == 0, both.output
+    clips = json.loads((exports / f"synthetic-sermon-{sermon_id}" / "clips.json").read_text())
+    assert [(x["run"], x["number"]) for x in clips["clips"]] == [(first, 1), (second, 2)]
+
+    one = runner.invoke(app, ["export", "ab" * 6, "--run", str(second)])
+    assert one.exit_code == 0, one.output
+    clips = json.loads((exports / f"synthetic-sermon-run{second}" / "clips.json").read_text())
+    assert [(x["run"], x["number"]) for x in clips["clips"]] == [(second, 1)]
+
+    unknown = runner.invoke(app, ["export", "ab" * 6, "--run", "999"])
+    assert unknown.exit_code == 1 and "no such finished run" in unknown.output.lower()
 
 
 def test_home_is_add_a_sermon(settings: Settings) -> None:

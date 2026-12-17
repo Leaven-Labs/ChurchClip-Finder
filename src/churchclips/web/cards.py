@@ -12,9 +12,9 @@ from sqlalchemy.orm import Session
 
 from churchclips.core.models import CandidateRow, Run
 from churchclips.finder.validators import OVERRIDABLE, Problem
-from churchclips.review.service import REJECT_REASONS, approved, problems_now, sermon_map_of
+from churchclips.review.service import REJECT_REASONS, problems_now, sermon_map_of
 from churchclips.web.app import templates
-from churchclips.web.routes.common import sentences_of_run, settings_of
+from churchclips.web.routes.common import approved_of_sermon, sentences_of_run, settings_of
 
 
 @dataclass
@@ -28,7 +28,8 @@ def cards_for(
     request: Request, session: Session, candidates: Iterable[CandidateRow]
 ) -> dict[int, Card]:
     """A card for each candidate, by candidate id. Each run's sentences and sermon map are
-    loaded once, and approved clips get the file number the render job will give them."""
+    loaded once, and approved clips get their place among the whole sermon's approved clips,
+    which is the file number the render job gives them."""
     from churchclips.web.routes.vertical import vertical_context
 
     clips = settings_of(request).clips
@@ -36,11 +37,17 @@ def cards_for(
     for c in candidates:
         by_run.setdefault(c.run_id, []).append(c)
     cards: dict[int, Card] = {}
+    numbers_by_sermon: dict[int, dict[int, int]] = {}  # file numbers, once per sermon
     for group in by_run.values():
         run: Run = group[0].run
         sentences = sentences_of_run(session, run)
         sermon_map = sermon_map_of(run)
-        numbers = {a.id: n for n, a in enumerate(approved(run), start=1)}
+        if run.sermon_id not in numbers_by_sermon:
+            clips_of_sermon = approved_of_sermon(session, run.sermon_id)[1]
+            numbers_by_sermon[run.sermon_id] = {
+                a.id: n for n, a in enumerate(clips_of_sermon, start=1)
+            }
+        numbers = numbers_by_sermon[run.sermon_id]
         for c in group:
             found = problems_now(c, sentences, clips, sermon_map)
             cards[c.id] = Card(

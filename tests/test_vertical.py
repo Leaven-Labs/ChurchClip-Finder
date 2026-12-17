@@ -24,7 +24,7 @@ from churchclips.vertical.captions import (
 from churchclips.vertical.framing import OUT_H, OUT_W, crop_for
 from churchclips.vertical.render import VerticalClip, build_command, render_vertical
 from churchclips.web.app import create_app
-from tests.test_web import candidate, candidate_id, seed
+from tests.test_web import candidate, candidate_id, second_run, seed
 
 FFMPEG = shutil.which("ffmpeg")
 
@@ -286,8 +286,9 @@ def test_only_decisions_refresh_the_export_panel(settings: Settings, tmp_path: P
 def test_vertical_render_job(
     settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _, run_id = seed(settings, tmp_path)
+    sermon_id, _ = seed(settings, tmp_path)
     words_for_seeded(settings)
+    second_run(settings, (1, 2, 1, "approved"))  # a clip of another run, earlier in the sermon
     cid = candidate_id(settings, 4, 9)
     c = client(settings)
     c.post(f"/candidates/{cid}/decide", data={"action": "approve"})
@@ -301,20 +302,25 @@ def test_vertical_render_job(
 
     monkeypatch.setattr("churchclips.web.routes.vertical.render_vertical", fake_render)
     monkeypatch.setattr("churchclips.web.routes.vertical.find_ffmpeg", lambda s: Path("ffmpeg"))
-    c.post(f"/runs/{run_id}/vertical")
+    c.post(f"/sermons/{sermon_id}/vertical")
     import time
 
     for _ in range(50):
-        if made:
+        if len(made) == 2:
             break
         time.sleep(0.05)
     time.sleep(0.1)
-    assert len(made) == 1
-    clip = made[0]
+    assert len(made) == 2
+    clip = made[1]
     assert clip.title == "The lighthouse keeper" and clip.crop_center == 0.5
     assert clip.words[0].text == "Have" and clip.words[0].start == pytest.approx(0.25)
-    out = settings.paths.data_dir / "exports" / f"synthetic-sermon-run{run_id}" / "vertical"
-    assert (out / "01-the-lighthouse-keeper.mp4").is_file()
+    out = settings.paths.data_dir / "exports" / f"synthetic-sermon-{sermon_id}" / "vertical"
+    # the other run's clip is first in the sermon, so this one is number 2, as in the cut list
+    assert (out / "02-the-lighthouse-keeper.mp4").is_file()
+    cut_list = json.loads(c.get(f"/sermons/{sermon_id}/clips.json").text)["clips"]
+    assert [x["file"] for x in cut_list][1] == "02-the-lighthouse-keeper.mp4"
+    card = c.post(f"/candidates/{cid}/vertical", data={"title": "The lighthouse keeper"}).text
+    assert "Made:" in card and "02-the-lighthouse-keeper.mp4" in card
 
 
 def test_settings_page_has_the_vertical_switches(settings: Settings) -> None:

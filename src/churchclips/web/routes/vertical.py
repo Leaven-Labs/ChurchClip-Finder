@@ -10,11 +10,10 @@ from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy.orm import Session
 
-from churchclips.core.models import CandidateRow, Run, Sermon
+from churchclips.core.models import CandidateRow, Sermon
 from churchclips.export.cutlist import clip_filename
 from churchclips.export.render import export_dir
 from churchclips.ingest import AudioError, find_ffmpeg
-from churchclips.review.service import approved
 from churchclips.vertical.captions import CaptionError, apply_corrections, parse_correction
 from churchclips.vertical.framing import window_fraction
 from churchclips.vertical.render import VerticalError, probe_size, render_vertical
@@ -30,7 +29,13 @@ from churchclips.vertical.tracking import Track
 from churchclips.web.app import templates
 from churchclips.web.cards import card_response
 from churchclips.web.jobs import Job
-from churchclips.web.routes.common import ffprobe_path, not_found, session_for, settings_of
+from churchclips.web.routes.common import (
+    approved_of_sermon,
+    ffprobe_path,
+    not_found,
+    session_for,
+    settings_of,
+)
 
 router = APIRouter()
 DEFAULT_WINDOW = (1080 * 9 / 16) / 1920  # a 16:9 source
@@ -60,7 +65,7 @@ def vertical_context(
         words, error = [], str(exc)
     jobs = request.app.state.jobs
     run = c.run
-    out = export_dir(settings_of(request).paths.data_dir, run) / "vertical"
+    out = export_dir(settings_of(request).paths.data_dir, run.sermon) / "vertical"
     done = out / clip_filename(position, c) if position else None
     follow = follows(c, settings_of(request).vertical.follow_preacher)
     preview = []
@@ -180,20 +185,25 @@ def _render_job(request: Request, candidate_ids: list[int], key: str) -> Job:
         ffprobe = ffprobe_path(ffmpeg)
         with sessions() as session:
             done = []
+            numbers: dict[int, dict[int, int]] = {}  # per sermon, once
             for n, cid in enumerate(candidate_ids):
                 c = session.get(CandidateRow, cid)
                 assert c is not None
-                order = [a.id for a in approved(c.run)]
-                if cid not in order:
+                sermon_id = c.run.sermon_id
+                if sermon_id not in numbers:
+                    clips = approved_of_sermon(session, sermon_id)[1]
+                    numbers[sermon_id] = {a.id: i for i, a in enumerate(clips, start=1)}
+                number = numbers[sermon_id].get(cid)
+                if number is None:
                     continue
                 job.progress, job.message = (
                     n / len(candidate_ids),
                     f"Clip {n + 1} of {len(candidate_ids)}",
                 )
                 dest = (
-                    export_dir(settings.paths.data_dir, c.run)
+                    export_dir(settings.paths.data_dir, c.run.sermon)
                     / "vertical"
-                    / clip_filename(order.index(cid) + 1, c)
+                    / clip_filename(number, c)
                 )
                 follow = settings.vertical.follow_preacher
                 clip = vertical_clip(session, c, follow, ffmpeg, ffprobe)
@@ -220,12 +230,9 @@ def render_one(request: Request, candidate_id: int) -> HTMLResponse:
     return templates.TemplateResponse(request, "partials/job.html", {"job": job})
 
 
-@router.post("/runs/{run_id}/vertical", response_class=HTMLResponse)
-def render_all(request: Request, run_id: int) -> HTMLResponse:
+@router.post("/sermons/{sermon_id}/vertical", response_class=HTMLResponse)
+def render_all(request: Request, sermon_id: int) -> HTMLResponse:
     with session_for(request) as session:
-        run = session.get(Run, run_id)
-        if run is None:
-            raise not_found("Run")
-        ids = [c.id for c in approved(run)]
-    job = _render_job(request, ids, f"run-{run_id}")
+        ids = [c.id for c in approved_of_sermon(session, sermon_id)[1]]
+    job = _render_job(request, ids, f"sermon-{sermon_id}")
     return templates.TemplateResponse(request, "partials/job.html", {"job": job})

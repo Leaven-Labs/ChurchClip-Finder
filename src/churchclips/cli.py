@@ -607,17 +607,19 @@ def export(
     vertical: Annotated[
         bool, typer.Option("--vertical", help="Also make a 9:16 clip per approved clip.")
     ] = False,
-    run: Annotated[int | None, typer.Option(help="Run id. Default: the latest one.")] = None,
+    run: Annotated[
+        int | None, typer.Option(help="Only this run's clips. Default: every finished run.")
+    ] = None,
     out: Annotated[
-        Path | None, typer.Option(help="Folder. Default: data/exports/<sermon>-run<id>.")
+        Path | None, typer.Option(help="Folder. Default: data/exports/<sermon>-<id>.")
     ] = None,
 ) -> None:
     """Export the approved clips: a cut list (JSON, CSV) and, with --mp4, the clips."""
     from churchclips.core.database import make_engine, make_session_factory, upgrade_database
     from churchclips.core.sermons import SermonNotFound, find_sermon
-    from churchclips.export.render import RenderError, export_dir, export_run
+    from churchclips.export.render import RenderError, export_clips, export_dir
     from churchclips.ingest import AudioError, find_ffmpeg
-    from churchclips.review.service import load_run
+    from churchclips.review.board import approved_clips, build_board
     from churchclips.vertical.captions import CaptionError
     from churchclips.vertical.render import VerticalError
 
@@ -631,11 +633,15 @@ def export(
             except SermonNotFound as exc:
                 typer.echo(str(exc), err=True)
                 raise typer.Exit(code=1) from exc
-            view = load_run(session, found.id, run)
-            if view.run is None:
+            board = build_board(session, found.id, run)
+            if board.run is None:
                 typer.echo("That sermon has no finished run.", err=True)
                 raise typer.Exit(code=1)
-            folder = out or export_dir(settings.paths.data_dir, view.run)
+            if run is not None and not board.only:
+                typer.echo(f"There is no such finished run: {run}.", err=True)
+                raise typer.Exit(code=1)
+            clips = approved_clips(board)
+            folder = out or export_dir(settings.paths.data_dir, found, board.run if run else None)
 
             def progress(done: int, total: int, name: str) -> None:
                 if done < total:
@@ -643,9 +649,9 @@ def export(
 
             try:
                 ffmpeg = find_ffmpeg(settings) if mp4 else None
-                files = export_run(view.run, folder, ffmpeg, progress)
+                files = export_clips(found, clips, folder, ffmpeg, progress)
                 if vertical:
-                    files += _export_vertical(session, settings, view.run, folder / "vertical")
+                    files += _export_vertical(session, settings, clips, folder / "vertical")
             except (RenderError, AudioError, VerticalError, CaptionError) as exc:
                 typer.echo(str(exc), err=True)
                 raise typer.Exit(code=1) from exc
@@ -654,17 +660,15 @@ def export(
     typer.echo(f"Wrote {len(files)} files to {folder}")
 
 
-def _export_vertical(session, settings: Settings, run, folder: Path) -> list[Path]:  # type: ignore[no-untyped-def]
+def _export_vertical(session, settings: Settings, clips, folder: Path) -> list[Path]:  # type: ignore[no-untyped-def]
     from churchclips.export.cutlist import clip_filename
     from churchclips.ingest import find_ffmpeg
-    from churchclips.review.service import approved
     from churchclips.vertical.render import render_vertical
     from churchclips.vertical.service import vertical_clip
     from churchclips.web.routes.common import ffprobe_path
 
     ffmpeg = find_ffmpeg(settings)
     made = []
-    clips = approved(run)
     for n, c in enumerate(clips, start=1):
         name = clip_filename(n, c)
         typer.echo(f"  vertical {n} of {len(clips)}: {name}")

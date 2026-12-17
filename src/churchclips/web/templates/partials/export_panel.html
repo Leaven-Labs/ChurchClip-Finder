@@ -1,11 +1,11 @@
-<div class="card" id="export-panel" hx-get="/runs/{{ view.run.id }}/export-panel" hx-trigger="decided from:body" hx-swap="outerHTML">
+<div class="card" id="export-panel" hx-get="/sermons/{{ sermon.id }}/export-panel" hx-trigger="decided from:body" hx-swap="outerHTML">
   <p class="caps">Export approved clips</p>
   <p class="small muted">{{ approved }} approved. Exports stay on this computer.</p>
   <div class="actions">
-    <a class="button" href="/runs/{{ view.run.id }}/clips.json">JSON</a>
-    <a class="button" href="/runs/{{ view.run.id }}/clips.csv">CSV</a>
-    <button class="primary" hx-post="/runs/{{ view.run.id }}/export" hx-target="#export-job" {% if not approved %}disabled{% endif %}>Make MP4s</button>
-    <button class="primary" hx-post="/runs/{{ view.run.id }}/vertical" hx-target="#export-job" {% if not approved %}disabled{% endif %}>Make vertical clips</button>
+    <a class="button" href="/sermons/{{ sermon.id }}/clips.json">JSON</a>
+    <a class="button" href="/sermons/{{ sermon.id }}/clips.csv">CSV</a>
+    <button class="primary" hx-post="/sermons/{{ sermon.id }}/export" hx-target="#export-job" {% if not approved %}disabled{% endif %}>Make MP4s</button>
+    <button class="primary" hx-post="/sermons/{{ sermon.id }}/vertical" hx-target="#export-job" {% if not approved %}disabled{% endif %}>Make vertical clips</button>
   </div>
   <div id="export-job">{% with job = export_job %}{% include "partials/job.html" %}{% endwith %}</div>
 </div>

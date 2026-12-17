@@ -251,14 +251,6 @@ def decide(
     return c
 
 
-def approved(run: Run) -> list[CandidateRow]:
-    """Approved clips in the order they occur in the sermon."""
-    return sorted(
-        (c for c in run.candidates if c.status == "approved"),
-        key=lambda c: (c.start_time or 0.0, c.id),
-    )
-
-
 def _candidate(session: Session, candidate_id: int) -> CandidateRow:
     c = session.get(CandidateRow, candidate_id)
     if c is None:

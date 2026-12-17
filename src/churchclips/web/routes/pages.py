@@ -16,7 +16,13 @@ from churchclips.review.service import REJECT_REASONS, load_run, sermon_map_of
 from churchclips.web.app import templates
 from churchclips.web.cards import cards_for
 from churchclips.web.model_status import status as model_status
-from churchclips.web.routes.common import ffprobe_path, not_found, session_for, settings_of
+from churchclips.web.routes.common import (
+    approved_of_sermon,
+    ffprobe_path,
+    not_found,
+    session_for,
+    settings_of,
+)
 
 router = APIRouter()
 
@@ -95,12 +101,10 @@ def review(request: Request, sermon_id: int, run: int | None = None) -> HTMLResp
             "proxy_job": jobs.find("proxy", str(sermon.id)),
             "find_job": jobs.find("find", str(sermon.id)),
             "model_label": model_status(settings_of(request)).label,
-            "export_job": jobs.find("export", str(view.run.id)) if view.run else None,
+            "export_job": jobs.find("export", str(sermon.id)),
             "learned_from": (view.run.settings or {}).get("examples") if view.run else None,
             "learning": settings_of(request).finder.learn_from_decisions,
-            "approved": sum(1 for c in view.run.candidates if c.status == "approved")
-            if view.run
-            else 0,
+            "approved": len(approved_of_sermon(session, sermon_id)[1]),
         }
         return templates.TemplateResponse(request, "review.html", context)
 
