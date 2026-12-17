@@ -4,6 +4,7 @@ import csv
 import html
 import io
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -325,6 +326,8 @@ def test_approve_anyway_records_what_was_accepted(settings: Settings, tmp_path: 
     assert "Approve anyway" in refused and "Include the answer" not in refused
     assert candidate(settings, cid).status == "proposed"
 
+    form = re.search(r"<form[^>]*>(?=\s*<input[^>]*approve_anyway)", refused)
+    assert form and "hx-confirm=" in form.group(0) and "too long" in form.group(0)
     card = c.post(f"/candidates/{cid}/decide", data={"action": "approve_anyway"}).text
     row = candidate(settings, cid)
     assert row.status == "approved"

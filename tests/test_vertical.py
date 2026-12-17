@@ -272,6 +272,17 @@ def test_crop_title_and_caption_fixes_are_saved(settings: Settings, tmp_path: Pa
     assert candidate(settings, cid).caption_words is None  # back to the transcript
 
 
+def test_only_decisions_refresh_the_export_panel(settings: Settings, tmp_path: Path) -> None:
+    seed(settings, tmp_path)
+    words_for_seeded(settings)
+    cid = candidate_id(settings, 4, 9)
+    c = client(settings)
+    decision = c.post(f"/candidates/{cid}/decide", data={"action": "approve"})
+    assert decision.headers["HX-Trigger"] == "decided"
+    saved = c.post(f"/candidates/{cid}/vertical", data={"crop_x": "0.3"})
+    assert "HX-Trigger" not in saved.headers
+
+
 def test_vertical_render_job(
     settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

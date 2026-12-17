@@ -38,7 +38,7 @@ def decide_route(
         except ReviewError as exc:
             session.rollback()
             return card_response(request, session, c, str(exc))
-        return card_response(request, session, c)
+        return card_response(request, session, c, decided=True)
 
 
 @router.post("/candidates/{candidate_id}/nudge", response_class=HTMLResponse)
@@ -55,7 +55,7 @@ def nudge_route(
         except ReviewError as exc:
             session.rollback()
             return card_response(request, session, c, str(exc))
-        return card_response(request, session, c)
+        return card_response(request, session, c, decided=True)
 
 
 @router.post("/candidates/{candidate_id}/include-answer", response_class=HTMLResponse)
@@ -70,4 +70,4 @@ def include_answer_route(request: Request, candidate_id: int) -> HTMLResponse:
         except ReviewError as exc:
             session.rollback()
             return card_response(request, session, c, str(exc))
-        return card_response(request, session, c)
+        return card_response(request, session, c, decided=True)

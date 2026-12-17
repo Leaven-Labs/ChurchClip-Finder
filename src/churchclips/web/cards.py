@@ -56,8 +56,13 @@ def cards_for(
 
 
 def card_response(
-    request: Request, session: Session, c: CandidateRow, error: str | None = None
+    request: Request,
+    session: Session,
+    c: CandidateRow,
+    error: str | None = None,
+    decided: bool = False,
 ) -> HTMLResponse:
+    """The card. ``decided`` is for decisions and nudges, which change the approved count."""
     response = templates.TemplateResponse(
         request,
         "partials/candidate.html",
@@ -69,6 +74,6 @@ def card_response(
             "open": True,
         },
     )
-    if error is None:
+    if decided and error is None:
         response.headers["HX-Trigger"] = "decided"  # the export panel refreshes its count
     return response

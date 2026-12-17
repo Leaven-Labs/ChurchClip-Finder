@@ -32,13 +32,13 @@
     {% endif %}
     {% if c.status == "proposed" %}
     {% if not card.blocked %}
-    <form hx-post="/candidates/{{ c.id }}/decide" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML">
+    <form hx-post="/candidates/{{ c.id }}/decide" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML"{% if card.problems %} hx-confirm="Approve this clip anyway? {{ card.problems | map(attribute='message') | join('; ') }}."{% endif %}>
       {% if not card.problems %}
       <input type="hidden" name="action" value="approve">
       <button class="primary">Approve</button>
       {% else %}
       <input type="hidden" name="action" value="approve_anyway">
-      <button class="primary" hx-confirm="Approve this clip anyway? {{ card.problems | map(attribute='message') | join('; ') }}.">Approve anyway</button>
+      <button class="primary">Approve anyway</button>
       {% endif %}
     </form>
     {% endif %}
