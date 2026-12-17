@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 
 from churchclips.core.models import Sermon
@@ -124,22 +124,26 @@ def _run_again(request: Request, sermon_id: int, job: Job | None, **extra: objec
 
 
 @router.get("/sermons/{sermon_id}/run-again", response_class=HTMLResponse)
-def run_again(request: Request, sermon_id: int, watch: bool = False) -> Response:
+def run_again(request: Request, sermon_id: int) -> HTMLResponse:
     """The picker for another run of this sermon: every model that is ready now. While a
-    search runs, its progress instead. ``watch`` is the page checking on a search it started:
-    when that has finished, the page reloads to show the new clips."""
+    search runs, its progress instead."""
     job = request.app.state.jobs.find("find", str(sermon_id))
     with session_for(request) as session:
         if session.get(Sermon, sermon_id) is None:
             raise not_found("Sermon")
         if job is not None and job.status == "running":
             return _run_again(request, sermon_id, job)
-        if watch and job is not None and job.status == "done":
-            return Response(headers={"HX-Refresh": "true"})
-        options = options_for(
-            session, settings_of(request), sermon_id, ready_choices(settings_of(request))
-        )
+        settings = settings_of(request)
+        options = options_for(session, settings, sermon_id, ready_choices(settings))
     return _run_again(request, sermon_id, job, picker=options)
+
+
+@router.get("/sermons/{sermon_id}/run-again/progress", response_class=HTMLResponse)
+def run_again_progress(request: Request, sermon_id: int) -> HTMLResponse:
+    """What the page polls while a search runs. It never looks for models. Once the search
+    has finished it shows how it ended, with the Run again button under it."""
+    job = request.app.state.jobs.find("find", str(sermon_id))
+    return _run_again(request, sermon_id, job, show_finished=True)
 
 
 @router.post("/sermons/{sermon_id}/find", response_class=HTMLResponse)

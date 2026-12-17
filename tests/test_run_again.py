@@ -178,8 +178,10 @@ def test_the_picker_says_what_stays_and_what_to_expect(
 
 
 def selected(page: str) -> str:
-    option = next(o for o in page.split("<option") if " selected" in o.split(">")[0])
-    return option
+    """The label of the one checked radio."""
+    labels = [part.split("</label>")[0] for part in page.split("<label")[1:]]
+    (label,) = [x for x in labels if " checked" in x]
+    return label
 
 
 def test_newest_runs_model_is_preselected(settings: Settings, everything_ready: None) -> None:
@@ -260,6 +262,20 @@ def test_the_review_page_offers_the_picker_not_a_stale_one(
     assert f'hx-get="/sermons/{sermon_id}/run-again"' in page
     assert "Looking for models" in page
     assert "Find clips again" not in page
+
+
+def test_each_choice_is_a_radio_with_its_notice_in_its_own_label(
+    settings: Settings, everything_ready: None
+) -> None:
+    sermon_id = seed(settings)
+    page = client(settings).get(f"/sermons/{sermon_id}/run-again").text
+    assert "<select" not in page
+    assert page.count('type="radio" name="choice"') == 5
+    claude = next(
+        p.split("</label>")[0] for p in page.split("<label")[1:] if 'value="anthropic:' in p
+    )
+    assert "sends the transcript&#39;s text to Anthropic" in claude
+    assert page.count(" checked") == 1
 
 
 def post_choice(settings: Settings, monkeypatch: pytest.MonkeyPatch, choice: str):  # type: ignore[no-untyped-def]
@@ -353,8 +369,7 @@ def test_a_search_in_progress_shows_its_progress_and_isnt_doubled(
     started: list[object] = []
     sermon_id = seed(settings)
     c = client(settings)
-    jobs = c.app.state.jobs  # type: ignore[attr-defined]
-    release = []
+    release: list[int] = []
 
     def slow(settings, sessions, sermon_id, job, name, start=0.0, choice=None):  # type: ignore[no-untyped-def]
         started.append(choice)
@@ -363,7 +378,7 @@ def test_a_search_in_progress_shows_its_progress_and_isnt_doubled(
             time.sleep(0.01)
 
     monkeypatch.setattr(add, "find_clips", slow)
-    c.post(
+    first = c.post(
         f"/sermons/{sermon_id}/find", data={"choice": f"anthropic:{settings.llm.anthropic.model}"}
     )
     for _ in range(200):
@@ -372,16 +387,46 @@ def test_a_search_in_progress_shows_its_progress_and_isnt_doubled(
         time.sleep(0.01)
     picker = c.get(f"/sermons/{sermon_id}/run-again").text
     page = c.get(f"/sermons/{sermon_id}").text
-    for text in (picker, page):
-        assert "Working…" in text and 'name="choice"' not in text
     again = c.post(f"/sermons/{sermon_id}/find", data={"choice": "builtin:whatever"})
-    assert "Working…" in again.text
+    for text in (first.text, picker, page, again.text):
+        assert "Working…" in text and 'name="choice"' not in text
+    for text in (first.text, picker, again.text):  # exactly one element polls, and not for models
+        assert text.count("hx-trigger") == 1
+        assert f'hx-get="/sermons/{sermon_id}/run-again/progress"' in text
     release.append(1)
     wait(c, sermon_id)
     assert len(started) == 1
-    done = c.get(f"/sermons/{sermon_id}/run-again?watch=1")
-    assert done.headers.get("HX-Refresh") == "true"
-    assert jobs.find("find", str(sermon_id)).status == "done"
+
+
+def test_a_poll_never_looks_for_models_and_stops_when_finished(
+    settings: Settings, everything_ready: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from churchclips.web.routes import add
+
+    def finish(settings, sessions, sermon_id, job, name, start=0.0, choice=None):  # type: ignore[no-untyped-def]
+        job.message = "3 clips found."
+        job.link, job.link_label = f"/sermons/{sermon_id}", "Review the clips"
+
+    monkeypatch.setattr(add, "find_clips", finish)
+    sermon_id = seed(settings)
+    c = client(settings)
+    c.post(
+        f"/sermons/{sermon_id}/find", data={"choice": f"anthropic:{settings.llm.anthropic.model}"}
+    )
+    wait(c, sermon_id)
+
+    def boom(*a: object, **k: object) -> None:
+        raise AssertionError("a poll must not look for models")
+
+    monkeypatch.setattr(model_choices, "installed_models", boom)
+    monkeypatch.setattr(model_choices, "lmstudio_models", boom)
+    monkeypatch.setattr(model_choices, "claude_signed_in", boom)
+    poll = c.get(f"/sermons/{sermon_id}/run-again/progress")
+    assert poll.status_code == 200
+    assert "3 clips found." in poll.text and "Review the clips" in poll.text
+    assert "hx-trigger" not in poll.text and "HX-Refresh" not in poll.headers
+    assert f'hx-get="/sermons/{sermon_id}/run-again"' in poll.text  # the Run again button
+    assert "Run again" in poll.text and "Looking for models" in poll.text
 
 
 def test_a_failed_job_shows_its_message_with_the_picker(
@@ -399,9 +444,12 @@ def test_a_failed_job_shows_its_message_with_the_picker(
         f"/sermons/{sermon_id}/find", data={"choice": f"anthropic:{settings.llm.anthropic.model}"}
     )
     wait(c, sermon_id)
-    picker = c.get(f"/sermons/{sermon_id}/run-again?watch=1")
+    picker = c.get(f"/sermons/{sermon_id}/run-again")
     assert "The finder stopped" in picker.text and 'name="choice"' in picker.text
-    assert "HX-Refresh" not in picker.headers
+    assert "hx-trigger" not in picker.text and "HX-Refresh" not in picker.headers
+    poll = c.get(f"/sermons/{sermon_id}/run-again/progress")  # a late poll: the message, no polling
+    assert "The finder stopped" in poll.text and "hx-trigger" not in poll.text
+    assert "Run again" in poll.text and 'name="choice"' not in poll.text
     page = c.get(f"/sermons/{sermon_id}").text
     assert "The finder stopped" in page and f'hx-get="/sermons/{sermon_id}/run-again"' in page
 
