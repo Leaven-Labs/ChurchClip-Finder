@@ -36,8 +36,10 @@
     }
   }
 
-  // The first click sets one end, the second the other, a third starts over.
+  // The first click sets one end, the second the other, a third starts over. While a clip is
+  // being made the picked sentences stay as they were sent (htmx marks the form meanwhile).
   function pick(sentence) {
+    if (one("#maker-make").classList.contains("htmx-request")) return;
     const start = field("start"), end = field("end");
     if (start.value !== "" && end.value === "") {
       end.value = sentence.dataset.n;
@@ -134,9 +136,12 @@
   });
 
   // Made, or refused: only once htmx has settled does the new form listen for "picked".
+  // htmx can send this event for more than one element of the same answer.
+  let answered = null;
   document.body.addEventListener("htmx:afterSettle", (event) => {
-    const target = event.detail.target;
-    if (!target || target.id !== "maker-bar" || event.target.id !== "maker-pick") return;
+    const { target, xhr } = event.detail;
+    if (!target || target.id !== "maker-bar" || xhr === answered || !one("#maker-pick")) return;
+    answered = xhr;
     show();
     const said = one(".said");
     if (said) said.focus({ preventScroll: true });

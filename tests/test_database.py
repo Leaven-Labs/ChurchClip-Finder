@@ -4,9 +4,10 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import inspect, text
+from sqlalchemy import Connection, create_engine, inspect, text
 
 from churchclips.core.database import (
+    Base,
     alembic_config,
     make_engine,
     make_session_factory,
@@ -71,3 +72,117 @@ def test_caption_fixes_get_the_range_the_clip_has_when_upgrading(settings: Setti
             assert rows[0] and rows[0].caption_words == ["Grace", "abounds."]
     finally:
         engine.dispose()
+
+
+def candidate_rows(conn: Connection) -> list[dict[str, object]]:
+    """Every value as SQLite stores it, with its storage type."""
+    names = [r.name for r in conn.execute(text("PRAGMA table_info(candidates)"))]
+    cells = ", ".join(f'"{n}", typeof("{n}") AS "{n} type"' for n in names)
+    rows = conn.execute(text(f"SELECT {cells} FROM candidates ORDER BY id"))
+    return [dict(r) for r in rows.mappings()]
+
+
+def candidate_columns(conn: Connection) -> dict[str, tuple[object, ...]]:
+    rows = conn.execute(text("PRAGMA table_info(candidates)"))
+    return {r.name: (r.type, r.notnull, r.dflt_value, r.pk) for r in rows}
+
+
+def candidate_links(conn: Connection) -> list[tuple[object, ...]]:
+    return [tuple(r) for r in conn.execute(text("PRAGMA foreign_key_list(candidates)"))]
+
+
+def counts_ids(conn: Connection) -> bool:
+    """Whether SQLite promises never to give a removed clip's id to a new one."""
+    made = conn.execute(text("SELECT sql FROM sqlite_master WHERE name = 'candidates'")).scalar()
+    return "AUTOINCREMENT" in str(made)
+
+
+def test_clips_survive_the_upgrade_to_lasting_ids_and_back(settings: Settings) -> None:
+    upgrade_database(settings, "0009")
+    engine = make_engine(settings)
+    sessions = make_session_factory(engine)
+    values = {
+        "INTEGER": [3, 0, None],
+        "FLOAT": [1.1, 1234.5678901234567, None],
+        "BOOLEAN": [1, 0, None],
+        "JSON": ['{"a": ["\u00e9", 1.5]}', "null", None],
+    }
+    try:
+        with sessions.begin() as session:
+            run_id = add_run(session, make_sermon(session), []).id
+        with engine.begin() as conn:
+            old_columns, old_links = candidate_columns(conn), candidate_links(conn)
+            for n, clip_id in enumerate((2, 5, 41)):  # with gaps, as after a removed sermon
+                row: dict[str, object] = {}
+                for name, (kind, required, _, _) in old_columns.items():
+                    default = [f"{name} 'quoted'\n", "", None]
+                    value = values.get(str(kind), default)[n]
+                    row[name] = values.get(str(kind), default)[0] if required else value
+                row |= {"id": clip_id, "run_id": run_id}
+                names = ", ".join(f'"{k}"' for k in row)
+                marks = ", ".join(f":{k}" for k in row)
+                conn.execute(text(f"INSERT INTO candidates ({names}) VALUES ({marks})"), row)
+            old_rows = candidate_rows(conn)
+            assert not counts_ids(conn)
+            # an earlier try that was cut off leaves its half-filled copy
+            conn.execute(text("CREATE TABLE _alembic_tmp_candidates (id INTEGER)"))
+
+        upgrade_database(settings)
+        with engine.connect() as conn:
+            new = {"made_by": "finder", "made_by type": "text", "reread": None}
+            new["reread type"] = "null"
+            assert candidate_rows(conn) == [r | new for r in old_rows]
+            columns = candidate_columns(conn)
+            assert {k: v for k, v in columns.items() if k in old_columns} == old_columns
+            assert set(columns) - set(old_columns) == {"made_by", "reread"}
+            assert candidate_links(conn) == old_links
+            assert counts_ids(conn)
+            assert conn.execute(text("PRAGMA foreign_key_check")).all() == []
+            tables = inspect(conn).get_table_names()
+            assert not [t for t in tables if t.startswith("_alembic_tmp")]
+        with sessions.begin() as session:  # the highest id from before the upgrade counts too
+            session.delete(session.get(CandidateRow, 41))
+            session.flush()
+            row = session.get(CandidateRow, 2)
+            assert row is not None
+            later = CandidateRow(
+                run_id=run_id, start_index=1, end_index=2, text="", kind="", idea="", why="",
+                title="", flags=[],
+            )  # fmt: skip
+            session.add(later)
+            session.flush()
+            assert later.id == 42
+            session.delete(later)
+
+        command.downgrade(alembic_config(settings), "0009")
+        with engine.connect() as conn:
+            assert candidate_rows(conn) == old_rows[:2]
+            assert candidate_columns(conn) == old_columns
+            assert candidate_links(conn) == old_links
+            assert not counts_ids(conn)
+
+        upgrade_database(settings)
+        with engine.begin() as conn:  # clips still go with their run
+            conn.execute(text("DELETE FROM runs"))
+            assert candidate_rows(conn) == []
+    finally:
+        engine.dispose()
+
+
+def test_the_clips_table_is_the_same_migrated_or_made_from_the_model(
+    settings: Settings, tmp_path: Path
+) -> None:
+    """A later migration that rebuilds this table must ask for the lasting ids again: they
+    aren't read back from the old table."""
+    upgrade_database(settings)
+    migrated = make_engine(settings)
+    modelled = create_engine(f"sqlite:///{(tmp_path / 'model.db').as_posix()}")
+    try:
+        Base.metadata.create_all(modelled)
+        with migrated.connect() as a, modelled.connect() as b:
+            assert candidate_columns(a) == candidate_columns(b)
+            assert candidate_links(a) == candidate_links(b)
+            assert counts_ids(a) and counts_ids(b)
+    finally:
+        migrated.dispose()
+        modelled.dispose()

@@ -321,6 +321,25 @@ def test_a_clip_made_in_another_tab_brings_its_card(
     assert len(own_clips(settings)) == 1
 
 
+def test_a_new_clip_always_brings_its_card(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, run_id = seed(settings, tmp_path)
+    everything = " ".join(f"cand-{n}" for n in range(200))
+    answer = make(client(settings), sermon_id, run_id, 27, 32, here=everything)
+    assert answer.count(f'<article id="cand-{own_clips(settings)[0].id}"') == 1
+
+
+def test_a_removed_clips_number_is_never_used_again(settings: Settings, tmp_path: Path) -> None:
+    """A card left open in another tab must not act on a newer clip."""
+    sermon_id, run_id = seed(settings, tmp_path)
+    c = client(settings)
+    make(c, sermon_id, run_id, 27, 32)
+    first = own_clips(settings)[0].id
+    c.post(f"/candidates/{first}/remove")
+    make(c, sermon_id, run_id, 40, 45)
+    assert own_clips(settings)[0].id > first
+    assert c.post(f"/candidates/{first}/decide", data={"action": "approve"}).status_code == 404
+
+
 def test_the_bar_cannot_be_typed_in_while_a_clip_is_made(
     settings: Settings, tmp_path: Path
 ) -> None:

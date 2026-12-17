@@ -164,6 +164,9 @@ class CandidateRow(Base):
     """A candidate clip: a sentence range, with times and text from the transcript."""
 
     __tablename__ = "candidates"
+    # A removed clip's id is never given to a new one, so a card left open can't act on
+    # another clip. A migration that rebuilds this table must ask for this again.
+    __table_args__ = {"sqlite_autoincrement": True}  # noqa: RUF012
 
     id: Mapped[int] = mapped_column(primary_key=True)
     run_id: Mapped[int] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"))

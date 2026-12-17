@@ -1,4 +1,5 @@
-"""Who made a clip, and a place for the cold read of a clip a person made.
+"""Who made a clip, a place for the cold read of a clip a person made, and ids that are never
+used again after a clip is removed (SQLite's AUTOINCREMENT, which needs the table rebuilt).
 
 Revision ID: 0010
 Revises: 0009
@@ -17,7 +18,11 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    with op.batch_alter_table("candidates") as batch:
+    # Left behind if an earlier try was cut off; the clips are still in the table itself.
+    op.execute("DROP TABLE IF EXISTS _alembic_tmp_candidates")
+    with op.batch_alter_table(
+        "candidates", recreate="always", table_kwargs={"sqlite_autoincrement": True}
+    ) as batch:
         batch.add_column(
             sa.Column("made_by", sa.String(length=10), nullable=False, server_default="finder")
         )
@@ -25,6 +30,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    with op.batch_alter_table("candidates") as batch:
+    op.execute("DROP TABLE IF EXISTS _alembic_tmp_candidates")
+    with op.batch_alter_table(
+        "candidates", recreate="always", table_kwargs={"sqlite_autoincrement": False}
+    ) as batch:
         batch.drop_column("reread")
         batch.drop_column("made_by")
