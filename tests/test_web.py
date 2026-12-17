@@ -495,13 +495,45 @@ def test_a_rejected_clip_found_again_says_so(settings: Settings, tmp_path: Path)
     assert page.count("Found again") == 1
 
 
+def cuts_sections(page: str) -> list[str]:
+    """The text of each <details class="cuts">, up to its own closing tag. Cards hold
+    <details> of their own, so the tags are counted."""
+    found = []
+    for opening in re.finditer(r'<details class="cuts">', page):
+        depth, pos = 1, opening.end()
+        for tag in re.finditer(r"<details\b|</details>", page[pos:]):
+            depth += 1 if tag.group().startswith("<details") else -1
+            if depth == 0:
+                found.append(page[pos : pos + tag.start()])
+                break
+    return found
+
+
 def test_the_others_sit_inside_other_cuts(settings: Settings, tmp_path: Path) -> None:
     sermon_id, _ = seed(settings, tmp_path)
+    start, end, _ = shown_ranges(settings)[0]
+    older = first_run_clip(settings, start, end)  # the first run's clip becomes an other
     (new_id,) = same_again(settings)
+    newer = first_run_clip_in(settings, start, end, new_id)
     page = client(settings).get(f"/sermons/{sermon_id}").text
-    assert f'id="cand-{candidate_id_in_run(settings, new_id)}"' in page
-    section = page[page.index("Other cuts of this moment") :]
-    assert "<article" in section
+    inside = "".join(cuts_sections(page))
+    assert f'id="cand-{older}"' in inside
+    assert f'id="cand-{newer}"' not in inside and f'id="cand-{newer}"' in page
+
+
+def first_run_clip_in(settings: Settings, start: int, end: int, run_id: int) -> int:
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine)() as session:
+            return session.scalars(
+                select(CandidateRow.id).where(
+                    CandidateRow.run_id == run_id,
+                    CandidateRow.start_index == start,
+                    CandidateRow.end_index == end,
+                )
+            ).one()
+    finally:
+        engine.dispose()
 
 
 def first_run_clip(settings: Settings, start: int, end: int) -> int:
@@ -516,17 +548,6 @@ def first_run_clip(settings: Settings, start: int, end: int) -> int:
                 ).first()
                 or 0
             )
-    finally:
-        engine.dispose()
-
-
-def candidate_id_in_run(settings: Settings, run_id: int) -> int:
-    engine = make_engine(settings)
-    try:
-        with make_session_factory(engine)() as session:
-            return session.scalars(
-                select(CandidateRow.id).where(CandidateRow.run_id == run_id).limit(1)
-            ).one()
     finally:
         engine.dispose()
 
