@@ -85,18 +85,18 @@ some of the same clips and some new ones."
 
 **How it works**
 
-- The list covers every finished run on the sermon's newest transcript. Clips decided on an
-  older transcript are included too, matched by time, because sentence numbers can differ.
+- The list covers every finished run, whichever transcript it used. Clips are matched by time,
+  because sentence numbers can differ between transcripts.
 - Two clips from different runs are the same moment when they overlap by more than half of the
   shorter one. That's the finder's existing duplicate rule.
-- Each moment shows one lead clip: an approved one first, then a rejected one, then the newest
-  run's. Other versions fold underneath as "Other cuts of this moment" and can be played,
+- Every clip a person has approved or rejected gets its own card and never folds under another.
+  An undecided clip folds under the first lead it matches: approved, then rejected, then the
+  newest run's. Other versions fold underneath as "Other cuts of this moment" and can be played,
   nudged and approved. Versions are always compared with the lead, never chained.
-- Two approved clips never fold into each other. Both show.
 - A moment the person rejected stays rejected when a later run finds it again. It is marked
   "Found again" and can be undone.
-- **Found twice** (or 3 times) appears when that many runs each showed the moment. Nudging or
-  deciding doesn't change the count.
+- **Found twice** (or 3 times) appears when that many runs each showed a clip matching the one on the
+  card. Nudging it or deciding on it doesn't change its count.
 - Order: clips the newest run showed, in its order, then moments only earlier runs showed, by
   their rank there. Scores from different models aren't compared. [Proposed]
 - A filter shows a single run. Old `?run=` links open that view.

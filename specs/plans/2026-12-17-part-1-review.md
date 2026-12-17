@@ -236,22 +236,24 @@ def add_run(session, sermon, clips, *, model="second", transcript=None, status="
 
 ```
 span(c)  = first sentence start .. last sentence end of the clip's ORIGINAL range,
-           from its own run's transcript (so a nudge never moves a card)
-base     = transcript of the newest finished run
-pool     = from finished runs on base: ranked or decided clips
-           from finished runs on other transcripts: decided clips only
+           from its own run's transcript (so a nudge never moves a card);
+           when that range was impossible, its current start and end times
+pool     = ranked or decided clips of every finished run, whatever its transcript
+same(a,b)= from different runs, and overlapping by more than half the shorter span
 order    = approved, then rejected, then undecided; newest run first, then rank
 for c in order:
-    approved          -> new moment
-    else              -> joins the first moment whose lead is from another run and
-                         overlaps c by more than half the shorter span; else new moment
+    decided           -> new moment
+    undecided         -> joins the first moment whose lead is the same; else new moment
+found_in(lead)    = runs with a ranked clip that is the same as the lead, plus the lead's
+                    own run if it is ranked; counted over the pool, not the moment's others
+found_again(lead) = lead is rejected and a newer run has a ranked clip that is the same
 ```
 
 Reuse `overlap_share` and `DUPLICATE_OVERLAP` from `finder/ranking.py`.
 
 Sort moments: first those with a clip ranked in the newest run, by that rank; then the rest by best rank, then newest run, then start time.
 
-The second-chance lists hold undecided, unranked clips on `base`. A clip is left out if its exact range is already in a moment or in a newer run's second-chance list. No times: `unusable`. `failed_check` set: `needs_a_fix`. Otherwise `worth_a_look`. Each list is in sermon order.
+The second-chance lists hold undecided, unranked clips of every finished run. A clip is left out if its exact span is already in a moment or was listed from the same or a newer run. No times: `unusable`. `failed_check` set: `needs_a_fix`. Otherwise `worth_a_look`. Each list is in sermon order.
 
 With a `run_id` for a finished run of this sermon, the pool is that run alone and `only` is True. Any other `run_id` gives the combined board.
 
