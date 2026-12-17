@@ -98,6 +98,7 @@ def review(request: Request, sermon_id: int, run: str | None = None) -> HTMLResp
             if board.only
             else len(approved_clips(board))
         )
+        model = model_status(settings_of(request))
         context = {
             "board": board,
             "sermon": sermon,
@@ -110,7 +111,8 @@ def review(request: Request, sermon_id: int, run: str | None = None) -> HTMLResp
             "cards": cards,
             "proxy_job": jobs.find("proxy", str(sermon.id)),
             "find_job": jobs.find("find", str(sermon.id)),
-            "model_label": model_status(settings_of(request)).label,
+            "model_label": model.label,
+            "model_provider": model.provider,
             "export_job": jobs.find("export", str(sermon.id)),
             "learned_from": (board.run.settings or {}).get("examples") if board.run else None,
             "learning": settings_of(request).finder.learn_from_decisions,

@@ -37,9 +37,12 @@ def _limit(seconds: float) -> str:
 
 
 def _length_against(length: float, limit: float) -> str:
-    """The length, with tenths when the usual wording would read the same as the limit."""
+    """The length, with more digits when the usual wording would read the same as the limit:
+    tenths from a minute up, hundredths just under it."""
     said = clock_length(length)
     if said == _limit(limit) and length != limit and round(length, 1) >= 60:
+        if length < 60:
+            return f"{min(round(length, 2), 59.99):.2f} s"
         return f"{int(length // 60)}:{length % 60:04.1f}"
     return said
 
@@ -111,10 +114,22 @@ class Card:
     vertical: dict[str, Any] | None
     reasons: list[Reason]
     """One for each problem, in the same order."""
+    notices: list[Reason]
+    """The reasons to show on the card: see ``_worth_showing``."""
     accepted: list[str]
     """What an approved-anyway clip accepted, in plain words where it can be."""
     answer_length: str | None
     """What Include the answer would make the clip, when it is offered."""
+
+
+def _worth_showing(c: CandidateRow, p: Problem) -> bool:
+    """A missing answer or a bad range always shows. What a person accepted is said in its own
+    line, and an approved clip isn't marked for its length when the limits changed later."""
+    if p.code not in OVERRIDABLE:
+        return True
+    if c.override:
+        return False
+    return not (c.status == "approved" and p.code in ("too_short", "too_long"))
 
 
 def cards_for(
@@ -144,6 +159,7 @@ def cards_for(
         for c in group:
             found = problems_now(c, sentences, clips, sermon_map)
             plain = {p.message: plain_reason(p) for p in found}
+            reasons = [Reason(plain_reason(p), p.message) for p in found]
             answer = None
             if any(p.code == "unanswered_setup" for p in found):
                 seconds = length_with_answers(c, sentences, sermon_map)
@@ -156,7 +172,8 @@ def cards_for(
                     if c.status == "approved" and c.start_time is not None
                     else None
                 ),
-                reasons=[Reason(plain_reason(p), p.message) for p in found],
+                reasons=reasons,
+                notices=[r for r, p in zip(reasons, found, strict=True) if _worth_showing(c, p)],
                 accepted=[plain.get(o["message"], o["message"]) for o in c.override or []],
                 answer_length=answer,
             )

@@ -419,6 +419,34 @@ def test_changed_lengths_dont_block_clips_that_passed(settings: Settings, tmp_pa
     assert row.status == "approved" and row.override is None
 
 
+def test_changed_limits_dont_mark_an_approved_clip(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    cid = candidate_id(settings, 41, 48)  # 46 s: too long when it was found
+    roomy = settings_from_dict(
+        {"paths": {"data_dir": "data"}, "clips": {"max_seconds": 60}}, base_dir=tmp_path
+    )
+    client(roomy).post(f"/candidates/{cid}/decide", data={"action": "approve"})
+    row = candidate(settings, cid)
+    assert (row.status, row.override) == ("approved", None)
+    assert "Too long" not in card_of(page_of(settings, sermon_id), cid)  # the limit is 45 s here
+    undone = client(settings).post(f"/candidates/{cid}/decide", data={"action": "undo"}).text
+    assert "Too long" in undone  # it counts again while the clip is being decided
+
+
+@pytest.mark.parametrize("status", ["proposed", "approved", "rejected"])
+@pytest.mark.parametrize("override", [None, [{"code": "too_long", "message": "too long"}]])
+def test_a_missing_answer_or_bad_range_shows_whatever_the_status(
+    settings: Settings, tmp_path: Path, status: str, override: list[dict[str, str]] | None
+) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    cid = candidate_id(settings, 18, 23)
+    set_row(settings, cid, status=status, override=override)
+    missing = "Raises something without the pastor"
+    assert f">{missing}" in card_of(page_of(settings, sermon_id), cid)
+    set_row(settings, cid, edited_end_index=99)
+    assert ">The model pointed to sentences" in card_of(page_of(settings, sermon_id), cid)
+
+
 @pytest.mark.parametrize("action", ["approve", "approve_anyway"])
 def test_bad_range_cannot_be_approved(settings: Settings, tmp_path: Path, action: str) -> None:
     seed(settings, tmp_path)
@@ -640,6 +668,22 @@ def test_a_sermon_without_a_finished_run_still_offers_find_clips(
     c = client(settings)
     assert "Find clips" in c.get("/sermons").text
     assert "Find clips" in c.get(f"/sermons/{sermon_id}").text
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "builtin"])
+def test_a_first_search_says_when_claude_will_read_the_text(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str
+) -> None:
+    monkeypatch.setattr("churchclips.web.model_status.find_ant", lambda: None)
+    sermon_id, run_id = seed(settings, tmp_path)
+    set_run(settings, run_id, status="failed")
+    chosen = settings_from_dict(
+        {"paths": {"data_dir": "data"}, "llm": {"provider": provider}}, base_dir=tmp_path
+    )
+    page = client(chosen).get(f"/sermons/{sermon_id}").text
+    said = "Claude reads the transcript's text at Anthropic. The video stays here."
+    assert "Find clips" in page
+    assert (said in page) == (provider == "anthropic")
 
 
 # --- export --------------------------------------------------------------------------------
@@ -1138,6 +1182,15 @@ def test_other_models_are_named_by_their_id(settings: Settings, tmp_path: Path) 
     assert "anthropic claude-test-model" not in page_of(settings, sermon_id)
 
 
+def test_the_sermon_list_names_the_model_as_the_review_page_does(
+    settings: Settings, tmp_path: Path
+) -> None:
+    _, run_id = seed(settings, tmp_path)
+    set_run(settings, run_id, provider="builtin", model="gemma-4-e4b")
+    listing = client(settings).get("/sermons").text
+    assert "Gemma 4 E4B (Q4_0)" in listing and "gemma-4-e4b" not in listing
+
+
 @pytest.mark.parametrize("run", ["²", "٣", "1.5", "-1", "x"])
 def test_the_run_filter_takes_only_plain_digits(
     settings: Settings, tmp_path: Path, run: str
@@ -1158,6 +1211,10 @@ def test_a_length_that_rounds_to_the_limit_shows_tenths() -> None:
     assert plain_reason(Problem("too_short", "x", length=59.6, limit=60)) == (
         "Too short: 59.6 s, and your shortest is 1:00"
     )
+    for length, said in ((59.95, "59.95 s"), (59.96, "59.96 s"), (59.999, "59.99 s")):
+        assert plain_reason(Problem("too_short", "x", length=length, limit=60)) == (
+            f"Too short: {said}, and your shortest is 1:00"
+        )
     assert clock_length(59.96) == "1:00"
     assert clock_length(59.9) == "59.9 s"
     assert clock_length(60.0) == "1:00"
@@ -1184,11 +1241,11 @@ def test_times_are_shown_in_the_computers_zone() -> None:
 
 
 def test_the_page_shows_run_times_in_local_time(settings: Settings, tmp_path: Path) -> None:
-    from datetime import datetime
+    from datetime import UTC, datetime
 
     sermon_id, run_id = seed(settings, tmp_path)
     stamp = datetime(2026, 12, 4, 22, 8)
     set_run(settings, run_id, created_at=stamp)
-    expected = stamp.replace(tzinfo=__import__("datetime").UTC).astimezone()
+    expected = stamp.replace(tzinfo=UTC).astimezone()
     page = page_of(settings, sermon_id)
     assert f"{expected:%b} {expected.day}, {expected.year} at {expected:%H:%M}" in page
