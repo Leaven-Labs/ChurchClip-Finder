@@ -37,6 +37,11 @@
             <td>
               {% if m.id in installed %}<span class="badge ok">installed</span>
                 <button type="button" class="mini danger" hx-post="/settings/model/remove/{{ m.id }}" hx-target="#model-setup" hx-swap="outerHTML" hx-confirm="Remove {{ m.name }} from this computer? It can be downloaded again.">Remove</button>
+                {% if job and job.status == "running" %}{% include "partials/job.html" %}
+                {% elif m.id in lacks_helper %}<div class="small"><button type="button" class="mini" hx-post="/settings/model/install/{{ m.id }}" hx-target="#model-setup" hx-swap="outerHTML">Add speed-up ({{ "%.0f" | format(m.helper.size / 1e6) }} MB)</button>
+                  <span class="muted">A small helper model: finds clips faster, and this model still chooses every word.</span></div>
+                  {% if job and job.status == "failed" %}<p class="notice no small">{{ job.message }}</p>{% endif %}
+                {% endif %}
               {% elif job and job.status == "running" %}{% include "partials/job.html" %}
               {% elif f.usable %}<button type="button" hx-post="/settings/model/install/{{ m.id }}" hx-target="#model-setup" hx-swap="outerHTML">Download</button>
                 {% if job and job.status == "failed" %}<p class="notice no small">{{ job.message }}</p>{% endif %}

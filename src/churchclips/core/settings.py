@@ -212,6 +212,8 @@ class BuiltinSettings(_Section):
     max_tokens: int = Field(default=64_000, ge=256)
     reasoning_budget: int = Field(default=-1, ge=-1)
     """Cap on thinking tokens for reasoning models; -1 is no cap."""
+    parallel: int | None = Field(default=None, ge=1, le=32)
+    """Clips to check at the same time. Default: what was fastest for the model."""
     gpu_layers: int = Field(default=999, ge=0)
     """Layers offloaded to the GPU; 0 runs on the CPU only."""
     server_build: str | None = None

@@ -48,6 +48,8 @@ class BuiltinServer:
         context: int,
         gpu_layers: int,
         reasoning_budget: int,
+        parallel: int = 1,
+        helper: Path | None = None,
         log_path: Path,
         startup_timeout: float = 600,
     ) -> None:
@@ -57,6 +59,8 @@ class BuiltinServer:
         self.context = context
         self.gpu_layers = gpu_layers
         self.reasoning_budget = reasoning_budget
+        self.parallel = parallel
+        self.helper = helper
         self.log_path = log_path
         self.startup_timeout = startup_timeout
         self.process: subprocess.Popen[bytes] | None = None
@@ -76,11 +80,19 @@ class BuiltinServer:
             "--port", str(self.port),
             "--ctx-size", str(self.context),
             "--n-gpu-layers", str(self.gpu_layers),
-            "--parallel", "1",
+            "--parallel", str(self.parallel),
             "--jinja",
             "--no-webui",
             "--offline",
         ]  # fmt: skip
+        if self.parallel > 1:
+            # One shared context: without this each slot gets only its share, too small for
+            # a whole sermon.
+            cmd.append("--kv-unified")
+        if self.helper is not None:
+            # Guessing 2 words ahead was as fast as 3 or 5 and wasted the least.
+            cmd += ["--spec-type", "draft-mtp", "--model-draft", str(self.helper)]
+            cmd += ["--spec-draft-n-max", "2"]
         if self.reasoning_budget >= 0:
             cmd += ["--reasoning-budget", str(self.reasoning_budget)]
         return cmd
