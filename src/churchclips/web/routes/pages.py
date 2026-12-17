@@ -12,10 +12,20 @@ from sqlalchemy import select
 from churchclips.core.models import Run, Sermon
 from churchclips.export.render import BROWSER_CODECS, probe_codec
 from churchclips.ingest import AudioError, find_ffmpeg
-from churchclips.review.service import REJECT_REASONS, load_run, sermon_map_of
+from churchclips.review.board import approved_clips, build_board
+from churchclips.review.service import REJECT_REASONS, sermon_map_of
+from churchclips.review.story import story
 from churchclips.web.app import templates
+from churchclips.web.cards import cards_for
+from churchclips.web.model_choices import cost_phrase
 from churchclips.web.model_status import status as model_status
-from churchclips.web.routes.common import ffprobe_path, not_found, session_for, settings_of
+from churchclips.web.routes.common import (
+    approved_of_sermon,
+    ffprobe_path,
+    not_found,
+    session_for,
+    settings_of,
+)
 
 router = APIRouter()
 
@@ -25,19 +35,13 @@ def sermons(request: Request) -> HTMLResponse:
     with session_for(request) as session:
         rows = []
         for sermon in session.scalars(select(Sermon).order_by(Sermon.id.desc())):
-            run = session.scalars(
-                select(Run)
-                .where(Run.sermon_id == sermon.id, Run.status == "succeeded")
-                .order_by(Run.id.desc())
-            ).first()
-            shown = sum(1 for c in run.candidates if c.rank) if run else 0
-            approved = sum(1 for c in run.candidates if c.status == "approved") if run else 0
+            board = build_board(session, sermon.id)
             rows.append(
                 {
                     "sermon": sermon,
-                    "run": run,
-                    "shown": shown,
-                    "approved": approved,
+                    "run": board.run,
+                    "shown": len(board.moments),
+                    "approved": len(approved_clips(board)),
                     "video": Path(sermon.source_path).is_file(),
                 }
             )
@@ -65,13 +69,17 @@ def _codec(request: Request, sermon: Sermon) -> str | None:
 
 
 @router.get("/sermons/{sermon_id}", response_class=HTMLResponse)
-def review(request: Request, sermon_id: int, run: int | None = None) -> HTMLResponse:
+def review(request: Request, sermon_id: int, run: str | None = None) -> HTMLResponse:
+    """The sermon's clips from all its finished runs, or from one run when ``run`` names it.
+    The filter sends an empty value for all runs."""
     with session_for(request) as session:
         try:
-            view = load_run(session, sermon_id, run)
+            board = build_board(
+                session, sermon_id, int(run) if run and re.fullmatch(r"[0-9]+", run) else None
+            )
         except LookupError:
             raise not_found("Sermon") from None
-        sermon = view.sermon
+        sermon = board.sermon
         codec = _codec(request, sermon)
         session.commit()
         video_exists = Path(sermon.source_path).is_file()
@@ -81,31 +89,40 @@ def review(request: Request, sermon_id: int, run: int | None = None) -> HTMLResp
             and not (sermon.proxy_path and Path(sermon.proxy_path).is_file())
         )
         jobs = request.app.state.jobs
-        from churchclips.web.routes.vertical import vertical_context
-
-        vertical = {
-            c.id: vertical_context(request, session, c)
-            for c in [*view.shown, *view.others]
-            if c.status == "approved"
-        }
+        shown = [c for m in board.moments for c in (m.lead, *m.others)]
+        cards = cards_for(
+            request, session, [*shown, *board.worth_a_look, *board.needs_a_fix, *board.unusable]
+        )  # the unusable clips show no card, only their reasons
+        approved = (
+            len(approved_of_sermon(session, sermon_id)[1])
+            if board.only
+            else len(approved_clips(board))
+        )
+        model = model_status(settings_of(request))
         context = {
-            "view": view,
+            "board": board,
             "sermon": sermon,
-            "big_idea": sermon_map_of(view.run).big_idea if view.run else None,
+            "finished": [r for r in board.runs if r.status == "succeeded"],
+            "big_idea": sermon_map_of(board.run).big_idea if board.run else None,
             "video_exists": video_exists,
             "needs_proxy": needs_proxy,
             "codec": codec,
             "reasons": REJECT_REASONS,
-            "vertical": vertical,
+            "cards": cards,
             "proxy_job": jobs.find("proxy", str(sermon.id)),
             "find_job": jobs.find("find", str(sermon.id)),
-            "model_label": model_status(settings_of(request)).label,
-            "export_job": jobs.find("export", str(view.run.id)) if view.run else None,
-            "learned_from": (view.run.settings or {}).get("examples") if view.run else None,
+            "model_label": model.label,
+            "model_provider": model.provider,
+            "export_job": jobs.find("export", str(sermon.id)),
+            "learned_from": (board.run.settings or {}).get("examples") if board.run else None,
             "learning": settings_of(request).finder.learn_from_decisions,
-            "approved": sum(1 for c in view.run.candidates if c.status == "approved")
-            if view.run
-            else 0,
+            "approved": approved,
+            "story": story(session, board.run, settings_of(request).paths.data_dir)
+            if board.run
+            else [],
+            "cost": cost_phrase(board.run.estimated_cost)
+            if board.run and board.run.estimated_cost
+            else None,
         }
         return templates.TemplateResponse(request, "review.html", context)
 

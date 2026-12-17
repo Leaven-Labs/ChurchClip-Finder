@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import html
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -10,7 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from churchclips.core.database import make_engine, make_session_factory
-from churchclips.core.models import Sermon, Transcript
+from churchclips.core.models import CandidateRow, Sermon, Transcript
 from churchclips.core.settings import Settings, VerticalSettings
 from churchclips.vertical import draw
 from churchclips.vertical.captions import (
@@ -23,8 +25,9 @@ from churchclips.vertical.captions import (
 )
 from churchclips.vertical.framing import OUT_H, OUT_W, crop_for
 from churchclips.vertical.render import VerticalClip, build_command, render_vertical
+from churchclips.vertical.service import vertical_clip
 from churchclips.web.app import create_app
-from tests.test_web import candidate, candidate_id, seed
+from tests.test_web import candidate, candidate_id, second_run, seed, set_row
 
 FFMPEG = shutil.which("ffmpeg")
 
@@ -272,11 +275,159 @@ def test_crop_title_and_caption_fixes_are_saved(settings: Settings, tmp_path: Pa
     assert candidate(settings, cid).caption_words is None  # back to the transcript
 
 
+KEPT = (
+    "Your caption fixes are kept for the clip's earlier sentences. Reset or nudge back to use them."
+)
+
+
+def caption_form(card: str) -> dict[str, str]:
+    """What the browser sends when the title and captions form is saved untouched."""
+    card = html.unescape(card)
+    form = card.split('class="vfields"')[1].split("</form>")[0]
+    data = dict(re.findall(r'name="(\w+)" value="([^"]*)"', form))
+    data["caption"] = form.split("<textarea")[1].split(">", 1)[1].split("</textarea>")[0]
+    return data
+
+
+def approved_card(c: TestClient, cid: int) -> str:
+    return c.post(f"/candidates/{cid}/decide", data={"action": "approve"}).text
+
+
+def nudged_by_one(c: TestClient, cid: int, delta: int) -> None:
+    """Move both ends the same way, and approve again. 4-9 and 5-10 have as many words."""
+    for edge in ("end", "start") if delta > 0 else ("start", "end"):
+        c.post(f"/candidates/{cid}/nudge", data={"edge": edge, "delta": delta})
+
+
+def rendered_words(settings: Settings, cid: int) -> list[str]:
+    """The caption words the vertical clip would be made with."""
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine)() as session:
+            row = session.get(CandidateRow, cid)
+            assert row is not None
+            return [w.text for w in vertical_clip(session, row).words]
+    finally:
+        engine.dispose()
+
+
+def corrected_clip(settings: Settings, tmp_path: Path) -> tuple[TestClient, int, list[str]]:
+    """Clip 4-9, approved, with "lighthouse" corrected. Returns the corrected words too."""
+    seed(settings, tmp_path)
+    words_for_seeded(settings)
+    cid = candidate_id(settings, 4, 9)
+    c = client(settings)
+    form = caption_form(approved_card(c, cid))
+    form["caption"] = form["caption"].replace("lighthouse", "light-house")
+    card = c.post(f"/candidates/{cid}/vertical", data=form).text
+    assert "(corrected)" in card and KEPT not in html.unescape(card)
+    assert candidate(settings, cid).caption_range == [4, 9]
+    return c, cid, form["caption"].split()
+
+
+def test_caption_fixes_never_land_on_other_sentences(settings: Settings, tmp_path: Path) -> None:
+    c, cid, fixed = corrected_clip(settings, tmp_path)
+    assert rendered_words(settings, cid) == fixed
+    nudged_by_one(c, cid, 1)
+    card = approved_card(c, cid)
+    words_now = caption_form(card)["caption"].split()
+    assert len(words_now) == len(fixed)  # only the sentences tell them apart
+    assert words_now[0] == "Sentence" and "light-house" not in words_now
+    assert rendered_words(settings, cid) == words_now
+    assert KEPT in html.unescape(card) and "(corrected)" not in card
+    assert candidate(settings, cid).caption_words == fixed  # kept, not deleted
+
+
+@pytest.mark.parametrize("way_back", ["nudge", "reset"])
+def test_caption_fixes_come_back_with_their_sentences(
+    settings: Settings, tmp_path: Path, way_back: str
+) -> None:
+    c, cid, fixed = corrected_clip(settings, tmp_path)
+    nudged_by_one(c, cid, 1)
+    if way_back == "nudge":
+        nudged_by_one(c, cid, -1)
+    else:
+        c.post(f"/candidates/{cid}/reset")
+    card = approved_card(c, cid)
+    assert caption_form(card)["caption"].split() == fixed == rendered_words(settings, cid)
+    assert "(corrected)" in card and KEPT not in html.unescape(card)
+
+
+def test_another_word_count_no_longer_stops_the_vertical_clips(
+    settings: Settings, tmp_path: Path
+) -> None:
+    c, cid, fixed = corrected_clip(settings, tmp_path)
+    c.post(f"/candidates/{cid}/nudge", data={"edge": "end", "delta": -1})
+    assert KEPT in html.unescape(approved_card(c, cid))
+    assert len(rendered_words(settings, cid)) < len(fixed)
+    # Fixes from an older version that no longer fit are set aside too.
+    set_row(settings, cid, caption_range=[4, 8])
+    assert "light-house" not in rendered_words(settings, cid)
+
+
+def test_saving_a_title_or_framing_keeps_set_aside_fixes(
+    settings: Settings, tmp_path: Path
+) -> None:
+    c, cid, fixed = corrected_clip(settings, tmp_path)
+    nudged_by_one(c, cid, 1)
+    form = caption_form(approved_card(c, cid))
+    form["title"] = "A new title"
+    card = c.post(f"/candidates/{cid}/vertical", data=form).text
+    assert KEPT in html.unescape(card)
+    c.post(f"/candidates/{cid}/vertical", data={"crop_x": "0.4"})
+    row = candidate(settings, cid)
+    assert (row.title_override, row.crop_x) == ("A new title", 0.4)
+    assert (row.caption_words, row.caption_range) == (fixed, [4, 9])
+
+
+def test_new_fixes_replace_the_set_aside_ones(settings: Settings, tmp_path: Path) -> None:
+    c, cid, _ = corrected_clip(settings, tmp_path)
+    nudged_by_one(c, cid, 1)
+    form = caption_form(approved_card(c, cid))
+    form["caption"] = form["caption"].replace("anyway.", "any-way.")
+    card = c.post(f"/candidates/{cid}/vertical", data=form).text
+    assert KEPT not in html.unescape(card) and "(corrected)" in card
+    row = candidate(settings, cid)
+    assert row.caption_range == [5, 10] and row.caption_words == form["caption"].split()
+
+
+def test_a_form_shown_for_other_sentences_saves_no_captions(
+    settings: Settings, tmp_path: Path
+) -> None:
+    """The page was open while the clip was nudged, in another tab say."""
+    seed(settings, tmp_path)
+    words_for_seeded(settings)
+    cid = candidate_id(settings, 4, 9)
+    c = client(settings)
+    form = caption_form(approved_card(c, cid))
+    nudged_by_one(c, cid, 1)
+    approved_card(c, cid)
+    form["caption"] = form["caption"].replace("lighthouse", "light-house")
+    form["title"] = "A new title"
+    card = html.unescape(c.post(f"/candidates/{cid}/vertical", data=form).text)
+    assert "This clip's sentences changed" in card
+    row = candidate(settings, cid)
+    assert row.caption_words is None and row.title_override == "A new title"
+    assert "light-house" not in rendered_words(settings, cid)
+
+
+def test_only_decisions_refresh_the_export_panel(settings: Settings, tmp_path: Path) -> None:
+    seed(settings, tmp_path)
+    words_for_seeded(settings)
+    cid = candidate_id(settings, 4, 9)
+    c = client(settings)
+    decision = c.post(f"/candidates/{cid}/decide", data={"action": "approve"})
+    assert decision.headers["HX-Trigger"] == "decided"
+    saved = c.post(f"/candidates/{cid}/vertical", data={"crop_x": "0.3"})
+    assert "HX-Trigger" not in saved.headers
+
+
 def test_vertical_render_job(
     settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _, run_id = seed(settings, tmp_path)
+    sermon_id, _ = seed(settings, tmp_path)
     words_for_seeded(settings)
+    second_run(settings, (1, 2, 1, "approved"))  # a clip of another run, earlier in the sermon
     cid = candidate_id(settings, 4, 9)
     c = client(settings)
     c.post(f"/candidates/{cid}/decide", data={"action": "approve"})
@@ -290,20 +441,25 @@ def test_vertical_render_job(
 
     monkeypatch.setattr("churchclips.web.routes.vertical.render_vertical", fake_render)
     monkeypatch.setattr("churchclips.web.routes.vertical.find_ffmpeg", lambda s: Path("ffmpeg"))
-    c.post(f"/runs/{run_id}/vertical")
+    c.post(f"/sermons/{sermon_id}/vertical")
     import time
 
     for _ in range(50):
-        if made:
+        if len(made) == 2:
             break
         time.sleep(0.05)
     time.sleep(0.1)
-    assert len(made) == 1
-    clip = made[0]
+    assert len(made) == 2
+    clip = made[1]
     assert clip.title == "The lighthouse keeper" and clip.crop_center == 0.5
     assert clip.words[0].text == "Have" and clip.words[0].start == pytest.approx(0.25)
-    out = settings.paths.data_dir / "exports" / f"synthetic-sermon-run{run_id}" / "vertical"
-    assert (out / "01-the-lighthouse-keeper.mp4").is_file()
+    out = settings.paths.data_dir / "exports" / f"synthetic-sermon-{sermon_id}" / "vertical"
+    # the other run's clip is first in the sermon, so this one is number 2, as in the cut list
+    assert (out / "02-the-lighthouse-keeper.mp4").is_file()
+    cut_list = json.loads(c.get(f"/sermons/{sermon_id}/clips.json").text)["clips"]
+    assert [x["file"] for x in cut_list][1] == "02-the-lighthouse-keeper.mp4"
+    card = c.post(f"/candidates/{cid}/vertical", data={"title": "The lighthouse keeper"}).text
+    assert "Made:" in card and "02-the-lighthouse-keeper.mp4" in card
 
 
 def test_settings_page_has_the_vertical_switches(settings: Settings) -> None:

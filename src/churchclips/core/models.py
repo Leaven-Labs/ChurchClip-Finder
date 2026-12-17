@@ -55,6 +55,8 @@ class Transcript(Base):
     words: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
     """Each word: text, start, end, probability."""
     transcribe_seconds: Mapped[float] = mapped_column(Float)
+    timings: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    """Clock seconds per step: audio, download (only if one happened), transcribe."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     sermon: Mapped[Sermon] = relationship(back_populates="transcripts")
@@ -131,6 +133,8 @@ class Run(Base):
     """succeeded or failed."""
     error: Mapped[str | None] = mapped_column(Text)
     seconds: Mapped[float | None] = mapped_column(Float)
+    timings: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    """Clock seconds per finished step: map, candidates, checks, choose."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     sermon: Mapped[Sermon] = relationship()
@@ -196,11 +200,16 @@ class CandidateRow(Base):
     """Horizontal center of the 9:16 crop, 0 (left) to 1 (right)."""
     caption_words: Mapped[list[str] | None] = mapped_column(JSON)
     """A person's corrections of misheard words: one entry per transcript word."""
+    caption_range: Mapped[list[int] | None] = mapped_column(JSON)
+    """The first and last sentence ``caption_words`` was made for. The corrections are used
+    only while the clip has exactly these sentences; otherwise they are kept, unused."""
     title_override: Mapped[str | None] = mapped_column(Text)
     """The title a person chose for the vertical clip."""
     follow_preacher: Mapped[bool | None] = mapped_column()
     """Per-clip choice to follow the preacher; None means the setting's default."""
     track: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     """The tracked window path and what it was computed for (times, crop start)."""
+    override: Mapped[list[dict[str, str]] | None] = mapped_column(JSON)
+    """Problems a person chose to overrule when approving: entries of code and message."""
 
     run: Mapped[Run] = relationship(back_populates="candidates")

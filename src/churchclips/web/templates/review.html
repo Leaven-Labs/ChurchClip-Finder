@@ -3,9 +3,9 @@
 {% block content %}
 <p class="crumbs"><a href="/sermons">Sermons</a></p>
 <h1>{{ sermon.title }}</h1>
-{% if not view.run %}
+{% if not board.run %}
 <div class="card">
-  <p>This sermon is transcribed, but no clips have been found yet{% if view.runs %} (the last try stopped){% endif %}.</p>
+  <p>This sermon is transcribed, but no clips have been found yet{% if board.runs %} (the last try stopped){% endif %}.</p>
   {% include "partials/find_button.html" %}
 </div>
 {% else %}
@@ -26,30 +26,65 @@
     <div class="card">
       <p class="caps">Big idea</p>
       <p class="bigidea">{{ big_idea }}</p>
-      <p class="small muted">Run {{ view.run.id }}: {{ view.run.provider }} {{ view.run.model }}, {{ view.run.created_at.strftime("%Y-%m-%d %H:%M") }}.
-      {% if learned_from %}Learned from {{ learned_from | length }} of your past decisions on other sermons.{% else %}Didn't use your past decisions.{% endif %}
-      {% if view.runs | length > 1 %}
-      <form method="get" class="small" style="margin-top:.4rem">
-        <select name="run" onchange="this.form.submit()">
-          {% for r in view.runs %}<option value="{{ r.id }}" {% if r.id == view.run.id %}selected{% endif %}{% if r.status != "succeeded" %} disabled{% endif %}>Run {{ r.id }} · {{ r.model }}{% if r.status != "succeeded" %} (failed){% endif %}</option>{% endfor %}
+      <p class="small muted">{% if board.only %}Run {{ board.run.id }}{% else %}Newest run{% endif %}: {{ run_label(board.run) }}, {{ run_when(board.run) }}{% if cost %}, cost {{ cost }}{% endif %}.
+      {% if learned_from %}Learned from {{ learned_from | length }} of your past decisions on other sermons.{% else %}Didn't use your past decisions.{% endif %}</p>
+      {% if board.only %}<p class="small">Showing run {{ board.run.id }} only. <a href="/sermons/{{ sermon.id }}">Show all runs</a></p>{% endif %}
+      {% if finished | length > 1 or board.only %}
+      <form method="get" class="small runfilter">
+        <label for="run-filter">Show</label>
+        <select id="run-filter" name="run" onchange="this.form.submit()">
+          <option value="">All runs</option>
+          {% for r in finished %}<option value="{{ r.id }}" {% if board.only and r.id == board.run.id %}selected{% endif %}>Run {{ r.id }} · {{ run_label(r) }}</option>{% endfor %}
         </select>
+        <noscript><button class="mini">Show</button></noscript>
       </form>
-      {% endif %}</p>
-      <details class="small"><summary>Find clips again</summary>
-        <p class="muted">A new run with the model chosen in AI models; this run and your decisions on it stay.</p>
-        {% include "partials/find_button.html" %}
-      </details>
+      {% endif %}
+      <div id="run-again-{{ sermon.id }}">{% with picker = None %}{% include "partials/run_again.html" %}{% endwith %}</div>
     </div>
     {% include "partials/export_panel.html" %}
+    {% include "partials/story.html" %}
   </aside>
-  <section>
-    <p class="caps">Candidates, best first</p>
-    {% for c in view.shown %}{% include "partials/candidate.html" %}{% endfor %}
-    {% if view.others %}
-    <details class="others">
-      <summary class="caps">{{ view.others | length }} other candidates (failed a check or left out)</summary>
-      {% for c in view.others %}{% include "partials/candidate.html" %}{% endfor %}
-    </details>
+  <section{% if not board.only %} class="combined"{% endif %}>
+    <p class="caps">Clips, best first</p>
+    {% for m in board.moments %}
+    <div class="moment">
+      {% if m.found_again %}<p class="found"><span class="pill kind">Found again</span></p>
+      {% elif m.found_in == 2 %}<p class="found"><span class="pill kind">Found twice</span></p>
+      {% elif m.found_in > 2 %}<p class="found"><span class="pill kind">Found {{ m.found_in }} times</span></p>{% endif %}
+      {% with c = m.lead %}{% include "partials/candidate.html" %}{% endwith %}
+      {% if m.others %}
+      <details class="cuts">
+        <summary class="caps">Other cuts of this moment ({{ m.others | length }})</summary>
+        {% for c in m.others %}{% include "partials/candidate.html" %}{% endfor %}
+      </details>
+      {% endif %}
+    </div>
+    {% else %}
+    <p class="muted">Nothing was shown from {% if board.only %}this run{% else %}these runs{% endif %}.</p>
+    {% endfor %}
+    {% if board.worth_a_look or board.needs_a_fix or board.unusable %}
+    <div class="secondchance">
+      <p class="caps">Second chance</p>
+      <p class="small muted">Clips the checks or the ranking left out. Play one, see why, and keep it if it's good.</p>
+      {% for title, group in [("Worth a look", board.worth_a_look), ("Needs a fix", board.needs_a_fix)] %}{% if group %}
+      <details class="others group">
+        <summary class="caps">{{ title }} ({{ group | length }})</summary>
+        {% for c in group %}{% include "partials/candidate.html" %}{% endfor %}
+      </details>
+      {% endif %}{% endfor %}
+      {% if board.unusable %}
+      <details class="others group">
+        <summary class="caps">Couldn't use ({{ board.unusable | length }})</summary>
+        {% for c in board.unusable %}
+        <article id="cand-{{ c.id }}" class="unusable">
+          <div class="title">{{ c.title }}</div>
+          {% for r in cards[c.id].reasons %}<p class="small muted" title="{{ r.title }}">{{ r.text }}</p>
+          {% else %}<p class="small muted">{{ c.left_out or c.failed_check or "Its times could not be worked out from the transcript." }}</p>{% endfor %}
+        </article>
+        {% endfor %}
+      </details>
+      {% endif %}
+    </div>
     {% endif %}
   </section>
 </div>

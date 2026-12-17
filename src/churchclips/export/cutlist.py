@@ -6,10 +6,11 @@ import csv
 import io
 import json
 import re
+from collections.abc import Sequence
 from typing import Any
 
-from churchclips.core.models import CandidateRow, Run
-from churchclips.review.service import approved, current_range
+from churchclips.core.models import CandidateRow, Sermon
+from churchclips.review.service import current_range
 from churchclips.segment import format_timecode
 
 FIELDS = [
@@ -26,6 +27,8 @@ FIELDS = [
     "last_sentence",
     "text",
     "file",
+    "run",
+    "model",
 ]
 
 
@@ -38,9 +41,11 @@ def clip_filename(number: int, c: CandidateRow) -> str:
     return f"{number:02d}-{slug(c.title)}.mp4"
 
 
-def rows(run: Run) -> list[dict[str, Any]]:
+def rows(clips: Sequence[CandidateRow]) -> list[dict[str, Any]]:
+    """One row per clip, numbered in the order given (the sermon order of the approved
+    clips), with the run and model that found it."""
     out = []
-    for n, c in enumerate(approved(run), start=1):
+    for n, c in enumerate(clips, start=1):
         start, end = current_range(c)
         assert c.start_time is not None and c.end_time is not None
         out.append(
@@ -58,29 +63,24 @@ def rows(run: Run) -> list[dict[str, Any]]:
                 "last_sentence": end,
                 "text": c.text,
                 "file": clip_filename(n, c),
+                "run": c.run_id,
+                "model": c.run.model,
             }
         )
     return out
 
 
-def to_json(run: Run) -> str:
-    sermon = run.sermon
+def to_json(sermon: Sermon, clips: Sequence[CandidateRow]) -> str:
     return json.dumps(
-        {
-            "sermon": sermon.title,
-            "source": sermon.source_path,
-            "run": run.id,
-            "model": run.model,
-            "clips": rows(run),
-        },
+        {"sermon": sermon.title, "source": sermon.source_path, "clips": rows(clips)},
         indent=1,
         ensure_ascii=False,
     )
 
 
-def to_csv(run: Run) -> str:
+def to_csv(clips: Sequence[CandidateRow]) -> str:
     buffer = io.StringIO()
     writer = csv.DictWriter(buffer, fieldnames=FIELDS)
     writer.writeheader()
-    writer.writerows(rows(run))
+    writer.writerows(rows(clips))
     return buffer.getvalue()

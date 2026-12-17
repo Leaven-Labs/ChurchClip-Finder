@@ -19,9 +19,9 @@
   <tbody>
   {% for r in rows %}
   <tr>
-    <td><strong>{{ r.sermon.title }}</strong>{% if not r.video %} <span class="badge">video removed</span>{% endif %}<div class="muted small">Added {{ r.sermon.created_at.strftime("%b") }} {{ r.sermon.created_at.day }}, {{ r.sermon.created_at.year }}</div></td>
+    <td><strong>{{ r.sermon.title }}</strong>{% if not r.video %} <span class="badge">video removed</span>{% endif %}<div class="muted small">{% set added = r.sermon.created_at | local %}Added {{ added.strftime("%b") }} {{ added.day }}, {{ added.year }}</div></td>
     <td>{{ r.sermon.duration_seconds | tc }}</td>
-    <td>{% if r.run %}{{ r.run.model }}<div class="muted small">{{ r.run.created_at.strftime("%Y-%m-%d %H:%M") }}</div>{% else %}<span class="muted">not run yet</span>{% endif %}</td>
+    <td>{% if r.run %}{{ run_label(r.run) }}<div class="muted small">{{ (r.run.created_at | local).strftime("%Y-%m-%d %H:%M") }}</div>{% else %}<span class="muted">not run yet</span>{% endif %}</td>
     <td>{{ r.shown }}</td>
     <td>{% if r.approved %}<span class="pill ok">{{ r.approved }}</span>{% else %}0{% endif %}</td>
     <td>{% if r.run %}<a class="button" href="/sermons/{{ r.sermon.id }}">Review</a>{% elif r.video %}<a class="button" href="/sermons/{{ r.sermon.id }}">Find clips</a>{% endif %}

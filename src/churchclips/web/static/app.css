@@ -127,7 +127,8 @@ h3 { font: 600 16px/1.3 var(--body); margin: 1rem 0 .4rem; }
 .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .row .grow { flex: 1; min-width: 14rem; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .6rem; }
-.actions form { display: inline-flex; gap: .35rem; align-items: center; margin: 0; }
+.actions form { display: inline-flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin: 0; max-width: 100%; }
+.actions input[type="text"], .actions select { min-width: 0; max-width: 100%; }
 
 /* messages */
 .notice { border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; font-size: 14.5px; }
@@ -234,12 +235,17 @@ table.list td:last-child { text-align: right; white-space: nowrap; }
 
 /* ---- Review page --------------------------------------------------------------------------- */
 .review { display: grid; grid-template-columns: minmax(20rem, 34rem) 1fr; gap: 1.5rem; align-items: start; }
-@media (max-width: 1100px) { .review { grid-template-columns: 1fr; } }
-/* Sticky beside the list only; stacked on narrow screens it would cover the cards. */
-@media (min-width: 1101px) { .player { position: sticky; top: 1.2rem; } }
+@media (max-width: 1100px) { .review { grid-template-columns: minmax(0, 1fr); } }
+/* Sticky beside the list only; stacked on narrow screens it would cover the cards. Taller than
+   the window, it scrolls inside, so the cards at its foot can be reached. */
+@media (min-width: 1101px) { .player { position: sticky; top: 1.2rem; max-height: calc(100vh - 2.4rem); overflow-y: auto; } }
 .player video { width: 100%; border-radius: 10px; background: #000; display: block; }
 .player .now { margin-top: .5rem; min-height: 1.4em; }
 .bigidea { font-family: var(--display); font-size: 17px; }
+.story { list-style: none; margin: .5rem 0 0; padding: 0; }
+.story li { display: flex; flex-wrap: wrap; column-gap: 1rem; padding: .2rem 0; }
+.story .aside { flex-basis: 100%; }
+@media (min-width: 600px) { .story .aside { flex-basis: auto; } }
 
 .candidate { scroll-margin-top: 1rem; }
 .candidate.approved { border-color: var(--ok); box-shadow: inset 4px 0 0 var(--ok); }
@@ -255,6 +261,23 @@ table.list td:last-child { text-align: right; white-space: nowrap; }
 .candidate .text { white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: .6rem .8rem; margin-top: .4rem; }
 .nudge { display: inline-flex; gap: .25rem; align-items: center; font-size: 13px; color: var(--sub); }
 .others > summary { margin: 1rem 0; }
+.moment { margin: 0 0 16px; }
+/* In the combined list each card's own rank repeats from run to run, so the moments are
+   numbered by position instead. The counter is on the wrapper, so it outlives a card swap. */
+.combined { counter-reset: moment; }
+.combined .moment { counter-increment: moment; }
+.combined .candidate .rank { display: none; }
+.combined .moment > .candidate .head::before { content: counter(moment); font-family: var(--display); font-size: 24px; font-weight: 600; color: var(--accent); }
+.moment > .found { margin: 0 0 .3rem; }
+.moment > .candidate { margin-bottom: 8px; }
+.cuts { margin: 0 0 0 .8rem; padding-left: .8rem; border-left: 3px solid var(--line); }
+.cuts > summary { margin: .2rem 0 .6rem; }
+.secondchance { margin-top: 1.5rem; }
+.group > summary { margin: .6rem 0; }
+.unusable { border-bottom: 1px solid var(--line); padding: .4rem 0; overflow-wrap: anywhere; }
+.unusable .title { font-weight: 600; margin: 0; }
+.unusable p { margin: .1rem 0 0; }
+.runfilter { margin-top: .4rem; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .job .bar { height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; margin: .4rem 0; }
 /* The bar is replaced every second; htmx keeps the span's id, so its width eases
    from the old value to the new one instead of jumping. */
@@ -306,3 +329,10 @@ table.list td:last-child { text-align: right; white-space: nowrap; }
 .dropzone svg { width: 34px; height: 34px; color: var(--accent); }
 .dropzone b { display: block; font: 600 19px/1.3 var(--display); margin: 4px 0 2px; }
 .dropzone .row { justify-content: center; margin-top: 10px; }
+
+/* Run again: one radio per model; names and notes wrap on a narrow card. */
+.choices { border: 0; margin: 0; padding: 0; min-width: 0; }
+.choice { display: flex; gap: .5rem; align-items: flex-start; padding: .3rem 0; }
+.choice input { margin-top: .25rem; flex: none; }
+.choice span { min-width: 0; overflow-wrap: anywhere; }
+.choice small { display: block; }

@@ -86,6 +86,9 @@ class FinderRun:
     shown: list[Candidate] = field(default_factory=list)
     cost: float | None = None
     seconds: float = 0.0
+    timings: dict[str, float] = field(default_factory=dict)
+    """Clock seconds a person waited per finished step: map, candidates, checks, choose.
+    A step that failed or never ran is missing."""
     raw: list[dict[str, Any]] = field(default_factory=list)
     """Every model answer as received, for diagnosis. Written next to the database."""
 
@@ -197,6 +200,7 @@ class LLMFinder:
         system = self.prompts["system"]
 
         # Pass 1: sermon map.
+        step = time.perf_counter()
         log.info("Pass 1: sermon map (%s)", self.provider.model)
         self._report("Reading the whole sermon (1 of 3)", 0.0, 0.3, 180)
         run.sermon_map = ask(
@@ -207,8 +211,10 @@ class LLMFinder:
             check=lambda m: map_problems(m, len(sentences)),
             raw=run.raw,
         )
+        run.timings["map"] = time.perf_counter() - step
 
         # Pass 2: candidates.
+        step = time.perf_counter()
         log.info("Pass 2: candidates")
         self._report("Proposing clips (2 of 3)", 0.3, 0.75, 300)
         task = fill(
@@ -239,8 +245,10 @@ class LLMFinder:
             check=lambda c: [] if c.candidates else ["it proposed no candidates"],
             raw=run.raw,
         ).candidates
+        run.timings["candidates"] = time.perf_counter() - step
 
         # Code checks: cut points, rejections, flags.
+        step = time.perf_counter()
         for p in sorted(proposals, key=lambda p: (p.start, p.end)):
             item = Assessed(proposal=p)
             run.assessed.append(item)
@@ -252,12 +260,18 @@ class LLMFinder:
                 p, len(sentences), run.sermon_map, item.length, clips.min_seconds, clips.max_seconds
             )
 
-        # Pass 3: cold read (only the clip's own text) and consistency.
+        code_checks = time.perf_counter() - step
+
+        # Pass 3: cold read (only the clip's own text) and consistency. The whole stage is
+        # timed, not each call, because the calls overlap.
+        step = time.perf_counter()
         survivors = [a for a in run.assessed if a.rejected is None]
         log.info("Pass 3: cold read of %d candidates", len(survivors))
         self._check_clips(provider, run, survivors, sentences)
+        run.timings["checks"] = time.perf_counter() - step
 
         # Ranking and variety.
+        step = time.perf_counter()
         w = self.settings.finder
         rankable = []
         for key, item in enumerate(run.assessed):
@@ -295,6 +309,7 @@ class LLMFinder:
                 )
             )
 
+        run.timings["choose"] = code_checks + (time.perf_counter() - step)
         run.cost = estimate_cost(self.settings.llm.prices, self.provider.model, run.usage)
         run.seconds = time.perf_counter() - started
         return run

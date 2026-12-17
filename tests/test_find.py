@@ -104,6 +104,10 @@ def test_run_is_stored_with_map_and_every_candidate(settings: Settings) -> None:
     (run,) = rows(settings, Run)
     assert (run.status, run.provider, run.calls) == ("succeeded", "recorded", 16)
     assert run.prompt_versions["candidates"] == "v1"
+    assert set(run.timings or {}) == {"map", "candidates", "checks", "choose"}
+    assert run.timings == {
+        k: round(v, 2) for k, v in (stored.finder_run.timings if stored.finder_run else {}).items()
+    }
     candidates = rows(settings, CandidateRow)
     assert len(candidates) == 11
     shown = sorted((c for c in candidates if c.rank), key=lambda c: c.rank)
@@ -136,6 +140,7 @@ def test_failed_run_keeps_only_its_row(settings: Settings) -> None:
     (run,) = rows(settings, Run)
     assert run.status == "failed"
     assert run.calls == 2
+    assert not run.timings  # the map never finished, so no step has a time
     assert rows(settings, CandidateRow) == []
     assert rows(settings, SermonMapRow) == []
 
@@ -207,3 +212,19 @@ def test_cli_llm_check(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "ant auth login" in result.output
     monkeypatch.setattr("churchclips.llm.get_provider", lambda *a, **k: recorded())
     assert runner.invoke(app, ["llm", "check"]).output.strip() == "recorded answers"
+
+
+def test_failed_run_stores_the_steps_it_finished(settings: Settings) -> None:
+    seed(settings)
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine)() as session:
+            sermon = session.scalars(select(Sermon)).one()
+            finder = LLMFinder(settings, recorded(candidates=["{", "{"]))
+            stored = run_and_store(session, finder, sermon, shown=8)
+    finally:
+        engine.dispose()
+    assert stored.error
+    (run,) = rows(settings, Run)
+    assert set(run.timings or {}) == {"map"}
+    assert rows(settings, CandidateRow) == []

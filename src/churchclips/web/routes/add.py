@@ -12,6 +12,7 @@ from churchclips.core.models import Sermon
 from churchclips.core.settings import Settings
 from churchclips.web.app import templates
 from churchclips.web.jobs import Job, step
+from churchclips.web.model_choices import ModelChoice, choice_by_id, options_for, ready_choices
 from churchclips.web.model_status import status as model_status
 from churchclips.web.routes.common import not_found, session_for, settings_of
 
@@ -56,9 +57,16 @@ class NoModelError(RuntimeError):
 
 
 def find_clips(  # type: ignore[no-untyped-def]
-    settings: Settings, sessions, sermon_id: int, job: Job, name: str, start: float = 0.0
+    settings: Settings,
+    sessions,
+    sermon_id: int,
+    job: Job,
+    name: str,
+    start: float = 0.0,
+    choice: ModelChoice | None = None,
 ) -> None:
-    """Run the finder on a transcribed sermon, reporting progress on ``job``."""
+    """Run the finder on a transcribed sermon, reporting progress on ``job``. With a
+    ``choice`` the run uses that model; Settings and the config file stay as they are."""
     from churchclips.finder.llm_finder import LLMFinder
     from churchclips.finder.service import run_and_store
     from churchclips.llm import LLMError, get_provider
@@ -66,7 +74,11 @@ def find_clips(  # type: ignore[no-untyped-def]
     step(job, f"{name}: finding clips…", start, start, 0)
     job.link, job.link_label = f"/sermons/{sermon_id}", "Open the sermon"
     try:
-        provider = get_provider(settings)
+        provider = (
+            get_provider(settings)
+            if choice is None
+            else get_provider(settings, choice.provider, choice.model)
+        )
     except LLMError as exc:
         job.needs_model = True
         raise NoModelError(f"No model is ready to find clips: {exc}") from None
@@ -106,9 +118,38 @@ def _model_problem(error: str) -> bool:
     return any(w in error.lower() for w in words)
 
 
+def _run_again(request: Request, sermon_id: int, job: Job | None, **extra: object) -> HTMLResponse:
+    context = {"sermon": {"id": sermon_id}, "find_job": job, "picker": None, **extra}
+    return templates.TemplateResponse(request, "partials/run_again.html", context)
+
+
+@router.get("/sermons/{sermon_id}/run-again", response_class=HTMLResponse)
+def run_again(request: Request, sermon_id: int) -> HTMLResponse:
+    """The picker for another run of this sermon: every model that is ready now. While a
+    search runs, its progress instead."""
+    job = request.app.state.jobs.find("find", str(sermon_id))
+    with session_for(request) as session:
+        if session.get(Sermon, sermon_id) is None:
+            raise not_found("Sermon")
+        if job is not None and job.status == "running":
+            return _run_again(request, sermon_id, job)
+        settings = settings_of(request)
+        options = options_for(session, settings, sermon_id, ready_choices(settings))
+    return _run_again(request, sermon_id, job, picker=options)
+
+
+@router.get("/sermons/{sermon_id}/run-again/progress", response_class=HTMLResponse)
+def run_again_progress(request: Request, sermon_id: int) -> HTMLResponse:
+    """What the page polls while a search runs. It never looks for models. Once the search
+    has finished it shows how it ended, with the Run again button under it."""
+    job = request.app.state.jobs.find("find", str(sermon_id))
+    return _run_again(request, sermon_id, job, show_finished=True)
+
+
 @router.post("/sermons/{sermon_id}/find", response_class=HTMLResponse)
-def find_again(request: Request, sermon_id: int) -> HTMLResponse:
-    """Find clips for a sermon already in the app (after setting up a model, or to try another)."""
+def find_again(request: Request, sermon_id: int, choice: str = Form("")) -> HTMLResponse:
+    """Find clips for a sermon already in the app: with the model in Settings, or with the
+    ``choice`` of the picker (a ready model's id, matched exactly)."""
     app = request.app
     sessions = app.state.sessions
     with session_for(request) as session:
@@ -116,11 +157,31 @@ def find_again(request: Request, sermon_id: int) -> HTMLResponse:
         if sermon is None:
             raise not_found("Sermon")
         name = sermon.title
+    chosen: ModelChoice | None = None
+    running = app.state.jobs.find("find", str(sermon_id))
+    if choice and not (running and running.status == "running"):  # a second search isn't started
+        settings = settings_of(request)
+        chosen = choice_by_id(settings, choice)
+        if chosen is None:
+            with session_for(request) as session:
+                options = options_for(session, settings, sermon_id, ready_choices(settings))
+            return _run_again(
+                request,
+                sermon_id,
+                None,
+                picker=options,
+                notice="That model isn't ready any more. Choose another.",
+            )
 
     def work(job: Job) -> None:
-        find_clips(app.state.settings, sessions, sermon_id, job, name)  # the model chosen now
+        if chosen is None:  # the model chosen in Settings, now
+            find_clips(app.state.settings, sessions, sermon_id, job, name)
+        else:
+            find_clips(app.state.settings, sessions, sermon_id, job, name, choice=chosen)
 
     job = request.app.state.jobs.start("find", str(sermon_id), work)
+    if choice:  # from the picker: the page keeps an eye on the search
+        return _run_again(request, sermon_id, job)
     return templates.TemplateResponse(request, "partials/job.html", {"job": job})
 
 

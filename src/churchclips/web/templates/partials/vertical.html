@@ -1,4 +1,4 @@
-{% set v = vertical[c.id] %}
+{% set v = cards[c.id].vertical %}
 <details class="vertical" {% if open %}open{% endif %}>
   <summary class="caps">Vertical clip (9:16)</summary>
   {% if v.error %}<p class="notice no">{{ v.error }}</p>{% endif %}
@@ -32,6 +32,8 @@
     <label class="small muted">Title on screen <input type="text" name="title" value="{{ v.title }}" maxlength="80"></label>
     <label class="small muted">Caption words{% if v.corrected %} (corrected){% endif %} — fix a misheard word; keep one word for each word
       <textarea name="caption" rows="3">{{ v.caption }}</textarea></label>
+    <input type="hidden" name="caption_range" value="{{ v.caption_range }}">
+    {% if v.set_aside %}<p class="small muted">Your caption fixes are kept for the clip's earlier sentences. Reset or nudge back to use them.</p>{% endif %}
     <button>Save title and captions</button>
   </form>
   <div class="actions">

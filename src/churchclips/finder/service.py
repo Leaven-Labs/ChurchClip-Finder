@@ -48,6 +48,7 @@ def store_run(
         status="failed" if error else "succeeded",
         error=error,
         seconds=round(run.seconds, 2) if run.seconds else None,
+        timings={k: round(v, 2) for k, v in run.timings.items()} or None,
     )
     if error is None and run.sermon_map is not None:
         m = run.sermon_map

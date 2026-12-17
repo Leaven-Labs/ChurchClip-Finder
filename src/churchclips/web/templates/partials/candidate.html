@@ -1,3 +1,4 @@
+{% set card = cards[c.id] %}
 {% set edited = c.edited_start_index is not none %}
 {% set first = c.edited_start_index if c.edited_start_index is not none else c.start_index %}
 {% set last = c.edited_end_index if c.edited_end_index is not none else c.end_index %}
@@ -14,8 +15,9 @@
   <div class="title">{{ c.title }}</div>
   <p class="why">{{ c.why }}</p>
   {% if error %}<p class="notice no">{{ error }}</p>{% endif %}
-  {% if c.failed_check %}<p class="notice no">Fails a check: {{ c.failed_check }}</p>{% endif %}
-  {% if c.left_out and not c.failed_check %}<p class="small muted">Left out: {{ c.left_out }}</p>{% endif %}
+  {% if c.override %}<p class="notice" title="{{ c.override | map(attribute="message") | join("; ") }}">Approved anyway: {{ card.accepted | join("; ") }}</p>{% endif %}
+  {% for r in card.notices %}<p class="notice no" title="{{ r.title }}">{{ r.text }}</p>{% endfor %}
+  {% if c.left_out and not card.problems %}<p class="small muted">Left out: {{ c.left_out }}</p>{% endif %}
   {% if c.decision_reason %}<p class="small muted">{{ c.decision_reason }}</p>{% endif %}
   {% if c.scores %}<p class="scores">Cold read: stands alone {{ c.scores.standalone }}/5 · hook {{ c.scores.hook }}/5 · payoff {{ c.scores.payoff }}/5{% if c.misread_risk and c.misread_risk != "none" %} · misread risk {{ c.misread_risk }}{% endif %}</p>{% endif %}
   {% for f in c.flags %}<span class="pill warn">{{ f }}</span>{% endfor %}
@@ -29,10 +31,22 @@
     <button class="play" data-start="{{ c.start_time }}" data-end="{{ c.end_time }}" data-label="{{ c.title }} · {{ c.start_time | tc }} – {{ c.end_time | tc }}">▶ Play</button>
     {% endif %}
     {% if c.status == "proposed" %}
-    <form hx-post="/candidates/{{ c.id }}/decide" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML">
+    {% if not card.blocked %}
+    <form hx-post="/candidates/{{ c.id }}/decide" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML"{% if card.problems %} hx-confirm="Approve this clip anyway? {{ card.reasons | map(attribute='text') | join('; ') }}."{% endif %}>
+      {% if not card.problems %}
       <input type="hidden" name="action" value="approve">
-      <button class="primary" {% if c.failed_check %}disabled title="Fix the failed check first"{% endif %}>Approve</button>
+      <button class="primary">Approve</button>
+      {% else %}
+      <input type="hidden" name="action" value="approve_anyway">
+      <button class="primary">Approve anyway</button>
+      {% endif %}
     </form>
+    {% endif %}
+    {% if card.blocked and card.problems | selectattr("code", "equalto", "unanswered_setup") | list %}
+    <form hx-post="/candidates/{{ c.id }}/include-answer" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML">
+      <button class="primary" title="Extend the clip to the end of the answer">Include the answer{% if card.answer_length %} (makes it {{ card.answer_length }}){% endif %}</button>
+    </form>
+    {% endif %}
     <form hx-post="/candidates/{{ c.id }}/decide" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML">
       <input type="hidden" name="action" value="reject">
       <select name="reason" aria-label="Why reject">
@@ -54,7 +68,8 @@
     <span class="nudge">End
       {% for d, label in [(-1, "−1"), (1, "+1")] %}<button class="mini" hx-post="/candidates/{{ c.id }}/nudge" hx-vals='{"edge": "end", "delta": {{ d }}}' hx-target="#cand-{{ c.id }}" hx-swap="outerHTML" title="Move the end by one sentence">{{ label }}</button>{% endfor %}
     </span>
+    {% if edited %}<button class="mini" hx-post="/candidates/{{ c.id }}/reset" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML" title="Back to the clip as it was found">Reset</button>{% endif %}
     {% endif %}
   </div>
-  {% if vertical and c.id in vertical %}{% include "partials/vertical.html" %}{% endif %}
+  {% if card.vertical %}{% include "partials/vertical.html" %}{% endif %}
 </article>

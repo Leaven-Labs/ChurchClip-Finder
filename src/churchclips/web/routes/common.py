@@ -9,9 +9,10 @@ from pathlib import Path
 from fastapi import HTTPException, Request
 from sqlalchemy.orm import Session
 
-from churchclips.core.models import Run, Transcript
+from churchclips.core.models import CandidateRow, Run, Sermon, Transcript
 from churchclips.core.models import Sentence as SentenceRow
 from churchclips.core.settings import Settings
+from churchclips.review.board import approved_clips, build_board
 from churchclips.segment import Sentence
 
 
@@ -44,3 +45,13 @@ def ffprobe_path(ffmpeg: Path) -> Path:
 
 def not_found(what: str) -> HTTPException:
     return HTTPException(status_code=404, detail=f"{what} not found")
+
+
+def approved_of_sermon(session: Session, sermon_id: int) -> tuple[Sermon, list[CandidateRow]]:
+    """The sermon and every approved clip of its finished runs, in sermon order. A clip's
+    file number is its place in this list, everywhere."""
+    try:
+        board = build_board(session, sermon_id)
+    except LookupError:
+        raise not_found("Sermon") from None
+    return board.sermon, approved_clips(board)
