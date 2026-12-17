@@ -7,7 +7,7 @@ import logging
 import math
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 
 log = logging.getLogger(__name__)
@@ -35,6 +35,18 @@ class Job:
     """It failed because no model is set up or reachable: the page links to AI models."""
 
 
+class Busy(Exception):
+    """Another job that uses the model is running, so this one wasn't started."""
+
+    def __init__(self, other: Job) -> None:
+        super().__init__(other.kind)
+        self.other = other
+
+
+MODEL_JOBS = ("find", "add", "coldread")
+"""The jobs that use the model. Only one of the ones that ask for it runs at a time."""
+
+
 class Jobs:
     def __init__(self) -> None:
         self._jobs: dict[int, Job] = {}
@@ -52,11 +64,24 @@ class Jobs:
         matches = [j for j in self._jobs.values() if (j.kind, j.key) == (kind, key)]
         return matches[-1] if matches else None
 
-    def start(self, kind: str, key: str, work: Callable[[Job], None]) -> Job:
+    def start(
+        self,
+        kind: str,
+        key: str,
+        work: Callable[[Job], None],
+        *,
+        unless_running: Collection[str] = (),
+    ) -> Job:
+        """Start the work, or give the job already running for this kind and key. With
+        ``unless_running``, a running job of one of those kinds stops it with ``Busy``. The
+        check and the start happen together, so two requests can't both start."""
         with self._lock:
             running = self.find(kind, key)
             if running and running.status == "running":
                 return running
+            for other in self._jobs.values():
+                if other.kind in unless_running and other.status == "running":
+                    raise Busy(other)
             job = Job(next(self._ids), kind, key)
             self._jobs[job.id] = job
 

@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from churchclips.builtin.catalog import load_catalog
 from churchclips.core.models import CandidateRow, Run
 from churchclips.finder.validators import OVERRIDABLE, Problem
+from churchclips.review.reread import can_reread, reread_of
 from churchclips.review.service import (
     REJECT_REASONS,
     ClipGone,
@@ -25,6 +26,7 @@ from churchclips.review.service import (
     sermon_map_of,
 )
 from churchclips.web.app import templates
+from churchclips.web.jobs import Job
 from churchclips.web.routes.common import approved_of_sermon, sentences_of_run, settings_of
 
 
@@ -123,6 +125,15 @@ class Card:
     """What an approved-anyway clip accepted, in plain words where it can be."""
     answer_length: str | None
     """What Include the answer would make the clip, when it is offered."""
+    can_reread: bool = False
+    """The clip is a person's, or nudged: it can be given a cold read."""
+    reread: dict[str, Any] | None = None
+    """The cold read made for the clip's current words, if there is one."""
+    reread_job: Job | None = None
+    """The cold read being made now."""
+    claude: bool = False
+    """Settings use Claude, so the text goes to Anthropic. From the setting only: cards are
+    drawn often, and a status check can take seconds."""
 
 
 def _worth_showing(c: CandidateRow, p: Problem) -> bool:
@@ -135,6 +146,11 @@ def _worth_showing(c: CandidateRow, p: Problem) -> bool:
     return not (c.status == "approved" and p.code in ("too_short", "too_long"))
 
 
+def _running_read(request: Request, candidate_id: int) -> Job | None:
+    job = request.app.state.jobs.find("coldread", str(candidate_id))
+    return job if job is not None and job.status == "running" else None
+
+
 def cards_for(
     request: Request, session: Session, candidates: Iterable[CandidateRow]
 ) -> dict[int, Card]:
@@ -143,7 +159,8 @@ def cards_for(
     which is the file number the render job gives them."""
     from churchclips.web.routes.vertical import vertical_context
 
-    clips = settings_of(request).clips
+    settings = settings_of(request)
+    clips = settings.clips
     by_run: dict[int, list[CandidateRow]] = {}
     for c in candidates:
         by_run.setdefault(c.run_id, []).append(c)
@@ -179,6 +196,10 @@ def cards_for(
                 notices=[r for r, p in zip(reasons, found, strict=True) if _worth_showing(c, p)],
                 accepted=[plain.get(o["message"], o["message"]) for o in c.override or []],
                 answer_length=answer,
+                can_reread=can_reread(c) and c.start_time is not None,
+                reread=reread_of(c),
+                reread_job=_running_read(request, c.id),
+                claude=settings.llm.provider == "anthropic",
             )
     return cards
 
