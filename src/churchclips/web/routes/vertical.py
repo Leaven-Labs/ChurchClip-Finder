@@ -150,6 +150,7 @@ def save_vertical(
             c.run.sermon.last_crop_x = c.crop_x  # the next clip starts here
         if follow is not None:
             c.follow_preacher = follow == "true"
+        session.commit()  # before the slow part, which would keep the database locked
         if follows(c, settings_of(request).vertical.follow_preacher) and c.status == "approved":
             # Work out the path now (a few seconds), so the preview shows where it goes.
             try:

@@ -170,7 +170,9 @@ def card_response(
     error: str | None = None,
     decided: bool = False,
 ) -> HTMLResponse:
-    """The card. ``decided`` is for decisions and nudges, which change the approved count."""
+    """The card, as the database has the clip now: another request may have changed it since
+    it was loaded. ``decided`` is for decisions and nudges, which change the approved count."""
+    session.refresh(c)
     response = templates.TemplateResponse(
         request,
         "partials/candidate.html",

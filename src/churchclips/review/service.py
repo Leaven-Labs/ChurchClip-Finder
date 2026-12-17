@@ -6,6 +6,9 @@ through the same checks as a proposed one (rule 3). Only a person approves (rule
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
@@ -28,6 +31,29 @@ REJECT_REASONS = {
     "not_interesting": "Not interesting",
     "other": "Other",
 }
+
+
+_one_at_a_time = threading.Lock()
+
+
+@contextmanager
+def editing(session: Session, candidate_id: int) -> Iterator[CandidateRow]:
+    """The clip as the database has it now, with every other change to a clip held back until
+    this one is saved. Without this, an approval and a nudge that overlap could each check the
+    clip before the other saved, and leave it approved without its whole answer.
+
+    Commits at the end, or undoes everything if there was an error. The session must have no
+    unsaved changes when it starts, because the clip is read again."""
+    with _one_at_a_time:
+        try:
+            c = session.get(CandidateRow, candidate_id, populate_existing=True)
+            if c is None:
+                raise LookupError(candidate_id)
+            yield c
+            session.commit()
+        except BaseException:
+            session.rollback()
+            raise
 
 
 class ReviewError(ValueError):
@@ -173,21 +199,20 @@ def nudge(
     sentences: list[Sentence],
     clips: ClipSettings,
 ) -> CandidateRow:
-    c = _candidate(session, candidate_id)
-    if edge not in ("start", "end") or delta not in (-1, 1):
-        raise ReviewError("Nudge the start or the end by one sentence.")
-    start, end = current_range(c)
-    if edge == "start":
-        start += delta
-    else:
-        end += delta
-    if start < 0 or end >= len(sentences):
-        raise ReviewError("That would go past the start or end of the sermon.")
-    if start > end:
-        raise ReviewError("A clip needs at least one sentence.")
-    _edited(c, start, end)
-    recheck(c, sentences, sermon_map_of(c.run), clips, c.run.sermon.audio_path)
-    session.commit()
+    with editing(session, candidate_id) as c:
+        if edge not in ("start", "end") or delta not in (-1, 1):
+            raise ReviewError("Nudge the start or the end by one sentence.")
+        start, end = current_range(c)
+        if edge == "start":
+            start += delta
+        else:
+            end += delta
+        if start < 0 or end >= len(sentences):
+            raise ReviewError("That would go past the start or end of the sermon.")
+        if start > end:
+            raise ReviewError("A clip needs at least one sentence.")
+        _edited(c, start, end)
+        recheck(c, sentences, sermon_map_of(c.run), clips, c.run.sermon.audio_path)
     return c
 
 
@@ -219,11 +244,10 @@ def include_answer(
     session: Session, candidate_id: int, sentences: list[Sentence], clips: ClipSettings
 ) -> CandidateRow:
     """Widen the clip to take in the whole answer to every setup it raises."""
-    c = _candidate(session, candidate_id)
-    sermon_map = sermon_map_of(c.run)
-    _edited(c, *_range_with_answers(c, sentences, sermon_map))
-    recheck(c, sentences, sermon_map, clips, c.run.sermon.audio_path)
-    session.commit()
+    with editing(session, candidate_id) as c:
+        sermon_map = sermon_map_of(c.run)
+        _edited(c, *_range_with_answers(c, sentences, sermon_map))
+        recheck(c, sentences, sermon_map, clips, c.run.sermon.audio_path)
     return c
 
 
@@ -232,12 +256,11 @@ def reset(
 ) -> CandidateRow:
     """Back to the clip as it was found: the edited range goes, the checks run again, and an
     approved clip is proposed again. A clip nobody edited is left exactly as it is."""
-    c = _candidate(session, candidate_id)
-    if c.edited_start_index is None and c.edited_end_index is None:
-        return c
-    _edited(c, c.start_index, c.end_index)
-    recheck(c, sentences, sermon_map_of(c.run), clips, c.run.sermon.audio_path)
-    session.commit()
+    with editing(session, candidate_id) as c:
+        if c.edited_start_index is None and c.edited_end_index is None:
+            return c
+        _edited(c, c.start_index, c.end_index)
+        recheck(c, sentences, sermon_map_of(c.run), clips, c.run.sermon.audio_path)
     return c
 
 
@@ -251,38 +274,32 @@ def decide(
     sentences: list[Sentence],
     clips: ClipSettings,
 ) -> CandidateRow:
-    c = _candidate(session, candidate_id)
-    if action in ("approve", "approve_anyway"):
-        found = problems_now(c, sentences, clips)
-        blocking = found if action == "approve" else [p for p in found if p.code not in OVERRIDABLE]
-        if blocking:
-            what = "; ".join(p.message for p in blocking)
-            raise ReviewError(f"Can't approve: {what}. {advice(blocking)}".rstrip(), blocking)
-        c.status, c.decision_reason = "approved", None
-        c.override = (
-            [{"code": p.code, "message": p.message} for p in found]
-            if action == "approve_anyway" and found
-            else None
-        )
-    elif action == "reject":
-        if reason not in REJECT_REASONS:
-            raise ReviewError("Choose why it's rejected.")
-        note = note.strip()
-        if reason == "other" and not note:
-            raise ReviewError("Say why, in a few words.")
-        c.status = "rejected"
-        c.decision_reason = REJECT_REASONS[reason] + (f": {note}" if note else "")
-        c.override = None
-    elif action == "undo":
-        c.status, c.decision_reason, c.override = "proposed", None, None
-    else:
-        raise ReviewError(f"Unknown action {action!r}.")
-    session.commit()
-    return c
-
-
-def _candidate(session: Session, candidate_id: int) -> CandidateRow:
-    c = session.get(CandidateRow, candidate_id)
-    if c is None:
-        raise LookupError(candidate_id)
+    with editing(session, candidate_id) as c:
+        if action in ("approve", "approve_anyway"):
+            found = problems_now(c, sentences, clips)
+            blocking = (
+                found if action == "approve" else [p for p in found if p.code not in OVERRIDABLE]
+            )
+            if blocking:
+                what = "; ".join(p.message for p in blocking)
+                raise ReviewError(f"Can't approve: {what}. {advice(blocking)}".rstrip(), blocking)
+            c.status, c.decision_reason = "approved", None
+            c.override = (
+                [{"code": p.code, "message": p.message} for p in found]
+                if action == "approve_anyway" and found
+                else None
+            )
+        elif action == "reject":
+            if reason not in REJECT_REASONS:
+                raise ReviewError("Choose why it's rejected.")
+            note = note.strip()
+            if reason == "other" and not note:
+                raise ReviewError("Say why, in a few words.")
+            c.status = "rejected"
+            c.decision_reason = REJECT_REASONS[reason] + (f": {note}" if note else "")
+            c.override = None
+        elif action == "undo":
+            c.status, c.decision_reason, c.override = "proposed", None, None
+        else:
+            raise ReviewError(f"Unknown action {action!r}.")
     return c
