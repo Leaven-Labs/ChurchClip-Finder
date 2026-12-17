@@ -17,6 +17,22 @@ from churchclips.review.board import approved_clips, build_board
 from churchclips.segment import Sentence
 
 
+class NoModelError(RuntimeError):
+    """No model is set up for a job that needs one (a transcript, if any, is kept)."""
+
+
+def learning_of(settings: Settings) -> dict[str, object]:
+    """What the pages say about learning from decisions, from the saved settings. Past clips
+    are sent off this computer only when learning is on and Claude is the model."""
+    finder = settings.finder
+    return {
+        "on": finder.learn_from_decisions,
+        "approved": finder.examples_approved,
+        "rejected": finder.examples_rejected,
+        "sent": finder.learn_from_decisions and settings.llm.provider == "anthropic",
+    }
+
+
 def settings_of(request: Request) -> Settings:
     return request.app.state.settings
 

@@ -3,7 +3,7 @@ the progress and the result in the clip's own section, and never redraws the car
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from churchclips.core.models import CandidateRow
@@ -13,17 +13,20 @@ from churchclips.review.service import ClipGone, ReviewError
 from churchclips.web.app import templates
 from churchclips.web.cards import reading_of
 from churchclips.web.jobs import MODEL_JOBS, Busy, Job, step
-from churchclips.web.routes.common import model_problem, not_found, sentences_of_run, session_for
+from churchclips.web.routes.common import (
+    NoModelError,
+    model_problem,
+    not_found,
+    sentences_of_run,
+    session_for,
+)
 
 router = APIRouter()
 
 WORKING = "Reading the clip as a first-time listener…"
+CHANGED_MODEL = "The model in Settings changed. Press again to use it."
 SEARCHING = "Wait for the search to finish, then try again."
 READING = "Another clip is being read. Try again in a moment."
-
-
-class NoModelError(RuntimeError):
-    """No model is set up to read the clip."""
 
 
 def read_clip(settings: Settings, sessions, candidate_id: int, job: Job) -> None:  # type: ignore[no-untyped-def]
@@ -85,9 +88,13 @@ def cold_read_progress(request: Request, candidate_id: int) -> HTMLResponse:
 
 
 @router.post("/candidates/{candidate_id}/cold-read", response_class=HTMLResponse)
-def cold_read(request: Request, candidate_id: int) -> HTMLResponse:
-    """Start reading the clip with the model and prompts in Settings. One model job runs at
-    a time: a search, an added sermon, or another clip's read."""
+def cold_read(
+    request: Request, candidate_id: int, provider: str | None = Form(None)
+) -> HTMLResponse:
+    """Start reading the clip with the model and prompts in Settings. It waits its turn: it
+    won't start while a search, an added sermon or another read is running. If Settings
+    changed the model since the page was drawn (``provider`` is what the page showed), nothing
+    starts and the section is drawn again with the notice that fits."""
     app = request.app
     with session_for(request) as session:
         c = session.get(CandidateRow, candidate_id)
@@ -96,6 +103,8 @@ def cold_read(request: Request, candidate_id: int) -> HTMLResponse:
         if not can_reread(c):
             raise HTTPException(status_code=409, detail=NOT_FOR_THIS)
     settings, sessions = app.state.settings, app.state.sessions
+    if provider is not None and provider != settings.llm.provider:
+        return _section(request, candidate_id, notice=CHANGED_MODEL, show_job=False)
 
     def work(job: Job) -> None:
         read_clip(settings, sessions, candidate_id, job)

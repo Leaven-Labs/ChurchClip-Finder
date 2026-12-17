@@ -36,7 +36,7 @@
     <label class="check"><input type="checkbox" name="learn_from_decisions" value="true" {% if s.finder.learn_from_decisions %}checked{% endif %}>
       Let the finder learn what you pick from your approvals and rejections on other sermons</label>
   </div>
-  <p class="muted small" style="margin-top:8px">Up to 5 approved and 5 rejected clips, with your reasons, are shown to the finder as examples. Never from the sermon being worked on. Your decisions stay on this computer either way.</p>
+  <p class="muted small" style="margin-top:8px">Up to {{ s.finder.examples_approved }} approved and {{ s.finder.examples_rejected }} rejected clips, with your reasons, are shown to the finder as examples. Never from the sermon being worked on. {% include "partials/learning_notice.html" %}</p>
 </div>
 
 <div class="card">

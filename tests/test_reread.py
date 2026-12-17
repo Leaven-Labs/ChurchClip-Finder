@@ -632,3 +632,26 @@ def test_a_removed_clip_has_no_job_left_to_poll_and_cannot_be_read(
     assert c.post(f"/candidates/{cid}/cold-read").status_code == 404
     with database(settings) as session, pytest.raises(ClipGone), editing(session, cid):
         pass
+
+
+def test_a_button_from_before_the_model_changed_does_not_start_a_read(
+    settings: Settings, tmp_path: Path, app: tuple[TestClient, int, int], provider: Reader
+) -> None:
+    c, sermon_id, run_id = app
+    cid = own(c, settings, sermon_id, run_id)
+    shown = c.get(f"/sermons/{sermon_id}").text
+    assert "Claude reads this clip" in html.unescape(shown)
+    c.app.state.settings = c.app.state.settings.model_copy(  # type: ignore[attr-defined]
+        update={
+            "llm": c.app.state.settings.llm.model_copy(update={"provider": "openai_compatible"})
+        }  # type: ignore[attr-defined]
+    )
+    page = html.unescape(
+        c.post(f"/candidates/{cid}/cold-read", data={"provider": "anthropic"}).text
+    )
+    assert "The model in Settings changed. Press again to use it." in page
+    assert "Get a cold read" in page and "at Anthropic" not in page
+    assert provider.asked == [] and c.app.state.jobs.find("coldread", str(cid)) is None  # type: ignore[attr-defined]
+    again = c.post(f"/candidates/{cid}/cold-read", data={"provider": "openai_compatible"}).text
+    assert "Reading the clip" in html.unescape(again)
+    wait(c, cid)

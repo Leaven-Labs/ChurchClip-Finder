@@ -141,10 +141,12 @@ def make_clip(
                 flags=[],
                 made_by="person",
             )
+            c.title = " ".join(title.split()) or _first_words(
+                " ".join(s.text for s in sentences[start : end + 1])
+            )
+            c.idea = c.title
             run.candidates.append(c)
             recheck(c, sentences, sermon_map_of(run), clips, run.sermon.audio_path)
-            c.title = " ".join(title.split()) or _first_words(c.text)
-            c.idea = c.title
             session.commit()
             return c, True
         except BaseException:

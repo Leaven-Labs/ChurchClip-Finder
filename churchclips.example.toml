@@ -38,7 +38,7 @@ weight_hook = 1.0
 weight_payoff = 1.0
 
 # Let the finder learn from your approvals and rejections on other sermons.
-# Off by default; your decisions stay on this computer.
+# Off by default; your decisions are kept on this computer. If Claude finds your clips, the examples are sent to Anthropic.
 learn_from_decisions = false
 # How many past decisions it is shown (never from the sermon being worked on).
 examples_approved = 5

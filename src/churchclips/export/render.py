@@ -9,7 +9,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from churchclips.core.models import CandidateRow, Run, Sermon
-from churchclips.export.cutlist import clip_filename, slug, to_csv, to_json
+from churchclips.export.cutlist import CSV_ENCODING, clip_filename, slug, to_csv, to_json
 from churchclips.export.encoders import h264_args
 
 
@@ -63,7 +63,7 @@ def export_clips(
     out_dir.mkdir(parents=True, exist_ok=True)
     written = [out_dir / "clips.json", out_dir / "clips.csv"]
     written[0].write_text(to_json(sermon, clips), encoding="utf-8")
-    written[1].write_text(to_csv(clips), encoding="utf-8", newline="")
+    written[1].write_text(to_csv(clips), encoding=CSV_ENCODING, newline="")
     if ffmpeg is None:
         return written
     source = Path(sermon.source_path)

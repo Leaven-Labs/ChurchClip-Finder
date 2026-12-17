@@ -18,7 +18,7 @@
   {% if notice %}<p class="notice no">{{ notice }}</p>{% endif %}
   {% if not (reading.job and reading.job.status == "running") %}
   <p class="actions">
-    <button hx-post="/candidates/{{ c.id }}/cold-read" hx-target="#reread-{{ c.id }}" hx-swap="outerHTML">{{ "Read it again" if r else "Get a cold read" }}</button>
+    <button hx-post="/candidates/{{ c.id }}/cold-read" hx-vals='{"provider": "{{ reading.provider }}"}' hx-target="#reread-{{ c.id }}" hx-swap="outerHTML">{{ "Read it again" if r else "Get a cold read" }}</button>
     {% if reading.claude %}<span class="muted">Claude reads this clip, the sermon's main idea and the part around it at Anthropic.</span>{% endif %}
   </p>
   {% endif %}

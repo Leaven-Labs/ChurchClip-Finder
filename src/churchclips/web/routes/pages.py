@@ -23,6 +23,7 @@ from churchclips.web.routes.common import (
     approved_of_sermon,
     ffprobe_path,
     has_player,
+    learning_of,
     not_found,
     session_for,
     settings_of,
@@ -52,7 +53,7 @@ def sermons(request: Request) -> HTMLResponse:
             "sermons.html",
             {
                 "rows": rows,
-                "learning": current.finder.learn_from_decisions,
+                "learning": learning_of(current),
                 "config_file": current.config_file,
             },
         )

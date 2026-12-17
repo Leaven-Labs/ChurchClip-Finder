@@ -321,3 +321,43 @@ def test_pages_say_whether_learning_is_on(settings: Settings, two_sermons, tmp_p
     on = TestClient(create_app(on_settings), base_url="http://127.0.0.1")
     assert "Learning from your decisions: on" in on.get("/sermons").text
     assert "Learned from 3 of your past decisions on other sermons" in on.get(f"/sermons/{a}").text
+
+
+def test_decisions_are_only_said_to_stay_home_when_that_is_true(
+    settings: Settings,
+    two_sermons,
+    tmp_path: Path,  # type: ignore[no-untyped-def]
+) -> None:
+    from fastapi.testclient import TestClient
+
+    from churchclips.core.settings import settings_from_dict
+    from churchclips.web.app import create_app
+
+    kept = "Your decisions are kept on this computer."
+    sent = (
+        "If Claude finds your clips, up to 3 clips you approved and 2 you rejected, "
+        "with your reasons, are sent to Anthropic as examples."
+    )
+
+    def pages(provider: str, learning: bool) -> str:
+        built = settings_from_dict(
+            {
+                "paths": {"data_dir": "data"},
+                "llm": {"provider": provider},
+                "finder": {
+                    "learn_from_decisions": learning,
+                    "examples_approved": 3,
+                    "examples_rejected": 2,
+                },
+            },
+            base_dir=tmp_path,
+        )
+        c = TestClient(create_app(built), base_url="http://127.0.0.1")
+        return c.get("/sermons").text + c.get("/settings").text
+
+    both = pages("anthropic", True)
+    assert both.count(kept) == 2 and both.count(sent) == 2
+    for provider, learning in (("anthropic", False), ("openai_compatible", True)):
+        page = pages(provider, learning)
+        assert kept in page and "are sent to Anthropic" not in page
+    assert "stay on this computer" not in both

@@ -169,6 +169,8 @@ def recheck(
     """Recompute cut points, text, flags and checks for the candidate's current range."""
     start, end = current_range(c)
     proposal = _proposal(c)
+    if c.made_by == "person":  # a title a person wrote, or cut to fit, is never too long
+        proposal = proposal.model_copy(update={"title": ""})
     if 0 <= start <= end < len(sentences):
         c.start_time, c.end_time = _cut(sentences, start, end, audio_path)
         c.text = " ".join(s.text for s in sentences[start : end + 1])

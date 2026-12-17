@@ -14,7 +14,13 @@ from churchclips.web.app import templates
 from churchclips.web.jobs import Job, step
 from churchclips.web.model_choices import ModelChoice, choice_by_id, options_for, ready_choices
 from churchclips.web.model_status import status as model_status
-from churchclips.web.routes.common import model_problem, not_found, session_for, settings_of
+from churchclips.web.routes.common import (
+    NoModelError,
+    model_problem,
+    not_found,
+    session_for,
+    settings_of,
+)
 
 router = APIRouter()
 TRANSCRIBE_SHARE = 0.4
@@ -50,10 +56,6 @@ def new_videos(settings: Settings, known: set[str]) -> list[Path]:
                 if key not in known:
                     found[key] = f
     return sorted(found.values(), key=lambda f: f.stat().st_mtime, reverse=True)
-
-
-class NoModelError(RuntimeError):
-    """No model is set up to find clips (the transcript, if any, is kept)."""
 
 
 def find_clips(  # type: ignore[no-untyped-def]

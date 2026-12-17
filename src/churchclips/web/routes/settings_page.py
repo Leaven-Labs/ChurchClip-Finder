@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse
 from churchclips.core.config_file import settings_file, update_config
 from churchclips.core.settings import SettingsError
 from churchclips.web.app import templates
-from churchclips.web.routes.common import settings_of
+from churchclips.web.routes.common import learning_of, settings_of
 
 router = APIRouter()
 
@@ -24,6 +24,7 @@ def _page(request: Request, message: str | None = None, error: str | None = None
         {
             "status": status(settings_of(request)),
             "s": current,
+            "learning": learning_of(current),
             "speech": speech_label(current.transcribe),
             "path": settings_file(current),
             "message": message,

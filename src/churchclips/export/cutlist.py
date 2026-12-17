@@ -80,6 +80,11 @@ def to_json(sermon: Sermon, clips: Sequence[CandidateRow]) -> str:
     )
 
 
+CSV_ENCODING = "utf-8-sig"
+"""The cut list's file encoding: the byte order mark lets Excel on Windows show "…" and
+accents correctly. Nothing in the app reads the file back."""
+
+
 def to_csv(clips: Sequence[CandidateRow]) -> str:
     buffer = io.StringIO()
     writer = csv.DictWriter(buffer, fieldnames=FIELDS)

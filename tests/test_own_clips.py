@@ -469,3 +469,24 @@ def test_making_it_again_after_a_decision_leaves_it_alone(
     status = first.status
     again, new = make_clip(session, run, 27, 32, "", SENTENCES, settings.clips)
     assert again.id == first.id and new is False and again.status == status != "proposed"
+
+
+def test_a_title_a_person_wrote_is_never_flagged_as_long(session: Session, run: Run) -> None:
+    long = "A title that the person chose to write, and it runs on well past sixty characters"
+    c = make(session, run, 27, 32, long)
+    assert c.title == long
+    assert not [f for f in c.flags if f.startswith("title is")]
+    service.nudge(session, c.id, "end", 1, SENTENCES, ClipSettings())
+    assert not [f for f in c.flags if f.startswith("title is")]  # the same after a nudge
+
+
+def test_a_title_cut_to_fit_is_not_flagged_either(session: Session, run: Run) -> None:
+    c = make(session, run, 27, 32)
+    service.nudge(session, c.id, "end", 1, SENTENCES, ClipSettings())
+    assert not [f for f in c.flags if f.startswith("title is")]
+
+
+def test_one_no_model_error_is_shared() -> None:
+    from churchclips.web.routes import add, reread
+
+    assert add.NoModelError is reread.NoModelError

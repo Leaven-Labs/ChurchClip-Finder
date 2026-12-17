@@ -124,6 +124,9 @@ class Reading:
     claude: bool
     """Settings use Claude, so text goes to Anthropic. From the setting only: cards are
     drawn often, and a status check can take seconds."""
+    provider: str = ""
+    """The provider the section was drawn for. The button sends it back, so a read is not
+    started with another model than the notice beside it named."""
 
 
 @dataclass
@@ -162,7 +165,8 @@ def reading_of(request: Request, c: CandidateRow, *, show_job: bool = True) -> R
     job = request.app.state.jobs.find("coldread", str(c.id)) if show_job else None
     if job is not None and not (job.status == "running" or (job.status == "failed" and not shown)):
         job = None
-    return Reading(shown, job, settings_of(request).llm.provider == "anthropic")
+    provider = settings_of(request).llm.provider
+    return Reading(shown, job, provider == "anthropic", provider)
 
 
 def cards_for(
