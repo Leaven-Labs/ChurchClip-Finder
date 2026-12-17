@@ -183,8 +183,8 @@ def test_sermon_list_and_review_page(settings: Settings, tmp_path: Path) -> None
     assert order == sorted(order)  # best first
     assert 'class="why">Works alone: lighthouse.</p>' in page
     assert "opens with a connective" in page
-    assert "4 other candidates" not in page  # 7 others: 4 failed checks, 3 left out
-    assert "7 other candidates" in page
+    assert "Second chance" in page and "Worth a look" in page and "Needs a fix" in page
+    assert "Found twice" not in page  # one run only
     assert "without its whole answer" in page
     assert f'src="/media/sermons/{sermon_id}/video"' in page
     assert f"/sermons/{sermon_id}/clips.csv" in page
@@ -430,6 +430,191 @@ def test_the_review_page_shows_every_problem(settings: Settings, tmp_path: Path)
     sermon_id, _ = seed(settings, tmp_path)
     page = html.unescape(client(settings).get(f"/sermons/{sermon_id}").text)
     assert "Approve anyway" in page and "Include the answer" in page
+
+
+# --- one list of clips --------------------------------------------------------------------
+
+
+def shown_ranges(settings: Settings) -> list[tuple[int, int, int]]:
+    """Start, end and rank of the first run's shown clips."""
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine)() as session:
+            first = session.scalars(select(Run.id).order_by(Run.id)).first()
+            rows = session.scalars(
+                select(CandidateRow).where(
+                    CandidateRow.run_id == first, CandidateRow.rank.is_not(None)
+                )
+            )
+            return sorted((c.start_index, c.end_index, c.rank or 0) for c in rows)
+    finally:
+        engine.dispose()
+
+
+def same_again(settings: Settings, times: int = 1) -> list[int]:
+    ids = []
+    for _ in range(times):
+        shown = [(s, e, r, "proposed") for s, e, r in shown_ranges(settings)]
+        ids.append(second_run(settings, *shown))
+    return ids
+
+
+def lead_cards(page: str) -> list[str]:
+    return re.findall(r'<article id="cand-(\d+)"', page)
+
+
+def test_two_identical_runs_show_each_clip_once(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    count = len(shown_ranges(settings))
+    same_again(settings)
+    page = client(settings).get(f"/sermons/{sermon_id}").text
+    assert page.count("Found twice") == count
+    assert "Found 3 times" not in page
+    assert "Other cuts of this moment" in page
+    assert len(lead_cards(page)) == len(set(lead_cards(page)))
+
+
+def test_three_runs_say_found_3_times(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    count = len(shown_ranges(settings))
+    same_again(settings, 2)
+    page = client(settings).get(f"/sermons/{sermon_id}").text
+    assert page.count("Found 3 times") == count and "Found twice" not in page
+
+
+def test_a_rejected_clip_found_again_says_so(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    start, end, _ = shown_ranges(settings)[0]
+    client(settings).post(
+        f"/candidates/{candidate_id(settings, start, end)}/decide",
+        data={"action": "reject", "reason": "weak_opening"},
+    )
+    assert "Found again" not in client(settings).get(f"/sermons/{sermon_id}").text
+    same_again(settings)
+    page = client(settings).get(f"/sermons/{sermon_id}").text
+    assert page.count("Found again") == 1
+
+
+def test_the_others_sit_inside_other_cuts(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    (new_id,) = same_again(settings)
+    page = client(settings).get(f"/sermons/{sermon_id}").text
+    assert f'id="cand-{candidate_id_in_run(settings, new_id)}"' in page
+    section = page[page.index("Other cuts of this moment") :]
+    assert "<article" in section
+
+
+def first_run_clip(settings: Settings, start: int, end: int) -> int:
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine)() as session:
+            return (
+                session.scalars(
+                    select(CandidateRow.id)
+                    .where(CandidateRow.start_index == start, CandidateRow.end_index == end)
+                    .order_by(CandidateRow.run_id)
+                ).first()
+                or 0
+            )
+    finally:
+        engine.dispose()
+
+
+def candidate_id_in_run(settings: Settings, run_id: int) -> int:
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine)() as session:
+            return session.scalars(
+                select(CandidateRow.id).where(CandidateRow.run_id == run_id).limit(1)
+            ).one()
+    finally:
+        engine.dispose()
+
+
+def test_second_chance_groups_and_unusable_has_no_buttons(
+    settings: Settings, tmp_path: Path
+) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    page = client(settings).get(f"/sermons/{sermon_id}").text
+    assert "Second chance" in page and "Worth a look" in page and "Needs a fix" in page
+    page = html.unescape(page)
+    assert "Couldn't use" in page  # the seeded run has a clip whose range is impossible
+    unusable = page[page.index("Couldn't use") :]
+    unusable = unusable[: unusable.index("</details>")]
+    assert "Approve" not in unusable and "<button" not in unusable
+    assert "Out of range" in unusable and "reversed or outside" in unusable
+
+
+def test_an_empty_group_has_no_heading(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine).begin() as session:
+            for c in session.scalars(
+                select(CandidateRow).where(CandidateRow.title == "Out of range")
+            ):
+                session.delete(c)
+    finally:
+        engine.dispose()
+    page = html.unescape(client(settings).get(f"/sermons/{sermon_id}").text)
+    assert "Second chance" in page and "Couldn't use" not in page
+
+
+def test_the_run_filter(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, first = seed(settings, tmp_path)
+    (second,) = same_again(settings)
+    c = client(settings)
+    page = c.get(f"/sermons/{sermon_id}").text
+    assert "All runs" in page
+    assert f'value="{first}"' in page and f'value="{second}"' in page
+    only = c.get(f"/sermons/{sermon_id}?run={first}").text
+    assert "Found twice" not in only and "Other cuts of this moment" not in only
+    assert "All runs" in only
+
+
+def test_the_filter_leaves_out_failed_runs(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    same_again(settings)
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine).begin() as session:
+            sermon = session.get(Sermon, sermon_id)
+            assert sermon is not None
+            failed = add_run(session, sermon, [], status="failed").id
+    finally:
+        engine.dispose()
+    page = client(settings).get(f"/sermons/{sermon_id}").text
+    assert f'value="{failed}"' not in page
+
+
+def test_the_sermon_list_counts_the_combined_list(settings: Settings, tmp_path: Path) -> None:
+    seed(settings, tmp_path)
+    count = len(shown_ranges(settings))
+    same_again(settings)
+    listing = client(settings).get("/sermons").text
+    row = listing[listing.index("<tbody>") :]
+    assert f"<td>{count}</td>" in row  # twins count once
+    start, end, _ = shown_ranges(settings)[0]
+    lead = first_run_clip(settings, start, end)
+    client(settings).post(f"/candidates/{lead}/decide", data={"action": "approve"})
+    listing = client(settings).get("/sermons").text
+    assert '<span class="pill ok">1</span>' in listing
+
+
+def test_a_sermon_without_a_finished_run_still_offers_find_clips(
+    settings: Settings, tmp_path: Path
+) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine).begin() as session:
+            for run in session.scalars(select(Run)):
+                session.delete(run)
+    finally:
+        engine.dispose()
+    c = client(settings)
+    assert "Find clips" in c.get("/sermons").text
+    assert "Find clips" in c.get(f"/sermons/{sermon_id}").text
 
 
 # --- export --------------------------------------------------------------------------------

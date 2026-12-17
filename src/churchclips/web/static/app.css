@@ -255,6 +255,17 @@ table.list td:last-child { text-align: right; white-space: nowrap; }
 .candidate .text { white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: .6rem .8rem; margin-top: .4rem; }
 .nudge { display: inline-flex; gap: .25rem; align-items: center; font-size: 13px; color: var(--sub); }
 .others > summary { margin: 1rem 0; }
+.moment { margin: 0 0 16px; }
+.moment > .found { margin: 0 0 .3rem; }
+.moment > .candidate { margin-bottom: 8px; }
+.cuts { margin: 0 0 0 .8rem; padding-left: .8rem; border-left: 3px solid var(--line); }
+.cuts > summary { margin: .2rem 0 .6rem; }
+.secondchance { margin-top: 1.5rem; }
+.group > summary { margin: .6rem 0; }
+.unusable { border-bottom: 1px solid var(--line); padding: .4rem 0; overflow-wrap: anywhere; }
+.unusable .title { font-weight: 600; margin: 0; }
+.unusable p { margin: .1rem 0 0; }
+.runfilter { margin-top: .4rem; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .job .bar { height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; margin: .4rem 0; }
 /* The bar is replaced every second; htmx keeps the span's id, so its width eases
    from the old value to the new one instead of jumping. */

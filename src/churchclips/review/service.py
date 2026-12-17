@@ -6,7 +6,6 @@ through the same checks as a proposed one (rule 3). Only a person approves (rule
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
@@ -14,7 +13,7 @@ import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from churchclips.core.models import CandidateRow, Run, Sermon
+from churchclips.core.models import CandidateRow, Run
 from churchclips.core.settings import ClipSettings
 from churchclips.finder.cutpoints import cut_points
 from churchclips.finder.schemas import Proposal, SermonMap
@@ -35,36 +34,10 @@ class ReviewError(ValueError):
     """An action that can't be done, with a message for the person."""
 
 
-@dataclass
-class RunView:
-    sermon: Sermon
-    run: Run | None
-    runs: list[Run]
-    shown: list[CandidateRow]
-    others: list[CandidateRow]
-
-
 def runs_for(session: Session, sermon_id: int) -> list[Run]:
     return list(
         session.scalars(select(Run).where(Run.sermon_id == sermon_id).order_by(Run.id.desc()))
     )
-
-
-def load_run(session: Session, sermon_id: int, run_id: int | None = None) -> RunView:
-    sermon = session.get(Sermon, sermon_id)
-    if sermon is None:
-        raise LookupError(sermon_id)
-    runs = runs_for(session, sermon_id)
-    succeeded = [r for r in runs if r.status == "succeeded"]
-    run = next((r for r in runs if r.id == run_id), None) if run_id else None
-    run = run or (succeeded[0] if succeeded else None)
-    if run is None:
-        return RunView(sermon, None, runs, [], [])
-    shown = sorted((c for c in run.candidates if c.rank), key=lambda c: c.rank or 0)
-    others = sorted(
-        (c for c in run.candidates if not c.rank), key=lambda c: (c.start_index, c.end_index)
-    )
-    return RunView(sermon, run, runs, shown, others)
 
 
 def current_range(c: CandidateRow) -> tuple[int, int]:
