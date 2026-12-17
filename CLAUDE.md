@@ -20,7 +20,7 @@ Read `ROADMAP.md` for the plan. Work one milestone (or part of one) per session,
 - SQLite via SQLAlchemy; migrations with Alembic. Media stays on disk; the database stores paths and hashes.
 - Mac first (Apple Silicon), Windows supported: use pathlib, no shell-specific commands, find ffmpeg via config or PATH (Homebrew on the Mac). Mac-only code (such as mlx-whisper) is an optional extra and is never imported on other platforms. CI runs on macos-latest, windows-latest and ubuntu-latest.
 - Prompts live in `src/churchclips/finder/prompts/` as versioned files (`name_vN.md`). Never edit a released version in place; add `vN+1`. Every run records the prompt versions it used.
-- Providers sit behind interfaces: `transcribe/` (Parakeet by default on Apple Silicon; faster-whisper everywhere; mlx-whisper optional) and `llm/` (anthropic, openai_compatible). Keep the `llm/` interface the same shape as ChurchRadio Manager's so it can become a shared package.
+- Providers sit behind interfaces: `transcribe/` (Parakeet by default, through MLX on Apple Silicon and ONNX Runtime elsewhere; faster-whisper everywhere; mlx-whisper optional) and `llm/` (anthropic, openai_compatible). Keep the `llm/` interface the same shape as ChurchRadio Manager's so it can become a shared package.
 - Validate every model response with Pydantic. Retry once on invalid output, then fail the run with a clear message. Never keep a partial run as if it succeeded.
 - Secrets: Claude credentials come from the Anthropic SDK itself: the `ANTHROPIC_API_KEY` environment variable, or else the Console sign-in made with `ant auth login`. The app never reads, stores or logs either. Never write keys or tokens to the repo, config files or logs.
 - Model prices live in config, not code.

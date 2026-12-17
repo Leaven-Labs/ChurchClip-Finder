@@ -23,6 +23,7 @@ from churchclips.transcribe.parakeet import (
     trim_word_ends,
     words_from_tokens,
 )
+from churchclips.transcribe.parakeet_onnx import ParakeetOnnxTranscriber, Token, join
 from churchclips.web.app import create_app
 from churchclips.web.routes import speech
 
@@ -39,12 +40,25 @@ def mac(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(transcribe_pkg, "is_apple_silicon", lambda: True)
     monkeypatch.setattr(transcribe_pkg, "parakeet_available", lambda: True)
     monkeypatch.setattr(speech, "parakeet_available", lambda: True)
-    monkeypatch.setattr("churchclips.transcribe.parakeet.is_downloaded", lambda: True)
+    monkeypatch.setattr(speech, "parakeet_favors_names", lambda: True)
+    monkeypatch.setattr("churchclips.transcribe.parakeet.is_downloaded", lambda *_: True)
+    monkeypatch.setattr("churchclips.transcribe.faster_whisper.is_downloaded", lambda _: True)
+
+
+@pytest.fixture
+def windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Windows PC with the app installed and both models downloaded."""
+    monkeypatch.setattr(transcribe_pkg, "is_apple_silicon", lambda: False)
+    monkeypatch.setattr(transcribe_pkg, "parakeet_available", lambda: True)
+    monkeypatch.setattr(speech, "parakeet_available", lambda: True)
+    monkeypatch.setattr(speech, "parakeet_favors_names", lambda: False)
+    monkeypatch.setattr("churchclips.transcribe.parakeet.is_downloaded", lambda *_: True)
     monkeypatch.setattr("churchclips.transcribe.faster_whisper.is_downloaded", lambda _: True)
 
 
 @pytest.fixture
 def other_computer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Parakeet's extra is not installed."""
     monkeypatch.setattr(transcribe_pkg, "is_apple_silicon", lambda: False)
     monkeypatch.setattr(transcribe_pkg, "parakeet_available", lambda: False)
     monkeypatch.setattr(speech, "parakeet_available", lambda: False)
@@ -66,9 +80,24 @@ def test_auto_is_whisper_for_other_languages(mac: None) -> None:
         get_transcriber(TranscribeSettings(provider="parakeet", language="es"))
 
 
-def test_auto_is_whisper_elsewhere(other_computer: None) -> None:
+def test_auto_is_parakeet_on_the_processor_elsewhere(windows: None) -> None:
+    assert isinstance(get_transcriber(TranscribeSettings()), ParakeetOnnxTranscriber)
+
+
+def test_auto_is_whisper_when_parakeet_cannot_use_the_names(windows: None) -> None:
+    named = TranscribeSettings(vocabulary=["Galilee"])
+    assert resolve_provider(named) == "faster_whisper"
+    chosen = get_transcriber(named.model_copy(update={"provider": "parakeet"}))
+    assert chosen.describe()["vocabulary"] == []  # type: ignore[attr-defined]
+
+
+def test_auto_is_parakeet_with_names_on_a_mac(mac: None) -> None:
+    assert resolve_provider(TranscribeSettings(vocabulary=["Galilee"])) == "parakeet"
+
+
+def test_auto_is_whisper_without_the_extra(other_computer: None) -> None:
     assert resolve_provider(TranscribeSettings()) == "faster_whisper"
-    with pytest.raises(TranscriptionError, match="Apple Silicon"):
+    with pytest.raises(TranscriptionError, match="not installed"):
         get_transcriber(TranscribeSettings(provider="parakeet"))
 
 
@@ -115,7 +144,7 @@ def test_parakeet_transcribes_the_speech_and_reports_progress(
     frames[100:300] = True
     monkeypatch.setattr(f"{base}.speech_span", lambda *_: (1.0, 3.0))
     monkeypatch.setattr(f"{base}.speech_frames", lambda _: frames)
-    monkeypatch.setattr(f"{base}._free_memory", lambda: None)
+    monkeypatch.setattr(ParakeetTranscriber, "_free_memory", lambda self: None)
     monkeypatch.setattr(ParakeetTranscriber, "_load", lambda self: "model")
     monkeypatch.setattr(ParakeetTranscriber, "_decoding", lambda self, model: "decoding")
 
@@ -139,6 +168,52 @@ def test_parakeet_transcribes_the_speech_and_reports_progress(
     assert seen == [1.0]
 
 
+def heard(*words: tuple[str, float]) -> list[Token]:
+    return [Token(f" {text}", at, at + 0.2, 0.9) for text, at in words]
+
+
+def test_overlapping_pieces_join_where_they_agree() -> None:
+    before = heard(("one", 48.0), ("two", 52.0), ("three", 55.1), ("fore", 59.8))  # cut off
+    after = heard(("too", 50.1), ("three", 55.0), ("four", 59.9), ("five", 63.0))
+    joined = join(before, after, 50.0, 60.0)
+    assert [t.text for t in joined] == [" one", " two", " three", " four", " five"]
+
+
+def test_a_repeated_word_is_joined_at_the_same_moment_only() -> None:
+    before = heard(("holy", 51.0), ("holy", 54.0), ("holy", 57.0))
+    after = heard(("holy", 54.0), ("holy", 57.0), ("lord", 61.0))
+    joined = join(before, after, 50.0, 60.0)
+    assert [t.start for t in joined] == [51.0, 54.0, 57.0, 61.0]
+
+
+def test_pieces_that_never_agree_join_in_the_middle() -> None:
+    joined = join(heard(("a", 49.0), ("b", 56.0)), heard(("c", 52.0), ("d", 58.0)), 50.0, 60.0)
+    assert [t.text for t in joined] == [" a", " d"]
+    assert join([], heard(("d", 58.0)), 50.0, 60.0) == heard(("d", 58.0))
+
+
+def test_the_processor_version_times_words_across_pieces() -> None:
+    class Model:
+        calls = 0
+
+        def recognize(self, samples: np.ndarray, sample_rate: int) -> SimpleNamespace:
+            self.calls += 1
+            at = 55.0 if self.calls == 1 else 5.0  # the same word, 50 s further on
+            return SimpleNamespace(
+                tokens=[" Gr", "ace"], timestamps=[at, at + 0.1],
+                end_timestamps=[at + 0.1, at + 0.3], logprobs=[0.0, -1.0],
+            )  # fmt: skip
+
+    model = Model()
+    transcriber = ParakeetOnnxTranscriber(TranscribeSettings())
+    seen: list[float] = []
+    transcriber.progress = seen.append
+    [word] = transcriber._words(model, None, np.zeros(100 * SAMPLE_RATE, np.float32), True)
+    assert (word.text, word.start, round(word.end, 2)) == (" Grace", 55.0, 55.3)
+    assert word.probability == pytest.approx(0.368, abs=0.001)
+    assert (model.calls, seen) == (2, [0.6, 1.0])
+
+
 def test_silence_never_loads_the_model(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("churchclips.transcribe.parakeet.speech_span", lambda *_: None)
     result = ParakeetTranscriber(TranscribeSettings()).transcribe(np.zeros(16_000, np.float32))
@@ -151,7 +226,7 @@ def test_a_failed_download_is_explained(monkeypatch: pytest.MonkeyPatch) -> None
     def offline(*_: object, **__: object) -> str:
         raise OSError("no route to host")
 
-    monkeypatch.setattr("churchclips.transcribe.parakeet.is_downloaded", lambda: False)
+    monkeypatch.setattr("churchclips.transcribe.parakeet.is_downloaded", lambda *_: False)
     monkeypatch.setattr(huggingface_hub, "snapshot_download", offline)
     with pytest.raises(TranscriptionError, match="couldn't be downloaded"):
         ParakeetTranscriber(TranscribeSettings()).download()
@@ -161,8 +236,8 @@ def test_parakeet_is_not_imported_by_loading_the_app() -> None:
     import subprocess
 
     code = (
-        "import sys, churchclips.cli, churchclips.web.app, churchclips.transcribe.parakeet\n"
-        "print([m for m in sys.modules if m.split('.')[0] in {'mlx', 'parakeet_mlx'}])"
+        "import sys, churchclips.cli, churchclips.web.app, churchclips.transcribe.parakeet_onnx\n"
+        "print([m for m in sys.modules if m.split('.')[0] in {'mlx', 'parakeet_mlx', 'onnx_asr'}])"
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "[]"
@@ -181,6 +256,14 @@ def test_speech_page_offers_both_on_a_mac(settings: Settings, mac: None) -> None
     assert page.count('href="/settings/speech"') == 2  # the tab and the sidebar
     assert "CC BY 4.0" in page and page.count("on this computer</span>") == 2
     assert "Speech model: Parakeet" in client(settings).get("/settings").text
+
+
+def test_the_page_on_windows_says_what_parakeet_cannot_do(
+    windows: None, settings: Settings
+) -> None:
+    page = client(settings).get("/settings/speech").text
+    assert 'value="parakeet" checked' in page and "only Whisper uses this list" in page
+    assert "8-bit ONNX" in page and "MLX" not in page
 
 
 def test_speech_page_offers_whisper_elsewhere(settings: Settings, other_computer: None) -> None:
@@ -209,7 +292,7 @@ def test_saving_a_choice_and_names(settings: Settings, mac: None) -> None:
 
 def test_download_button(settings: Settings, mac: None, monkeypatch: pytest.MonkeyPatch) -> None:
     here: list[bool] = []
-    monkeypatch.setattr("churchclips.transcribe.parakeet.is_downloaded", lambda: bool(here))
+    monkeypatch.setattr("churchclips.transcribe.parakeet.is_downloaded", lambda *_: bool(here))
     monkeypatch.setattr(ParakeetTranscriber, "download", lambda self: here.append(True))
     c = client(settings)
     assert "/settings/speech/download/parakeet" in c.get("/settings/speech").text

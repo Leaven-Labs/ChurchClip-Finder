@@ -66,15 +66,17 @@ anything in the config file: see "Finding clips" below.
 ## Transcribing
 
 `churchclips transcribe` extracts the audio with ffmpeg and transcribes it on this
-computer. On an Apple Silicon Mac with the `parakeet` extra (the Mac app has it;
-`uv sync --extra parakeet`), that is NVIDIA's Parakeet: about 20 seconds for a
-20-minute sermon on an M2 Max, English only. Elsewhere, or with
+computer. With the `parakeet` extra (the Mac and Windows apps have it;
+`uv sync --extra parakeet`), that is NVIDIA's Parakeet, English only: about 20 seconds for a
+20-minute sermon on an M2 Max. On Windows and Linux it runs on the processor, with no graphics
+card needed, and can't use the names in `vocabulary`; if you list some, the default there is
+Whisper. Without the extra, or with
 `provider = "faster_whisper"`, it is
 faster-whisper (large-v3-turbo, beam size 5, music and silence trimmed from the
 ends by voice-activity detection). Either way it transcribes any spot again where
 there is speech but no words, and stores the words and numbered sentences in SQLite under `data/`. A file is
 cached by its SHA-256, so the same video is never transcribed twice (`--force`
-does it again). The first run downloads the model (Parakeet 2.5 GB, Whisper 1.6 GB).
+does it again). The first run downloads the model (Parakeet 2.5 GB on a Mac, 0.7 GB elsewhere; Whisper 1.6 GB).
 
 Choose the model and list names under **Settings → Speech**, or under `[transcribe]`
 in the config file: put the pastor's name,

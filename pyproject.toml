@@ -35,9 +35,11 @@ mlx = [
 ]
 parakeet = [
     "parakeet-mlx>=0.8.2,<0.9 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "onnx-asr>=0.13,<0.14 ; platform_machine != 'arm64' or sys_platform != 'darwin'",
 ]
 app = [
     "parakeet-mlx>=0.8.2,<0.9 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "onnx-asr>=0.13,<0.14 ; platform_machine != 'arm64' or sys_platform != 'darwin'",
     "pywebview>=5.4 ; sys_platform == 'darwin' or sys_platform == 'win32'",
 ]
 
