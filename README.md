@@ -25,8 +25,9 @@ at most once a day; turn it off in Settings). **What's new** is in the sidebar, 
   with its license. With no x264 (GPL), clips are encoded with Apple's VideoToolbox on a Mac
   and Windows' Media Foundation (or Cisco's OpenH264 where Media Foundation is missing).
 - **Your data stays where it is:** `Movies/ChurchClips` on a Mac, `Videos\ChurchClips` on
-  Windows. Whisper downloads its model (about 1.6 GB) on the first transcription; a built-in
-  model for finding clips is installed from Settings. Uninstalling keeps your data.
+  Windows. The speech model downloads on the first transcription (Parakeet: about 2.5 GB on
+  a Mac, 0.7 GB on Windows); a built-in model for finding clips is installed from Settings.
+  Uninstalling keeps your data.
 - **Only this computer:** the window talks to a private server on 127.0.0.1.
 - `uv run --extra app churchclips app` opens the same window from a checkout;
   `--selftest` (on the installed program) checks it without opening a window.
