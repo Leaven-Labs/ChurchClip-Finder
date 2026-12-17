@@ -70,7 +70,7 @@ def _from_answers(path: Path) -> dict[str, float]:
 def step_times(run: Run, answers_file: Path) -> tuple[dict[str, float], bool]:
     """Clock seconds for the map, candidates and checks steps, and whether the checks time is
     only approximate. Clip checks run side by side, so their calls are never added up."""
-    if run.timings is not None:
+    if isinstance(run.timings, dict):
         known = {k: _seconds(run.timings.get(k)) for k in ("map", "candidates", "checks")}
         return {k: v for k, v in known.items() if v is not None}, False
     times = _from_answers(answers_file)

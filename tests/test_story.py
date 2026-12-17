@@ -220,3 +220,21 @@ def test_page_shows_the_card_and_cost_but_never_tokens(settings: Settings) -> No
     assert "Read the whole sermon in 41 seconds" in page.text
     assert "about $0.12" in page.text
     assert "token" not in page.text.lower().split("how it came together")[1].split("</div>")[0]
+
+
+@pytest.mark.parametrize("damaged", [[1], "x", 3])
+def test_damaged_run_timings_fall_back_and_the_page_still_loads(
+    settings: Settings, damaged: object
+) -> None:
+    upgrade_database(settings)
+    engine = make_engine(settings)
+    with make_session_factory(engine).begin() as s:
+        run = full_run(s)
+        run.timings = damaged  # type: ignore[assignment]
+        sermon_id = run.sermon_id
+    engine.dispose()
+    page = TestClient(create_app(settings), base_url="http://127.0.0.1").get(
+        f"/sermons/{sermon_id}"
+    )
+    assert page.status_code == 200
+    assert "How it came together" in page.text
