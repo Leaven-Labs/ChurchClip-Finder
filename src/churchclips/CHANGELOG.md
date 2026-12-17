@@ -10,6 +10,10 @@
 - **Run and model in the cut list:** the JSON and CSV now list, for each clip, the run and model it came from.
 - **Caption fixes stay with their own sentences:** if you nudge a clip after fixing its captions, your fixes are kept aside and come back when the clip has those sentences again.
 - **Easier to use:** the review page's left column scrolls, moments are numbered 1, 2, 3 down the list, and the page fits a phone.
+- **Make your own clip:** pick the first and last sentence in the transcript (Find jumps to a word), see the length and any problem, play it, give it a title, and make it. It shows first, marked **Yours**, until you decide, and **Remove** takes it out again. The same checks apply, and nothing is approved for you. It isn't in a single run's view or in `churchclips export --run`.
+- **Get a cold read:** on a clip you made or nudged, hear how a first-time listener takes it. It is advice only. With Claude as the model, the clip, the sermon's main idea and the part around it are sent to Anthropic.
+- **Who made it:** the cut list has a new `made_by` column, "finder" or "person".
+- **Say when something fails:** a short message at the bottom of the page, instead of nothing.
 
 ## 0.0.1
 

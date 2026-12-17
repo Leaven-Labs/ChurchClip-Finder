@@ -169,6 +169,7 @@ Then a separate short call compares the `gist` with the sermon map's `big_idea` 
 - **Run again** with any model that is ready (built-in, LM Studio or Claude), for that run only. Earlier clips and decisions stay.
 - **One list across runs.** The page combines every finished run, matching clips by time: the same moment found again folds under its lead as "Other cuts of this moment" and says "Found twice" (or 3 times); a moment a person rejected stays rejected and is marked "Found again". Moments are numbered by position. A filter shows one run (`?run=`). Each run has a short account of how its clips came together.
 - **Second chance.** Clips the checks or the ranking left out are listed as "Worth a look", "Needs a fix" and "Couldn't use", each with its reason. They can be played, nudged and approved, within the rules in 4.5.
+- **Your own clips.** A person picks a first and last sentence in the transcript and makes a clip (`made_by = person`). The code cuts it and runs the same validators; nothing is approved by making it, and the same range made again returns the clip already there. It shows first until decided, then after the finder's moments, and not in a single run's view or `export --run`. **Remove** works only on these. **Get a cold read** (advice only; one model job at a time; the model sees only the clip's text, plus the sermon map for the consistency check) is offered for a clip a person made or nudged, and is stored on the clip as `reread`.
 - Exports follow the sermon, not the run: every approved clip, in sermon order, in `exports/<sermon>-<sermon id>/`. `churchclips export --run N` limits it to one run and keeps the older `-run<N>` folder name.
 
 ---
@@ -234,7 +235,7 @@ When past decisions are used as examples (M5), never use examples from the sermo
 - `Sentence`: sermon, index, start, end, text, pause before, pause after
 - `Run`: sermon, provider, model, prompt versions, settings, tokens in/out, estimated cost, status, created
 - `SermonMap`: run, big idea, points, stories, setups, excluded (JSON)
-- `Candidate`: run, start/end index, start/end time, text, kind, idea, why, title, scores, flags, failed check (if any), rank, status (proposed / approved / rejected), decision reason, edited start/end
+- `Candidate`: run, start/end index, start/end time, text, kind, idea, why, title, scores, flags, failed check (if any), rank, status (proposed / approved / rejected), decision reason, edited start/end, `made_by` (finder / person), `reread` (a person-requested cold read, kept with the range it was for). Ids are never reused after a clip is removed.
 - Golden clips live in YAML and are loaded at eval time.
 
 ---
