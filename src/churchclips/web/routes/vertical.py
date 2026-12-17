@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.exc import ObjectDeletedError, StaleDataError
 
 from churchclips.core.models import CandidateRow, Sermon
 from churchclips.export.cutlist import clip_filename
@@ -201,16 +202,21 @@ def _render_job(request: Request, candidate_ids: list[int], key: str) -> Job:
         ffprobe = ffprobe_path(ffmpeg)
         with sessions() as session:
             done = []
-            numbers: dict[int, dict[int, int]] = {}  # per sermon, once
-            for n, cid in enumerate(candidate_ids):
-                c = session.get(CandidateRow, cid)
-                if c is None:
-                    continue  # taken out since the job was asked for
-                sermon_id = c.run.sermon_id
-                if sermon_id not in numbers:
+            numbers: dict[int, dict[int, int]] = {}  # per sermon, as at the start
+            for cid in candidate_ids:
+                first = session.get(CandidateRow, cid)
+                if first is not None and first.run.sermon_id not in numbers:
+                    sermon_id = first.run.sermon_id
                     clips = approved_of_sermon(session, sermon_id)[1]
                     numbers[sermon_id] = {a.id: i for i, a in enumerate(clips, start=1)}
-                number = numbers[sermon_id].get(cid)
+            for n, cid in enumerate(candidate_ids):
+                try:  # read again: it may have been removed or changed since the start
+                    c = session.get(CandidateRow, cid, populate_existing=True)
+                except ObjectDeletedError:
+                    c = None
+                if c is None or c.status != "approved":
+                    continue
+                number = numbers.get(c.run.sermon_id, {}).get(cid)
                 if number is None:
                     continue
                 job.progress, job.message = (
@@ -224,7 +230,11 @@ def _render_job(request: Request, candidate_ids: list[int], key: str) -> Job:
                 )
                 follow = settings.vertical.follow_preacher
                 clip = vertical_clip(session, c, follow, ffmpeg, ffprobe)
-                session.commit()  # keep a computed track for next time
+                try:
+                    session.commit()  # keep a computed track for next time
+                except StaleDataError:
+                    session.rollback()  # removed while its path was being worked out
+                    continue
                 done.append(str(render_vertical(ffmpeg, ffprobe, clip, settings.vertical, dest)))
             job.result = done
             folder = Path(done[0]).parent if done else None

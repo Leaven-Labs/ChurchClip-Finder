@@ -476,3 +476,122 @@ def test_settings_page_has_the_vertical_switches(settings: Settings) -> None:
     vertical = c.app.state.settings.vertical  # type: ignore[attr-defined]
     assert (vertical.captions, vertical.title, vertical.end_card) == (False, True, False)
     assert vertical.end_card_line2 == "Our channel"
+
+
+# --- a clip changed while the vertical job runs -------------------------------------------
+
+
+def three_approved(settings: Settings, tmp_path: Path) -> tuple[TestClient, list[int]]:
+    """Three approved clips in sermon order: a finder's and two a person made."""
+    from churchclips.review import service
+    from churchclips.review.own_clips import finished_run, make_clip
+    from churchclips.web.routes.common import sentences_of_run
+
+    sermon_id, _ = seed(settings, tmp_path)
+    words_for_seeded(settings)
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine)() as session:
+            run = finished_run(session, sermon_id)
+            sentences = sentences_of_run(session, run)
+            ids = [next(c.id for c in run.candidates if (c.start_index, c.end_index) == (4, 9))]
+            for first, last in ((27, 32), (40, 45)):
+                ids.append(
+                    make_clip(session, run, first, last, "", sentences, settings.clips)[0].id
+                )
+            for cid in ids:
+                service.decide(session, cid, "approve", sentences=sentences, clips=settings.clips)
+    finally:
+        engine.dispose()
+    return client(settings), ids
+
+
+def run_job(web: TestClient, ids: list[int], monkeypatch: pytest.MonkeyPatch, **hooks):  # type: ignore[no-untyped-def]
+    """Run the vertical job to the end. ``hooks`` are called with the clip, once per render."""
+    import time
+    from types import SimpleNamespace
+
+    from churchclips.web.routes import vertical
+
+    made: list[VerticalClip] = []
+
+    def fake_render(ffmpeg, ffprobe, clip, vertical_settings, dest):  # type: ignore[no-untyped-def]
+        made.append(clip)
+        if hooks.get("during") and len(made) == 1:
+            hooks["during"]()
+        return dest
+
+    monkeypatch.setattr(vertical, "render_vertical", fake_render)
+    monkeypatch.setattr(vertical, "find_ffmpeg", lambda s: Path("ffmpeg"))
+    job = vertical._render_job(SimpleNamespace(app=web.app), ids, "changing")  # type: ignore[arg-type]
+    for _ in range(100):
+        if job.status != "running":
+            break
+        time.sleep(0.05)
+    assert job.status == "done", job.message
+    return made, job
+
+
+def other_session(settings: Settings, change) -> None:  # type: ignore[no-untyped-def]
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine)() as session:
+            change(session)
+    finally:
+        engine.dispose()
+
+
+def test_a_clip_removed_during_the_first_render_is_skipped(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from churchclips.review.own_clips import remove_clip
+
+    web, ids = three_approved(settings, tmp_path)
+    made, job = run_job(
+        web,
+        ids,
+        monkeypatch,
+        during=lambda: other_session(settings, lambda s: remove_clip(s, ids[1])),
+    )
+    assert len(made) == 2 and len(job.result) == 2
+    assert [Path(f).name[:3] for f in job.result] == ["01-", "03-"]  # numbers kept
+
+
+def test_a_clip_unapproved_during_the_first_render_is_skipped(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from churchclips.review import service
+    from churchclips.web.routes.common import sentences_of_run
+
+    web, ids = three_approved(settings, tmp_path)
+
+    def undo(session):  # type: ignore[no-untyped-def]
+        c = session.get(CandidateRow, ids[1])
+        service.decide(
+            session, ids[1], "undo", sentences=sentences_of_run(session, c.run),
+            clips=settings.clips,
+        )  # fmt: skip
+
+    made, job = run_job(web, ids, monkeypatch, during=lambda: other_session(settings, undo))
+    assert len(made) == 2 and len(job.result) == 2
+
+
+def test_a_clip_removed_while_its_path_is_worked_out_doesnt_stop_the_job(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from churchclips.review.own_clips import remove_clip
+    from churchclips.web.routes import vertical
+
+    web, ids = three_approved(settings, tmp_path)
+    real = vertical.vertical_clip
+
+    def tracking(session, c, *args):  # type: ignore[no-untyped-def]
+        clip = real(session, c, *args)
+        if c.id == ids[1]:
+            c.track = {"key": [0, 0, 0]}  # a computed path to save
+            other_session(settings, lambda s: remove_clip(s, ids[1]))
+        return clip
+
+    monkeypatch.setattr(vertical, "vertical_clip", tracking)
+    made, job = run_job(web, ids, monkeypatch)
+    assert len(made) == 2 and len(job.result) == 2

@@ -436,3 +436,19 @@ def test_old_rows_are_the_finders(settings: Settings) -> None:
             assert row.status == "approved"
     finally:
         engine.dispose()
+
+
+@pytest.mark.parametrize("decision", ["approve", "reject"])
+def test_making_it_again_after_a_decision_leaves_it_alone(
+    session: Session, run: Run, settings: Settings, decision: str
+) -> None:
+    first = make(session, run, 27, 32)
+    if decision == "approve":
+        approve(session, settings, first)
+    else:
+        service.decide(
+            session, first.id, "reject", "weak_opening", sentences=SENTENCES, clips=settings.clips
+        )
+    status = first.status
+    again, new = make_clip(session, run, 27, 32, "", SENTENCES, settings.clips)
+    assert again.id == first.id and new is False and again.status == status != "proposed"
