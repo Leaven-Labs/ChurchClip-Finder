@@ -163,13 +163,16 @@ def _second_chance(
     seen: set[object],
 ) -> None:
     """Clips nobody showed or decided, or with no times at all. A span that is already in a
-    moment, or was listed from the same or a newer run, is left out."""
+    moment, or was listed from the same or a newer run, is left out, unless the clip was
+    nudged: a person's edit is always listed."""
     for c, span in sorted(candidates, key=lambda p: -p[0].run_id):
         run = runs[c.run_id]
         key = span if span is not None else (run.transcript_id, c.start_index, c.end_index)
-        if key in seen:
-            continue
-        seen.add(key)
+        edited = c.edited_start_index is not None or c.edited_end_index is not None
+        if not edited:  # a person's edit is always listed, and doesn't hide anyone else's clip
+            if key in seen:
+                continue
+            seen.add(key)
         if span is None:
             board.unusable.append(c)
         elif c.failed_check:

@@ -267,6 +267,21 @@ def test_a_range_already_in_a_moment_is_not_offered_again(session: Session, serm
     assert board.worth_a_look == []
 
 
+def test_a_nudged_clip_is_listed_even_when_a_newer_run_proposes_the_same_range(
+    session: Session, sermon: Sermon
+) -> None:
+    older = add_run(session, sermon, [(26, 31, None, "proposed")], model="first")
+    newer = add_run(session, sermon, [(26, 31, None, "proposed")])
+    board = build_board(session, sermon.id)
+    assert [c.run_id for c in board.worth_a_look] == [newer.id]  # not nudged: once
+
+    nudged = older.candidates[0]
+    nudged.edited_start_index, nudged.edited_end_index = 26, 32
+    session.flush()
+    board = build_board(session, sermon.id)
+    assert sorted(c.run_id for c in board.worth_a_look) == [older.id, newer.id]
+
+
 def test_a_clip_without_times_is_unusable_even_if_rejected(
     session: Session, sermon: Sermon
 ) -> None:

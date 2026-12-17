@@ -1106,7 +1106,7 @@ def set_run(settings: Settings, run_id: int, **values: object) -> None:
 
 
 def test_runs_are_named_for_people(settings: Settings, tmp_path: Path) -> None:
-    from datetime import datetime
+    from datetime import UTC, datetime
 
     sermon_id, run_id = seed(settings, tmp_path)
     set_run(
@@ -1122,7 +1122,11 @@ def test_runs_are_named_for_people(settings: Settings, tmp_path: Path) -> None:
     assert re.search(r"Newest run: [^<]*, \w{3} \d{1,2}, \d{4} at \d\d:\d\d", combined)
     assert f"Run {run_id} · Gemma 4 E4B (Q4_0)" in combined  # the run filter
     only = page_of(settings, sermon_id, f"?run={run_id}")
-    assert f"Run {run_id}: Gemma 4 E4B (Q4_0), Dec 4, 2026 at 22:08" in only
+    when = datetime(2026, 12, 4, 22, 8, tzinfo=UTC).astimezone()  # shown in the local zone
+    assert (
+        f"Run {run_id}: Gemma 4 E4B (Q4_0), {when:%b} {when.day}, {when.year} at {when:%H:%M}"
+        in only
+    )
     assert "Newest run" not in only
 
 
@@ -1142,3 +1146,49 @@ def test_the_run_filter_takes_only_plain_digits(
     response = client(settings).get(f"/sermons/{sermon_id}", params={"run": run})
     assert response.status_code == 200
     assert "Showing run" not in response.text
+
+
+def test_a_length_that_rounds_to_the_limit_shows_tenths() -> None:
+    from churchclips.finder.validators import Problem
+    from churchclips.web.cards import clock_length, plain_reason
+
+    assert plain_reason(Problem("too_long", "x", length=60.3, limit=60)) == (
+        "Too long: 1:00.3, and your longest is 1:00"
+    )
+    assert plain_reason(Problem("too_short", "x", length=59.6, limit=60)) == (
+        "Too short: 59.6 s, and your shortest is 1:00"
+    )
+    assert clock_length(59.96) == "1:00"
+    assert clock_length(59.9) == "59.9 s"
+    assert clock_length(60.0) == "1:00"
+    assert clock_length(157.2) == "2:37"
+
+
+def test_a_summary_ending_in_a_full_stop_is_not_doubled() -> None:
+    from churchclips.finder.validators import Problem
+    from churchclips.web.cards import plain_reason, refusal
+
+    p = Problem("unanswered_setup", "x", detail="why we wait.")
+    assert plain_reason(p) == "Raises something without the pastor's whole answer: why we wait"
+    assert refusal([p]).endswith("why we wait. Include the answer first.")
+
+
+def test_times_are_shown_in_the_computers_zone() -> None:
+    from datetime import UTC, datetime, timedelta, timezone
+
+    from churchclips.web.cards import local_time
+
+    stored = datetime(2026, 12, 17, 19, 40)  # SQLite hands back UTC without a zone
+    assert local_time(stored, timezone(timedelta(hours=-6))).hour == 13
+    assert local_time(stored.replace(tzinfo=UTC), timezone(timedelta(hours=2))).hour == 21
+
+
+def test_the_page_shows_run_times_in_local_time(settings: Settings, tmp_path: Path) -> None:
+    from datetime import datetime
+
+    sermon_id, run_id = seed(settings, tmp_path)
+    stamp = datetime(2026, 12, 4, 22, 8)
+    set_run(settings, run_id, created_at=stamp)
+    expected = stamp.replace(tzinfo=__import__("datetime").UTC).astimezone()
+    page = page_of(settings, sermon_id)
+    assert f"{expected:%b} {expected.day}, {expected.year} at {expected:%H:%M}" in page

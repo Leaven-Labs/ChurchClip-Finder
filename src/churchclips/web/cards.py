@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import UTC, datetime, tzinfo
 from typing import Any
 
 from fastapi import Request
@@ -26,26 +27,38 @@ from churchclips.web.routes.common import approved_of_sermon, sentences_of_run, 
 
 def clock_length(seconds: float) -> str:
     """A length for people: ``47.1 s`` under a minute, ``2:37`` from a minute up."""
-    if round(seconds) < 60:
+    if round(seconds, 1) < 60:
         return f"{seconds:.1f} s"
     return f"{round(seconds) // 60}:{round(seconds) % 60:02d}"
 
 
 def _limit(seconds: float) -> str:
-    return f"{seconds:g} s" if round(seconds) < 60 else clock_length(seconds)
+    return f"{seconds:g} s" if round(seconds, 1) < 60 else clock_length(seconds)
+
+
+def _length_against(length: float, limit: float) -> str:
+    """The length, with tenths when the usual wording would read the same as the limit."""
+    said = clock_length(length)
+    if said == _limit(limit) and length != limit and round(length, 1) >= 60:
+        return f"{int(length // 60)}:{length % 60:04.1f}"
+    return said
 
 
 def plain_reason(p: Problem) -> str:
     """A problem in plain words. The stored message, with its sentence numbers, stays the
     record; the pages put it in a tooltip."""
     if p.code == "too_short" and p.length is not None and p.limit is not None:
-        return f"Too short: {clock_length(p.length)}, and your shortest is {_limit(p.limit)}"
+        said = _length_against(p.length, p.limit)
+        return f"Too short: {said}, and your shortest is {_limit(p.limit)}"
     if p.code == "too_long" and p.length is not None and p.limit is not None:
-        return f"Too long: {clock_length(p.length)}, and your longest is {_limit(p.limit)}"
+        return (
+            f"Too long: {_length_against(p.length, p.limit)}, and your longest is {_limit(p.limit)}"
+        )
+    detail = p.detail.removesuffix(".")  # the sentence around it supplies its own full stop
     if p.code == "excluded":
-        return f"Includes a part marked not to clip: {p.detail}"
+        return f"Includes a part marked not to clip: {detail}"
     if p.code == "unanswered_setup":
-        return f"Raises something without the pastor's whole answer: {p.detail}"
+        return f"Raises something without the pastor's whole answer: {detail}"
     if p.code == "range":
         return "The model pointed to sentences that aren't in this sermon"
     return p.message
@@ -66,13 +79,22 @@ def run_label(run: Run) -> str:
     return run.model
 
 
+def local_time(when: datetime, zone: tzinfo | None = None) -> datetime:
+    """A stored time in the computer's zone (or ``zone``). The database hands back times
+    without a zone; they are UTC."""
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    return when.astimezone(zone)
+
+
 def run_when(run: Run) -> str:
-    when = run.created_at
+    when = local_time(run.created_at)
     return f"{when:%b} {when.day}, {when.year} at {when:%H:%M}"
 
 
 templates.env.globals["run_label"] = run_label
 templates.env.globals["run_when"] = run_when
+templates.env.filters["local"] = local_time
 
 
 @dataclass

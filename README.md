@@ -182,8 +182,8 @@ The review page lists each sermon's candidates, best first, with why each one
 works, its cold-read scores, any flags, and its transcript. **Play** plays exactly
 that range of the original video. **Approve**, or **Reject** with a reason. Move
 a clip's start or end by one sentence: the checks run again at once, and a clip
-that fails one (too long, a setup without its answer) can't be approved until
-it's fixed. Export the approved clips as a JSON or CSV cut list, or as one
+that fails one says why, in plain words (Second chance, below, covers what you can
+do about it). Export the approved clips as a JSON or CSV cut list, or as one
 frame-accurate MP4 per clip (`data/exports/`). Videos browsers can't play, such
 as ProRes, get a small preview copy made once. Nothing is posted anywhere.
 
@@ -199,8 +199,9 @@ run. The sermon page also says how a run's clips came together.
 
 **Second chance.** Clips the checks or the ranking left out are listed under "Worth a look",
 "Needs a fix" and "Couldn't use", each with its reason in plain words. You can play, nudge and
-approve them. A clip that is too short, too long or in a part marked not to clip can be approved
-anyway after one question. A clip that raises something without the pastor's whole answer can't:
+approve the first two groups; a "Couldn't use" clip is listed with its reason only. A clip
+that is too short, too long or in a part marked not to clip can be approved anyway after one
+question. A clip that raises something without the pastor's whole answer can't:
 press **Include the answer** (it says how long the clip will become), or nudge it. **Reset**
 takes a nudged clip back to how it was found.
 
