@@ -36,6 +36,10 @@ REJECT_REASONS = {
 _one_at_a_time = threading.Lock()
 
 
+class ClipGone(LookupError):
+    """The clip was removed since it was loaded. The pages answer it with a 404."""
+
+
 @contextmanager
 def editing(session: Session, candidate_id: int) -> Iterator[CandidateRow]:
     """The clip as the database has it now, with every other change to a clip held back until
@@ -48,7 +52,7 @@ def editing(session: Session, candidate_id: int) -> Iterator[CandidateRow]:
         try:
             c = session.get(CandidateRow, candidate_id, populate_existing=True)
             if c is None:
-                raise LookupError(candidate_id)
+                raise ClipGone(candidate_id)
             yield c
             session.commit()
         except BaseException:

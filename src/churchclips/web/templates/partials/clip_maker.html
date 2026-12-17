@@ -1,0 +1,56 @@
+{# Make your own clip. With paragraphs: the whole picker, inside <div id="clip-maker">.
+   Without: only what goes in <div id="maker-bar">, after a clip was made or refused, so the
+   open transcript stays where it was scrolled to. clipmaker.js marks the sentences. #}
+{% if find_first %}
+<p class="muted">Find clips first. Then you can also make your own.</p>
+{% else %}
+{% if paragraphs is not none %}
+<div class="card maker">
+  <div class="makerhead">
+    <p class="makerhint" tabindex="-1">Click the first sentence, then the last.</p>
+    <div class="makerfind">
+      <label for="maker-find">Find</label>
+      <input type="search" id="maker-find" autocomplete="off">
+      <span id="maker-count" class="small muted" role="status"></span>
+      <button type="button" class="mini" data-find="-1" aria-label="Previous match">‹</button>
+      <button type="button" class="mini" data-find="1" aria-label="Next match">›</button>
+    </div>
+    <button type="button" class="mini" data-close>Close</button>
+  </div>
+  <div class="makertext" role="group" aria-label="Transcript. The arrow keys move from sentence to sentence.">
+    {% for p in paragraphs %}
+    <div class="makerpara">
+      <span class="small muted">{{ p.time }}</span>
+      <p>{% for n, text in p.sentences %}<button type="button" class="sentence" data-n="{{ n }}" aria-pressed="false" tabindex="{{ 0 if n == 0 else -1 }}">{{ text }}</button> {% endfor %}</p>
+    </div>
+    {% endfor %}
+  </div>
+  <div id="maker-bar" class="makerbar">
+{% endif %}
+    {% if made %}<p class="said notice ok" role="status" tabindex="-1">Added to the top of your clips.</p>
+    {% elif already %}<p class="said notice" role="status" tabindex="-1"><a href="#cand-{{ already.id }}">You already have that clip.</a>{% if already.status == "approved" %} You approved it.{% elif already.status == "rejected" %} You rejected it.{% endif %}</p>
+    {% elif problem %}<p class="said notice no" role="status" tabindex="-1">{{ problem }}</p>{% endif %}
+    <form id="maker-pick" hx-get="/sermons/{{ sermon.id }}/clip-maker/check" hx-trigger="picked" hx-target="#maker-check" hx-sync="this:replace">
+      <input type="hidden" name="run" value="{{ run_id }}">
+      <input type="hidden" name="start" value="{{ start if start is defined }}">
+      <input type="hidden" name="end" value="{{ end if end is defined }}">
+    </form>
+    <div role="status">
+      <p class="small muted" data-one-end hidden>Now click the last sentence.</p>
+      <div id="maker-check"></div>
+    </div>
+    <form id="maker-make" class="row" hx-post="/sermons/{{ sermon.id }}/clip-maker" hx-include="#maker-pick" hx-target="#maker-bar" hx-sync="this:drop">
+      <label for="maker-title">Title</label>
+      <input type="text" id="maker-title" name="title" class="grow" value="{{ title if title is defined }}" maxlength="80" placeholder="Leave empty to use the first words" autocomplete="off">
+      <button class="primary" disabled>Make this clip</button>
+    </form>
+{% if paragraphs is not none %}
+  </div>
+</div>
+{% endif %}
+{% if made %}
+<div id="own-clips" hx-swap-oob="afterbegin"><div class="moment">
+{% with c = made %}{% include "partials/candidate.html" %}{% endwith %}
+</div></div>
+{% endif %}
+{% endif %}

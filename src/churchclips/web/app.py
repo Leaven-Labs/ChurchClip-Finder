@@ -6,14 +6,16 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
+from sqlalchemy.orm.exc import StaleDataError
 
 from churchclips import __version__
 from churchclips.core.database import make_engine, make_session_factory, upgrade_database
 from churchclips.core.settings import Settings, load_settings
+from churchclips.review.service import ClipGone
 from churchclips.segment import format_timecode
 from churchclips.web.jobs import Jobs, running_for, shown_progress
 
@@ -100,6 +102,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return PlainTextResponse("Cross-site request refused.", status_code=403)
         return await call_next(request)
 
+    @app.exception_handler(ClipGone)
+    @app.exception_handler(StaleDataError)  # saving a change to a row that is gone
+    def removed_meanwhile(request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse({"detail": "Candidate not found"}, status_code=404)
+
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok", "version": __version__}
@@ -124,6 +131,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         golden,
         media,
         model_setup,
+        own_clips,
         pages,
         settings_page,
         speech,
@@ -135,6 +143,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         pages,
         media,
         actions,
+        own_clips,
         export,
         golden,
         settings_page,

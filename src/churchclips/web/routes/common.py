@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from churchclips.core.models import CandidateRow, Run, Sermon, Transcript
 from churchclips.core.models import Sentence as SentenceRow
 from churchclips.core.settings import Settings
+from churchclips.export.render import BROWSER_CODECS
 from churchclips.review.board import approved_clips, build_board
 from churchclips.segment import Sentence
 
@@ -41,6 +42,16 @@ def sentences_of_run(session: Session, run: Run) -> list[Sentence]:
 def ffprobe_path(ffmpeg: Path) -> Path:
     name = "ffprobe.exe" if ffmpeg.suffix == ".exe" else "ffprobe"
     return ffmpeg.with_name(name)
+
+
+def has_player(sermon: Sermon) -> bool:
+    """Whether the review page can play this sermon: the video is there, and a browser can
+    play it or the app's preview copy of it."""
+    if not Path(sermon.source_path).is_file():
+        return False
+    return sermon.video_codec in BROWSER_CODECS or bool(
+        sermon.proxy_path and Path(sermon.proxy_path).is_file()
+    )
 
 
 def not_found(what: str) -> HTTPException:

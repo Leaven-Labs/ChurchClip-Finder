@@ -9,6 +9,7 @@ from typing import Any
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse
+from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Session
 
 from churchclips.builtin.catalog import load_catalog
@@ -16,6 +17,7 @@ from churchclips.core.models import CandidateRow, Run
 from churchclips.finder.validators import OVERRIDABLE, Problem
 from churchclips.review.service import (
     REJECT_REASONS,
+    ClipGone,
     advice,
     length_with_answers,
     problems_now,
@@ -189,7 +191,10 @@ def card_response(
 ) -> HTMLResponse:
     """The card, as the database has the clip now: another request may have changed it since
     it was loaded. ``decided`` is for decisions and nudges, which change the approved count."""
-    session.refresh(c)
+    try:
+        session.refresh(c)
+    except InvalidRequestError:  # no row to read again
+        raise ClipGone(c.id) from None
     response = templates.TemplateResponse(
         request,
         "partials/candidate.html",

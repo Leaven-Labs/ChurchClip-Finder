@@ -59,7 +59,7 @@ def finished_run(session: Session, sermon_id: int, run_id: int | None = None) ->
 def _ordered(start: int, end: int, count: int) -> tuple[int, int]:
     start, end = min(start, end), max(start, end)
     if start < 0 or end >= count:
-        raise ReviewError(f"Choose sentences from 0 to {count - 1}.")
+        raise ReviewError("Those sentences aren't in this sermon.")
     return start, end
 
 
