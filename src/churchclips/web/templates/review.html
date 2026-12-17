@@ -39,10 +39,7 @@
         <noscript><button class="mini">Show</button></noscript>
       </form>
       {% endif %}
-      <details class="small"><summary>Find clips again</summary>
-        <p class="muted">A new run with the model chosen in AI models; this run and your decisions on it stay.</p>
-        {% include "partials/find_button.html" %}
-      </details>
+      <div id="run-again-{{ sermon.id }}">{% with picker = None %}{% include "partials/run_again.html" %}{% endwith %}</div>
     </div>
     {% include "partials/export_panel.html" %}
   </aside>

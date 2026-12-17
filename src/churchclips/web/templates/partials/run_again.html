@@ -1,0 +1,29 @@
+{# Inside <div id="run-again-ID">. picker: the options to choose from, or None for the button. #}
+{% set job = find_job %}
+{% if job and job.status == "running" %}
+<div hx-get="/sermons/{{ sermon.id }}/run-again?watch=true" hx-trigger="every 2s" hx-target="#run-again-{{ sermon.id }}" hx-swap="innerHTML">
+  {% include "partials/job.html" %}
+</div>
+{% else %}
+{% if job and job.status == "failed" %}{% include "partials/job.html" %}{% endif %}
+{% if notice %}<p class="notice no">{{ notice }}</p>{% endif %}
+{% if picker is none %}
+<p class="actions">
+  <button class="primary" hx-get="/sermons/{{ sermon.id }}/run-again" hx-target="#run-again-{{ sermon.id }}" hx-swap="innerHTML" hx-indicator="#looking-{{ sermon.id }}">Run again</button>
+  <span id="looking-{{ sermon.id }}" class="htmx-indicator small muted">Looking for models…</span>
+</p>
+{% elif not picker %}
+<p class="muted">No model is ready to run. <a href="/settings/models">Set up a model</a>, then come back.</p>
+{% else %}
+<form hx-post="/sermons/{{ sermon.id }}/find" hx-target="#run-again-{{ sermon.id }}" hx-swap="innerHTML">
+  <p class="small muted">Your earlier clips and decisions stay. Each run reads the sermon fresh, so expect some of the same clips and some new ones.</p>
+  <p class="actions">
+    <label for="choice-{{ sermon.id }}">Model</label>
+    <select id="choice-{{ sermon.id }}" name="choice">
+      {% for o in picker %}<option value="{{ o.choice.id }}" {% if o.selected %}selected{% endif %}>{{ o.choice.label }} · {{ o.choice.where }}{% if o.note %} · {{ o.note }}{% endif %}</option>{% endfor %}
+    </select>
+    <button class="primary">Run again</button>
+  </p>
+</form>
+{% endif %}
+{% endif %}
