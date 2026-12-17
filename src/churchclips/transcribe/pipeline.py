@@ -8,6 +8,7 @@ nothing behind that looks finished.
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -105,13 +106,16 @@ def transcribe_video(
         # Fail early on a bad engine setting, before minutes of audio work.
         transcriber = transcriber or get_transcriber(settings.transcribe)
 
+        timings: dict[str, float] = {}
         audio = audio_cache_path(settings, file_hash)
+        step = time.perf_counter()
         if not audio.is_file():
             log.info("Extracting audio to 16 kHz mono WAV")
             report("Extracting the audio")
             extract_audio(video, audio, find_ffmpeg(settings))
         samples = load_wav(audio)
         duration = len(samples) / SAMPLE_RATE
+        timings["audio"] = time.perf_counter() - step
 
         log.info(
             "Transcribing %.1f min of audio with %s (%s)",
@@ -120,14 +124,33 @@ def transcribe_video(
             getattr(transcriber, "model_name", settings.transcribe.model),
         )
         needs_download = getattr(transcriber, "needs_download", None)
-        if needs_download is not None and needs_download():
+        downloading = needs_download is not None and needs_download()
+        if downloading:
             size = transcriber.download_gb  # type: ignore[attr-defined]
             report(f"Downloading the speech model ({size} GB, the first time only)")
-        else:
-            report("Transcribing", 0.0)
+            download = getattr(transcriber, "download", None)
+            if download is not None:
+                # Kept apart from the transcribing time: a download is not speech work.
+                step = time.perf_counter()
+                try:
+                    download()
+                except TranscriptionError:
+                    raise
+                except Exception as exc:
+                    raise TranscriptionError(
+                        f"The speech model ({size} GB) couldn't be downloaded. Check the "
+                        f"internet connection and the free disk space, then try again. ({exc})"
+                    ) from exc
+                timings["download"] = time.perf_counter() - step
+        report("Transcribing", 0.0)
         if hasattr(transcriber, "progress"):
             transcriber.progress = lambda share: report("Transcribing", share)  # type: ignore[attr-defined]
+        step = time.perf_counter()
         result = transcriber.transcribe(samples)
+        # A transcriber that can't say whether it needs a download may have spent part of
+        # this time downloading, so its clock time would not be speech work.
+        if needs_download is not None:
+            timings["transcribe"] = time.perf_counter() - step
         if not result.words:
             raise TranscriptionError(f"No speech was found in {video.name}.")
         sentences = split_sentences(result.words, audio_seconds=duration)
@@ -148,6 +171,7 @@ def transcribe_video(
                 language=result.language,
                 words=[w.to_dict() for w in result.words],
                 transcribe_seconds=round(result.seconds, 2),
+                timings={k: round(v, 2) for k, v in timings.items()},
                 sentences=[
                     SentenceRow(
                         index=s.index,

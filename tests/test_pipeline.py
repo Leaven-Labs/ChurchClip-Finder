@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import numpy as np
@@ -197,3 +198,68 @@ def test_cli_transcribe_reports_errors(tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ["transcribe", str(tmp_path / "missing.mp4")])
     assert result.exit_code == 1
     assert "Video not found" in result.output
+
+
+class DownloadingTranscriber(FakeTranscriber):
+    download_gb = 0.1
+
+    def __init__(self, needed: bool) -> None:
+        super().__init__()
+        self.needed = needed
+        self.order: list[str] = []
+
+    def needs_download(self) -> bool:
+        return self.needed
+
+    def download(self) -> None:
+        self.order.append("download")
+        time.sleep(0.05)
+
+    def transcribe(self, samples: np.ndarray) -> TranscriptionResult:
+        self.order.append("transcribe")
+        return super().transcribe(samples)
+
+
+def stored_timings(settings: Settings) -> dict:  # type: ignore[type-arg]
+    engine = make_engine(settings)
+    try:
+        with make_session_factory(engine)() as session:
+            return session.scalars(select(Transcript)).one().timings
+    finally:
+        engine.dispose()
+
+
+def test_download_is_timed_apart_and_runs_first(
+    settings: Settings, video: Path, extractions: list[Path]
+) -> None:
+    fake = DownloadingTranscriber(needed=True)
+    transcribe_video(settings, video, transcriber=fake)
+    assert fake.order == ["download", "transcribe"]
+    timings = stored_timings(settings)
+    assert set(timings) == {"audio", "download", "transcribe"}
+    assert timings["download"] >= 0.05
+
+
+def test_no_download_key_when_the_model_is_there(
+    settings: Settings, video: Path, extractions: list[Path]
+) -> None:
+    fake = DownloadingTranscriber(needed=False)
+    transcribe_video(settings, video, transcriber=fake)
+    assert fake.order == ["transcribe"]
+    assert set(stored_timings(settings)) == {"audio", "transcribe"}
+
+
+def test_transcriber_that_cannot_say_has_no_transcribe_time(
+    settings: Settings, video: Path, extractions: list[Path]
+) -> None:
+    transcribe_video(settings, video, transcriber=FakeTranscriber())
+    assert set(stored_timings(settings)) == {"audio"}
+
+
+def test_failed_download_says_so(settings: Settings, video: Path, extractions: list[Path]) -> None:
+    class Offline(DownloadingTranscriber):
+        def download(self) -> None:
+            raise OSError("no network")
+
+    with pytest.raises(TranscriptionError, match="couldn't be downloaded"):
+        transcribe_video(settings, video, transcriber=Offline(needed=True))

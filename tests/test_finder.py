@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 import numpy as np
 import pytest
@@ -257,3 +258,25 @@ def test_long_pause_uses_lead_in_and_tail() -> None:
 
 def test_quietest_point_in_a_tiny_gap_is_its_middle() -> None:
     assert quietest_point(np.zeros(16_000, np.float32), 0.5, 0.505) == pytest.approx(0.5025)
+
+
+def test_run_records_the_clock_time_of_each_step(settings: Settings) -> None:
+    _, result = run(settings)
+    assert set(result.timings) == {"map", "candidates", "checks", "choose"}
+    assert all(seconds >= 0 for seconds in result.timings.values())
+
+
+def test_checks_are_timed_as_one_stage_not_summed(settings: Settings) -> None:
+    class Slow(type(recorded())):  # type: ignore[misc]
+        parallel = 4
+
+        def complete(self, request):  # type: ignore[no-untyped-def]
+            if request.light:
+                time.sleep(0.05)
+            return super().complete(request)
+
+    provider = Slow(recorded().answers)
+    _, result = run(settings, provider)
+    light_calls = sum(1 for r in provider.asked if r.light)
+    assert light_calls >= 8
+    assert result.timings["checks"] < light_calls * 0.05
