@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import io
+import re
 from pathlib import Path
 
 import pytest
@@ -194,3 +195,21 @@ def test_a_sample_picture(settings: Settings, tmp_path: Path) -> None:
     picture = client(settings).get("/looks/sample.png?look=classic")
     image = Image.open(io.BytesIO(picture.content))
     assert image.width <= 400 and image.mode in ("RGB", "RGBA")
+
+
+def test_choosing_the_default_redraws_the_page_htmx_can_pick(settings: Settings) -> None:
+    # htmx cannot pick <body> out of a response (the browser's parser drops it), so a swap
+    # that selects "body" leaves an empty page.
+    page = client(settings).get("/settings").text
+    radio = re.search(r'<input type="radio" name="look" value="classic"[^>]*>', page)
+    assert radio is not None
+    assert 'hx-select="main"' in radio.group(0) and 'hx-target="main"' in radio.group(0)
+    assert 'hx-select="body"' not in page
+
+
+def test_removing_a_look_one_clip_uses_reads_right(settings: Settings, tmp_path: Path) -> None:
+    seed(settings, tmp_path)
+    saved = a_look(settings, "Ours", Look(size=130))
+    set_row(settings, candidate_id(settings, 4, 9), look={"base": f"saved:{saved}", "tweaks": {}})
+    page = html.unescape(client(settings).get("/settings").text)
+    assert "1 clip uses it" in page

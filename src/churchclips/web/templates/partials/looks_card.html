@@ -8,7 +8,7 @@
     {% for l in built_in + saved_looks %}
     <label class="lookpick">
       <input type="radio" name="look" value="{{ l.ref }}" {% if l.ref == default_ref %}checked{% endif %}
-             hx-post="/settings/looks/default" hx-target="body" hx-swap="innerHTML" hx-select="body">
+             hx-post="/settings/looks/default" hx-target="main" hx-swap="outerHTML" hx-select="main">
       <img src="/looks/sample.png?look={{ l.ref | urlencode }}" alt="" width="180" loading="lazy">
       <span>{{ l.name }}</span>
     </label>
@@ -25,7 +25,7 @@
         <button class="mini">Rename</button></form></td>
       <td>{% if l.used %}Used by {{ l.used }} clip{{ "s" if l.used != 1 }}{% else %}<span class="muted">Not used</span>{% endif %}</td>
       <td><form method="post" action="/settings/looks/{{ l.id }}/delete"
-        onsubmit="return confirm({{ ('Remove the look “' ~ l.name ~ '”?' ~ (' ' ~ l.used ~ ' clip' ~ ('s' if l.used != 1 else '') ~ ' use it and will use your default look.' if l.used else '')) | tojson | forceescape }})">
+        onsubmit="return confirm({{ ('Remove the look “' ~ l.name ~ '”?' ~ (' ' ~ l.used ~ ' clip' ~ ('s' if l.used != 1 else '') ~ (' uses it' if l.used == 1 else ' use it') ~ ' and will use your default look.' if l.used else '')) | tojson | forceescape }})">
         <button class="mini danger">Remove</button></form></td>
     </tr>
     {% endfor %}
