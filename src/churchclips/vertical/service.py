@@ -123,11 +123,6 @@ def track_for(c: CandidateRow, ffmpeg: Path, ffprobe: Path) -> Track | None:
     return tr if tr.found >= MIN_FOUND else None
 
 
-FONT_MISSING = (
-    "The chosen font can't show every letter in this clip's words, so it uses Instrument Sans."
-)
-
-
 def clip_look(
     session: Session, c: CandidateRow, settings: Settings, words: list[CaptionWord]
 ) -> tuple[Look, list[str]]:
@@ -136,10 +131,11 @@ def clip_look(
     look, note = look_of(c, settings, session)
     notes = [note] if note else []
     title = c.title_override if c.title_override is not None else c.title
-    texts = [w.text for w in words] + [title, settings.vertical.end_card_line1]
-    look, missing = look_for_words(look, texts)
-    if missing:
-        notes.append(FONT_MISSING)
+    end = settings.vertical
+    texts = [w.text for w in words] + [title, end.end_card_line1, end.end_card_line2]
+    look, font_note = look_for_words(look, texts)
+    if font_note:
+        notes.append(font_note)
     return look, notes
 
 

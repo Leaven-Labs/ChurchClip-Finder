@@ -238,3 +238,23 @@ def test_older_framing_and_looks_in_the_render(
     wait_for(lambda: len(made) == 1)
     assert made[0].framing.x == 0.2
     assert made[0].look.caps and made[0].look.text == BUILT_IN["boxed"].text
+
+
+def test_a_removed_saved_look_keeps_the_clips_preview_and_tweaks(
+    settings: Settings, tmp_path: Path, still: list[float]
+) -> None:
+    _, cid, c = approved(settings, tmp_path)
+    c.post(f"/candidates/{cid}/look", data={"base": "warm"})
+    c.post(f"/candidates/{cid}/look", data={"base": "warm", "caps": "true"})
+    c.post(f"/candidates/{cid}/look/save-as", data={"name": "Ours"})
+    c.post(f"/candidates/{cid}/look", data={"caps": "true"})
+    saved = candidate(settings, cid).look
+    assert saved is not None and saved["base"].startswith("saved:")
+    set_row(settings, cid, look={"base": saved["base"], "tweaks": {"size": 130}})
+    c.post(f"/settings/looks/{saved['base'].split(':')[1]}/delete")
+
+    picture_of(c.get(f"/candidates/{cid}/preview.jpg"))  # drawn in the default look
+    # The page shows "Your default" for the removed look, so its first change sends base="".
+    assert c.post(f"/candidates/{cid}/look", data={"base": "", "caps": "true"}).status_code == 200
+    assert (candidate(settings, cid).look or {}).get("tweaks") == {"size": 130, "caps": True}
+    assert c.get(f"/candidates/{cid}/preview.jpg", params={"base": "saved:999"}).status_code == 422

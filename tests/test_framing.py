@@ -101,6 +101,7 @@ from churchclips.vertical.render import (  # noqa: E402
     VerticalClip,
     build_command,
     fingerprint,
+    probe_size,
     render_vertical,
 )
 from churchclips.vertical.service import framing_of  # noqa: E402
@@ -236,3 +237,24 @@ def test_a_draft_is_540_wide_with_square_pixels(tmp_path: Path) -> None:
         )
     )  # fmt: skip
     assert "scale=540:-2:flags=bilinear,setsar=1[small]" in cmd
+
+
+@pytest.mark.parametrize(
+    ("stream", "size"),
+    [
+        ({"width": 1920, "height": 1080}, (1920, 1080)),
+        ({"width": 1920, "height": 1080, "side_data_list": [{"rotation": -90}]}, (1080, 1920)),
+        ({"width": 1920, "height": 1080, "side_data_list": [{"rotation": 180}]}, (1920, 1080)),
+        ({"width": 1920, "height": 1080, "tags": {"rotate": "270"}}, (1080, 1920)),
+    ],
+)
+def test_the_size_is_the_picture_as_shown(
+    monkeypatch: pytest.MonkeyPatch, stream: dict, size: tuple[int, int]
+) -> None:
+    # A phone records upright video as a wide picture marked "turn this"; ffmpeg turns it.
+    out = json.dumps({"streams": [stream]})
+    monkeypatch.setattr(
+        "churchclips.vertical.render.subprocess.run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=out, stderr=""),
+    )
+    assert probe_size(Path("ffprobe"), Path("v.mov")) == size

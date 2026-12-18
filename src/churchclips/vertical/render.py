@@ -66,18 +66,30 @@ def fingerprint(clip: VerticalClip, settings: VerticalSettings) -> str:
 
 
 def probe_size(ffprobe: Path, video: Path) -> tuple[int, int]:
+    """The picture's size as it is shown. A phone stores upright video as a wide picture
+    marked to be turned a quarter; ffmpeg turns it when decoding, so the sizes swap."""
     result = subprocess.run(
         [
             str(ffprobe), "-v", "error", "-select_streams", "v:0",
-            "-show_entries", "stream=width,height", "-of", "json", str(video),
+            "-show_entries", "stream=width,height:stream_tags=rotate:stream_side_data=rotation",
+            "-of", "json", str(video),
         ],
         capture_output=True, text=True, check=False, timeout=60,
     )  # fmt: skip
     try:
         stream = json.loads(result.stdout)["streams"][0]
-        return int(stream["width"]), int(stream["height"])
-    except (ValueError, KeyError, IndexError):
+        width, height = int(stream["width"]), int(stream["height"])
+    except (ValueError, KeyError, IndexError, TypeError):
         raise VerticalError(f"Could not read the video size of {video.name}.") from None
+    turns = [d.get("rotation") for d in stream.get("side_data_list") or [] if isinstance(d, dict)]
+    turns.append((stream.get("tags") or {}).get("rotate"))
+    for turn in turns:
+        try:
+            if turn is not None and round(float(turn)) % 180 == 90:
+                return height, width
+        except (TypeError, ValueError):
+            continue
+    return width, height
 
 
 def caption_track(

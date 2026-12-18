@@ -89,15 +89,31 @@ BUILT_IN: dict[str, Look] = {
 NAMES = {"classic": "Classic", "bold": "Bold", "clean": "Clean", "boxed": "Boxed", "warm": "Warm"}
 
 
-def look_for_words(look: Look, words: Iterable[str]) -> tuple[Look, bool]:
-    """The look to draw these words in: when its font is missing, or lacks one of their
-    letters, the same look in the fallback font for the whole clip. The flag says so."""
-    text = " ".join(words)
+NO_FONT_HAS_IT = (
+    "No font here can show every letter in this clip's words, so some may show as boxes."
+)
+
+
+def look_for_words(look: Look, words: Iterable[str]) -> tuple[Look, str | None]:
+    """The look to draw these words in, and a note for the page when it isn't the look's own
+    font: when that font is missing or lacks one of their letters, the same look in the
+    fallback font, or else in the first of the app's fonts that has every letter, for the
+    whole clip."""
+    text = " ".join(w for w in words if w)
     if look.caps:
         text += " " + text.upper()
     if fonts.covers(look.font, text):
-        return look, False
-    return look.tweaked({"font": fonts.FALLBACK, "weight": CLASSIC.weight}), True
+        return look, None
+    for key in [fonts.FALLBACK, *(k for k in fonts.BUNDLED if k != fonts.FALLBACK)]:
+        found = fonts.choice(key)
+        if key != look.font and found is not None and fonts.covers(key, text):
+            weight = CLASSIC.weight if key == fonts.FALLBACK else found.weight
+            note = (
+                "The chosen font can't show every letter in this clip's words, "
+                f"so it uses {found.name}."
+            )
+            return look.tweaked({"font": key, "weight": weight}), note
+    return look.tweaked({"font": fonts.FALLBACK, "weight": CLASSIC.weight}), NO_FONT_HAS_IT
 
 
 def _luminance(color: str) -> float:

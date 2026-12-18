@@ -190,3 +190,18 @@ def test_each_built_in_look_draws_in_its_own_font(key: str) -> None:
     look = BUILT_IN[key]
     drawn, missing = look_for_words(look, ["Grace", "upon", "grace", "Café", "naïve"])
     assert not missing and drawn.font == look.font
+
+
+def test_a_letter_the_fallback_lacks_picks_a_font_that_has_it() -> None:
+    # Instrument Sans here is a Latin-only cut: no "ł". A bundled font that has it is used.
+    assert fonts.covers("instrument-sans", "Wałęsa") is False
+    look, note = look_for_words(Look(), ["Pray", "for", "Wałęsa"])
+    assert look.font != "instrument-sans" and fonts.covers(look.font, "Pray for Wałęsa")
+    assert note is not None and fonts.choice(look.font).name in note  # type: ignore[union-attr]
+    assert "Instrument Sans" not in note
+
+
+def test_letters_no_font_has_say_so_honestly() -> None:
+    look, note = look_for_words(Look(font="fraunces"), ["Grace", "中文"])
+    assert look.font == "instrument-sans"
+    assert note is not None and "boxes" in note and "uses Instrument Sans" not in note

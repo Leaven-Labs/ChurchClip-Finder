@@ -444,8 +444,12 @@ def look_from(
     base look starts fresh: the other controls still show the old look's values, so they are
     not taken as tweaks. Out of range or unknown: 422."""
     stored = c.look if isinstance(c.look, dict) else {}
-    base_ref = form.get("base", stored.get("base") or "")
-    fresh = "base" in form and (base_ref or None) != (stored.get("base") or None)
+    # A stored base that was removed counts as the default, as the page shows it.
+    kept = stored.get("base") or ""
+    if kept and (not LOOK_REF.match(kept) or resolve(kept, session) is None):
+        kept = ""
+    base_ref = form.get("base", kept)
+    fresh = "base" in form and (base_ref or None) != (kept or None)
     if base_ref and not LOOK_REF.match(base_ref):
         raise HTTPException(422, "Unknown look.")
     if base_ref and resolve(base_ref, session) is None:
@@ -534,7 +538,10 @@ def preview(request: Request, candidate_id: int) -> Response:
         if base is None:
             base, _ = default_look(settings_of(request), session)
         look, _ = look_for_words(
-            base.tweaked(tweaks) if tweaks else base, [w.text for w in clip.words] + [clip.title]
+            base.tweaked(tweaks) if tweaks else base,
+            [w.text for w in clip.words]
+            + [clip.title, settings_of(request).vertical.end_card_line1]
+            + [settings_of(request).vertical.end_card_line2],
         )
         clip = replace(clip, framing=framing_from(form, clip.framing), look=look)
         frame = source_still(request, c.run.sermon, clip.start + 0.5)
