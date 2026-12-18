@@ -16,6 +16,7 @@ from churchclips.core.database import make_engine, make_session_factory, upgrade
 from churchclips.core.settings import Settings, load_settings
 from churchclips.review.service import ClipGone
 from churchclips.segment import format_timecode
+from churchclips.vertical import fonts
 from churchclips.web.jobs import Jobs, running_for, shown_progress
 
 WEB_DIR = Path(__file__).parent
@@ -94,6 +95,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sessions = make_session_factory(make_engine(settings))
     app.state.jobs = Jobs()
     app.state.update = None
+    fonts.use_data_dir(settings.paths.data_dir)  # where the church's own fonts are kept
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     hosts = allowed_hosts(settings)
 
@@ -136,6 +138,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         add,
         export,
         golden,
+        looks,
         media,
         model_setup,
         own_clips,
@@ -156,6 +159,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         export,
         golden,
         settings_page,
+        looks,
         model_setup,
         speech,
         vertical,

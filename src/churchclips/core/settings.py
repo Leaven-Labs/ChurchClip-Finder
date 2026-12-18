@@ -270,6 +270,9 @@ class VerticalSettings(_Section):
     follow_preacher: bool = True
     """Move the 9:16 window with the speaker (face tracking) instead of holding it
     still. Each clip can switch it off."""
+    look: str = Field(default="classic", pattern=r"^(classic|bold|clean|boxed|warm|saved:[0-9]+)$")
+    """The church's default caption look: a built-in look's key, or ``saved:<id>`` for one of
+    its saved looks. Each clip can use another."""
 
 
 class UpdateSettings(_Section):

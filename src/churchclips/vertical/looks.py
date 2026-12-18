@@ -124,3 +124,110 @@ def contrast(look: Look) -> float:
     Below 3 the page warns, and still allows it."""
     behind = MID_GREY if look.behind == "none" else look.edge
     return contrast_between(look.text, behind)
+
+
+# --- the church's saved looks, and each clip's look --------------------------------------------
+
+DEFAULT_GONE = "Your default look was removed; using Classic."
+BASE_GONE = "The look this clip used was removed; it uses your default now."
+NAME_LIMIT = 40
+
+
+class LookError(ValueError):
+    """A look can't be saved or changed as asked: the message says why, in plain words."""
+
+
+def _row(session: Any, ref: str) -> Any:
+    from churchclips.core.models import LookRow
+
+    if not ref.startswith("saved:") or not ref.removeprefix("saved:").isdigit():
+        return None
+    return session.get(LookRow, int(ref.removeprefix("saved:")))
+
+
+def resolve(ref: str | None, session: Any) -> Look | None:
+    """The look a reference names: a built-in key, or ``saved:<id>``. None when it names a
+    saved look that no longer exists, or nothing at all."""
+    if ref in BUILT_IN:
+        return BUILT_IN[ref]
+    row = _row(session, ref or "")
+    return Look.model_validate(row.style) if row is not None else None
+
+
+def default_look(settings: Any, session: Any) -> tuple[Look, str | None]:
+    """The church's default look, and a note when its saved look was removed."""
+    found = resolve(settings.vertical.look, session)
+    return (found, None) if found is not None else (CLASSIC, DEFAULT_GONE)
+
+
+def look_of(c: Any, settings: Any, session: Any) -> tuple[Look, str | None]:
+    """The look a clip is drawn in: its own base look (or the church's default) with its own
+    tweaks, and a note when a look it relied on was removed."""
+    stored = c.look if isinstance(c.look, dict) else {}
+    base_ref = stored.get("base")
+    tweaks = stored.get("tweaks") if isinstance(stored.get("tweaks"), dict) else {}
+    note = None
+    base = resolve(base_ref, session) if base_ref else None
+    if base is None:
+        base, default_note = default_look(settings, session)
+        note = BASE_GONE if base_ref else default_note
+    return (base.tweaked(tweaks) if tweaks else base), note
+
+
+def _name(name: str) -> str:
+    name = " ".join(name.split())
+    if not name:
+        raise LookError("Give the look a name.")
+    if len(name) > NAME_LIMIT:
+        raise LookError(f"A look's name can be at most {NAME_LIMIT} characters.")
+    return name
+
+
+def save_look(session: Any, name: str, look: Look) -> Any:
+    """Keep a look under a name. A name already taken gets " 2", " 3" and so on."""
+    from churchclips.core.models import LookRow
+
+    wanted = _name(name)
+    taken = {n for (n,) in session.query(LookRow.name)}
+    chosen, n = wanted, 2
+    while chosen in taken:
+        suffix = f" {n}"
+        chosen, n = wanted[: NAME_LIMIT - len(suffix)] + suffix, n + 1
+    row = LookRow(name=chosen, style=look.model_dump(mode="json"))
+    session.add(row)
+    session.flush()
+    return row
+
+
+def rename_look(session: Any, look_id: int, name: str) -> Any:
+    from churchclips.core.models import LookRow
+
+    row = session.get(LookRow, look_id)
+    if row is None:
+        raise LookError("That look was removed.")
+    wanted = _name(name)
+    other = session.query(LookRow).filter(LookRow.name == wanted, LookRow.id != look_id).first()
+    if other is not None:
+        raise LookError("That name is taken by another look.")
+    row.name = wanted
+    return row
+
+
+def clips_using_look(session: Any, ref: str) -> int:
+    from churchclips.core.models import CandidateRow
+
+    rows = session.query(CandidateRow.look).filter(CandidateRow.look.is_not(None))
+    return sum(1 for (look,) in rows if isinstance(look, dict) and look.get("base") == ref)
+
+
+def clips_using_font(session: Any, key: str) -> int:
+    from churchclips.core.models import CandidateRow
+
+    rows = session.query(CandidateRow.look).filter(CandidateRow.look.is_not(None))
+    return sum(
+        1
+        for (look,) in rows
+        if isinstance(look, dict)
+        and isinstance(look.get("tweaks"), dict)
+        and look["tweaks"].get("font") == key
+    )

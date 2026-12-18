@@ -62,7 +62,7 @@ def _own(key: str) -> FontChoice | None:
     if folder is None or not key.startswith(OWN):
         return None
     prefix = key.removeprefix(OWN)
-    if not prefix.isalnum():
+    if len(prefix) != 16 or not all(ch in "0123456789abcdef" for ch in prefix):
         return None
     for path in sorted(folder.glob(f"{prefix}*")):
         if path.suffix.lower() in (".ttf", ".otf"):
@@ -148,3 +148,60 @@ def covers(key: str, text: str) -> bool:
     if found is None:
         return False
     return all(_has(found.path, ch) for ch in set(text) if not ch.isspace())
+
+
+# --- the church's own fonts -----------------------------------------------------------------
+
+MAX_BYTES = 10 * 1024 * 1024
+
+
+class FontError(ValueError):
+    """A font file can't be used: the message says why, in plain words."""
+
+
+def add_own(data: bytes, filename: str) -> FontChoice:
+    """Keep a TTF or OTF file as one of the church's fonts, if it opens and can draw. The
+    same file twice is kept once."""
+    import hashlib
+    import io
+
+    from PIL import Image, ImageDraw
+
+    folder = _own_dir
+    if folder is None:
+        raise FontError("The app doesn't know where to keep fonts.")
+    suffix = Path(filename).suffix.lower()
+    if suffix not in (".ttf", ".otf"):
+        raise FontError("Choose a TTF or OTF font file.")
+    if len(data) > MAX_BYTES:
+        raise FontError("A font file can be at most 10 MB.")
+    try:
+        f = ImageFont.truetype(io.BytesIO(data), 48)
+        picture = Image.new("L", (200, 80))
+        ImageDraw.Draw(picture).text((10, 10), "Aa", font=f, fill=255)
+        drew = picture.getbbox() is not None
+    except (OSError, ValueError):
+        drew = False
+    if not drew:
+        raise FontError("That file isn't a font this app can use.")
+    digest = hashlib.sha256(data).hexdigest()[:16]
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{digest}{suffix}"
+    if not any(folder.glob(f"{digest}.*")):
+        tmp = path.with_name(path.name + ".partial")
+        tmp.write_bytes(data)
+        tmp.replace(path)
+    found = _own(OWN + digest)
+    assert found is not None
+    return found
+
+
+def remove_own(key: str) -> bool:
+    """Take out one of the church's fonts. Clips that used it are drawn in the fallback."""
+    found = _own(key)
+    if found is None:
+        return False
+    found.path.unlink(missing_ok=True)
+    _has.cache_clear()
+    _blank_glyph.cache_clear()
+    return True

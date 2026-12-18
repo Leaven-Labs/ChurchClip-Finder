@@ -1,0 +1,51 @@
+{# The church's caption looks and fonts. Outside the main settings form: each part saves on its own. #}
+<div class="card" id="looks">
+  <h2>Caption look</h2>
+  <p class="muted small">How captions, titles and end cards are drawn. Each clip can use another look, or change this one for itself.</p>
+  {% if default_note %}<p class="notice">{{ default_note }}</p>{% endif %}
+  <fieldset class="looks">
+    <legend class="small muted">Your default look</legend>
+    {% for l in built_in + saved_looks %}
+    <label class="lookpick">
+      <input type="radio" name="look" value="{{ l.ref }}" {% if l.ref == default_ref %}checked{% endif %}
+             hx-post="/settings/looks/default" hx-target="body" hx-swap="innerHTML" hx-select="body">
+      <img src="/looks/sample.png?look={{ l.ref | urlencode }}" alt="" width="180" loading="lazy">
+      <span>{{ l.name }}</span>
+    </label>
+    {% endfor %}
+  </fieldset>
+  {% if saved_looks %}
+  <div class="scroll"><table class="list">
+    <thead><tr><th>Saved look</th><th>Clips</th><th></th></tr></thead>
+    <tbody>
+    {% for l in saved_looks %}
+    <tr>
+      <td><form method="post" action="/settings/looks/{{ l.id }}/rename" class="row">
+        <input type="text" name="name" value="{{ l.name }}" maxlength="40" aria-label="Name of this look">
+        <button class="mini">Rename</button></form></td>
+      <td>{% if l.used %}Used by {{ l.used }} clip{{ "s" if l.used != 1 }}{% else %}<span class="muted">Not used</span>{% endif %}</td>
+      <td><form method="post" action="/settings/looks/{{ l.id }}/delete"
+        onsubmit="return confirm({{ ('Remove the look “' ~ l.name ~ '”?' ~ (' ' ~ l.used ~ ' clip' ~ ('s' if l.used != 1 else '') ~ ' use it and will use your default look.' if l.used else '')) | tojson | forceescape }})">
+        <button class="mini danger">Remove</button></form></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+  <h3 class="caps">Your own font</h3>
+  <p class="muted small">A TTF or OTF file, up to 10 MB. Use only fonts your church has the right to use.</p>
+  {% if own_fonts %}
+  <ul class="plain">
+    {% for f in own_fonts %}
+    <li class="row">{{ f.name }} <span class="muted small">{% if f.used %}Used by {{ f.used }} clip{{ "s" if f.used != 1 }}{% endif %}</span>
+      <form method="post" action="/settings/fonts/{{ f.key | urlencode }}/delete"
+        onsubmit="return confirm({{ ('Remove the font “' ~ f.name ~ '”?' ~ (' Clips that use it will be drawn in Instrument Sans.' if f.used else '')) | tojson | forceescape }})">
+        <button class="mini danger">Remove</button></form></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <form method="post" action="/settings/fonts" enctype="multipart/form-data" class="row">
+    <input type="file" name="font" accept=".ttf,.otf,font/ttf,font/otf" required aria-label="Font file">
+    <button>Add font</button>
+  </form>
+</div>
