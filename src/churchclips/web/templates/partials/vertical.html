@@ -38,7 +38,8 @@
   </form>
   <div class="actions">
     <button class="primary" hx-post="/candidates/{{ c.id }}/vertical/render" hx-target="#vjob-{{ c.id }}">Make vertical</button>
-    {% if v.done %}<span class="small muted">Made: <code>{{ v.done }}</code></span>{% endif %}
+    {% if v.done %}<span class="small muted">Made: <code>{{ v.done }}</code>{% if v.changed %} · Changed since you made it{% endif %}</span>{% endif %}
+    {% if v.soft %}<span class="small muted">{{ v.soft }}</span>{% endif %}
   </div>
   <div id="vjob-{{ c.id }}">{% with job = v.job %}{% include "partials/job.html" %}{% endwith %}</div>
 </details>

@@ -10,7 +10,9 @@ from churchclips.core.database import make_engine, make_session_factory
 from churchclips.core.models import CandidateRow
 from churchclips.core.settings import Settings, VerticalSettings
 from churchclips.vertical.faces import Face, detect
+from churchclips.vertical.framing import Framing, window_fraction
 from churchclips.vertical.render import VerticalClip, build_command
+from churchclips.vertical.service import track_key
 from churchclips.vertical.tracking import (
     ANALYSIS_W,
     MAX_SPEED,
@@ -101,7 +103,7 @@ def test_sendcmd_script_has_a_position_per_frame_inside_the_frame() -> None:
 
 def test_render_command_moves_the_crop_along_the_track(tmp_path: Path) -> None:
     tr = Track([0.0, 30.0], [0.4, 0.6], 1.0)
-    clip = VerticalClip(tmp_path / "in.mp4", 10.0, 40.0, 0.5, steady("Grace."), "T", tr)
+    clip = VerticalClip(tmp_path / "in.mp4", 10.0, 40.0, Framing(), steady("Grace."), "T", tr)
     cmd = " ".join(
         build_command(
             Path("ffmpeg"), clip, (1920, 1080), VerticalSettings(), tmp_path, tmp_path / "o.mp4"
@@ -139,13 +141,12 @@ def test_follow_switch_and_path_preview(settings: Settings, tmp_path: Path) -> N
     assert "Framing: slide" in off and "follow-preview" not in off
 
     # A stored path for the clip's current times and start shows as a preview.
-    row = candidate(settings, cid)
     engine = make_engine(settings)
     try:
         with make_session_factory(engine).begin() as session:
             r = session.get(CandidateRow, cid)
             assert r is not None
-            key = [round(row.start_time or 0, 3), round(row.end_time or 0, 3), 0.5]
+            key = track_key(r, window_fraction(1920, 1080))  # the size assumed for a fake video
             r.track = {"times": [0.0, 33.0], "centers": [0.4, 0.6], "found": 0.92, "key": key}
             r.follow_preacher = True
     finally:

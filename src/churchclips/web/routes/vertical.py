@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -17,16 +18,17 @@ from churchclips.export.render import export_dir
 from churchclips.ingest import AudioError, find_ffmpeg
 from churchclips.review.service import ClipGone, current_range, editing
 from churchclips.vertical.captions import CaptionError
-from churchclips.vertical.framing import window_fraction
-from churchclips.vertical.render import VerticalError, probe_size, render_vertical
+from churchclips.vertical.framing import enlargement, window_fraction
+from churchclips.vertical.render import VerticalError, fingerprint, probe_size, render_vertical
 from churchclips.vertical.service import (
     MIN_FOUND,
     caption_words,
-    default_crop,
     fixes_fit,
     follows,
+    framing_of,
     save_captions,
     track_for,
+    track_key,
     vertical_clip,
 )
 from churchclips.vertical.tracking import Track
@@ -42,19 +44,51 @@ from churchclips.web.routes.common import (
 )
 
 router = APIRouter()
-DEFAULT_WINDOW = (1080 * 9 / 16) / 1920  # a 16:9 source
+DEFAULT_SIZE = (1920, 1080)
+"""Assumed when the video can't be read (it has been moved, or ffprobe is missing)."""
+SOFT = 2.5
+"""Above this enlargement, the page says the picture will look soft."""
 
 
-def window_for(request: Request, sermon: Sermon) -> float:
-    """The 9:16 window's share of the source width, read once per sermon."""
-    cache: dict[int, float] = request.app.state.__dict__.setdefault("window_cache", {})
-    if sermon.id not in cache:
+def source_size(request: Request, sermon: Sermon) -> tuple[int, int]:
+    """The sermon video's width and height, read once per sermon (by its file)."""
+    cache: dict[str, tuple[int, int]] = request.app.state.__dict__.setdefault("size_cache", {})
+    if sermon.file_hash not in cache:
         try:
             ffprobe = ffprobe_path(find_ffmpeg(settings_of(request)))
-            cache[sermon.id] = window_fraction(*probe_size(ffprobe, Path(sermon.source_path)))
+            cache[sermon.file_hash] = probe_size(ffprobe, Path(sermon.source_path))
         except (AudioError, VerticalError, OSError):
-            return DEFAULT_WINDOW
-    return cache[sermon.id]
+            return DEFAULT_SIZE
+    return cache[sermon.file_hash]
+
+
+def made_file(request: Request, c: CandidateRow) -> tuple[Path | None, bool]:
+    """The share-ready file last made from the clip, if it is still there, and whether the
+    clip has changed since in a way that would make a different file."""
+    made = c.made_from or {}
+    name = made.get("file")
+    if not isinstance(name, str) or not name or Path(name).name != name:
+        return None, False
+    folder = export_dir(settings_of(request).paths.data_dir, c.run.sermon) / "vertical"
+    path = folder / name
+    if not path.is_file():
+        return None, False
+    settings = settings_of(request)
+    try:
+        clip = vertical_clip_for_page(request, c)
+    except (VerticalError, CaptionError):
+        return path, False
+    return path, fingerprint(clip, settings.vertical) != made.get("fingerprint")
+
+
+def vertical_clip_for_page(request: Request, c: CandidateRow):  # type: ignore[no-untyped-def]
+    """The clip as it would be made now, without working out a followed path (a few seconds):
+    the path isn't part of what a file is made from."""
+    from sqlalchemy.orm import object_session
+
+    session = object_session(c)
+    assert session is not None
+    return vertical_clip(session, c, settings_of(request).vertical.follow_preacher)
 
 
 def _range_text(c: CandidateRow) -> str:
@@ -64,11 +98,8 @@ def _range_text(c: CandidateRow) -> str:
     return f"{first}-{last}"
 
 
-def vertical_context(
-    request: Request, session: Session, c: CandidateRow, position: int | None
-) -> dict[str, Any]:
-    """What the Vertical section of an approved candidate's card shows. ``position`` is
-    the clip's file number, the same one the render job gives it."""
+def vertical_context(request: Request, session: Session, c: CandidateRow) -> dict[str, Any]:
+    """What the share-ready section of an approved clip's card shows."""
     try:
         words = caption_words(session, c)
         error = None
@@ -77,17 +108,19 @@ def vertical_context(
     corrected = fixes_fit(c, words)
     jobs = request.app.state.jobs
     run = c.run
-    out = export_dir(settings_of(request).paths.data_dir, run.sermon) / "vertical"
-    done = out / clip_filename(position, c) if position else None
+    done, changed = made_file(request, c)
     follow = follows(c, settings_of(request).vertical.follow_preacher)
+    framing = framing_of(c)
+    size = source_size(request, run.sermon)
+    window = window_fraction(*size, framing)
+    soft = enlargement(*size, framing)
     preview = []
     found = None
     key_ok = bool(
         c.track
         and c.start_time is not None
         and c.end_time is not None
-        and c.track.get("key")
-        == [round(c.start_time, 3), round(c.end_time, 3), round(default_crop(c), 3)]
+        and c.track.get("key") == track_key(c, window)
     )
     if follow and key_ok:
         tr = Track.from_json(c.track)
@@ -101,8 +134,14 @@ def vertical_context(
         "preview": preview,
         "found": found,
         "followable": found is None or found >= MIN_FOUND,
-        "crop": default_crop(c),
-        "window": window_for(request, run.sermon),
+        "crop": framing.x,
+        "framing": framing,
+        "window": window,
+        "soft": (
+            f"This will look soft: the picture is enlarged {soft:.1f}\u00d7."
+            if soft > SOFT
+            else None
+        ),
         "frame_t": (c.start_time or 0) + min(2.0, ((c.end_time or 0) - (c.start_time or 0)) / 2),
         "caption": " ".join(w.text for w in words),
         "caption_range": _range_text(c),
@@ -111,7 +150,8 @@ def vertical_context(
         "title": c.title_override if c.title_override is not None else c.title,
         "error": error,
         "job": jobs.find("vertical", str(c.id)),
-        "done": str(done) if done and done.is_file() else None,
+        "done": str(done) if done else None,
+        "changed": changed,
     }
 
 
@@ -170,8 +210,9 @@ def save_vertical(
             raise not_found("Candidate")
         sermon = c.run.sermon  # loaded before anything changes, so only a commit writes
         if crop_x is not None:
-            c.crop_x = min(1.0, max(0.0, crop_x))
-            sermon.last_crop_x = c.crop_x  # the next clip starts here
+            framing = replace(framing_of(c), x=min(1.0, max(0.0, crop_x)))
+            c.framing = framing.to_json()
+            sermon.last_framing = c.framing  # the next clip starts here
         if follow is not None:
             c.follow_preacher = follow == "true"
         _commit(session, candidate_id)  # before the slow part, which would keep the database locked
@@ -232,19 +273,27 @@ def _render_job(request: Request, candidate_ids: list[int], key: str) -> Job:
                     n / len(candidate_ids),
                     f"Clip {n + 1} of {len(candidate_ids)}",
                 )
+                follow = settings.vertical.follow_preacher
+                clip = vertical_clip(session, c, follow, ffmpeg, ffprobe)
                 dest = (
                     export_dir(settings.paths.data_dir, c.run.sermon)
                     / "vertical"
-                    / clip_filename(number, c)
+                    / clip_filename(number, c, clip.framing.shape)
                 )
-                follow = settings.vertical.follow_preacher
-                clip = vertical_clip(session, c, follow, ffmpeg, ffprobe)
                 try:
                     session.commit()  # keep a computed track for next time
                 except StaleDataError:
                     session.rollback()  # removed while its path was being worked out
                     continue
                 done.append(str(render_vertical(ffmpeg, ffprobe, clip, settings.vertical, dest)))
+                c.made_from = {
+                    "file": dest.name,
+                    "fingerprint": fingerprint(clip, settings.vertical),
+                }
+                try:
+                    session.commit()
+                except StaleDataError:
+                    session.rollback()  # removed while it was being made: the file stays
             job.result = done
             folder = Path(done[0]).parent if done else None
             job.message = (

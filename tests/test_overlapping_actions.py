@@ -206,4 +206,4 @@ def test_saving_the_framing_shows_the_stored_clip(
     card = c.post(f"/candidates/{cid}/vertical", data={"crop_x": "0.3", "follow": "true"}).text
     assert "sentences 18\u201323" in card and "Vertical clip (9:16)" not in card
     row = candidate(settings, cid)
-    assert (row.status, row.crop_x) == ("proposed", 0.3)
+    assert (row.status, row.framing["x"]) == ("proposed", 0.3)  # type: ignore[index]

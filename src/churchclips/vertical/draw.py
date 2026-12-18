@@ -26,6 +26,17 @@ SUB = (180, 188, 200, 255)
 CAPTION_SIZE = 84
 CAPTION_Y = int(OUT_H * 0.70)
 MARGIN = 70
+SIZE = (OUT_W, OUT_H)
+"""The finished clip's size; every number below is for this size and scales with the
+shorter side, so 9:16 draws exactly as before."""
+
+
+def _k(size: tuple[int, int]) -> float:
+    return min(size) / 1080
+
+
+def _px(n: float, size: tuple[int, int]) -> int:
+    return round(n * _k(size))
 
 
 @cache
@@ -61,84 +72,95 @@ def _wrap(
     return lines
 
 
-def caption(words: tuple[str, ...], active: int) -> Image.Image:
+def caption(words: tuple[str, ...], active: int, size: tuple[int, int] = SIZE) -> Image.Image:
     """One caption picture: bold words with an outline and shadow, the spoken word in
     the accent color, centered in the lower-middle of the frame."""
-    image = Image.new("RGBA", (OUT_W, OUT_H), (0, 0, 0, 0))
+    width, height = size
+    text_size, margin = _px(CAPTION_SIZE, size), _px(MARGIN, size)
+    image = Image.new("RGBA", size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
-    f = font(SANS, CAPTION_SIZE, 700)
-    lines = _wrap(draw, list(words), f, OUT_W - 2 * MARGIN)
+    f = font(SANS, text_size, 700)
+    lines = _wrap(draw, list(words), f, width - 2 * margin)
     space = draw.textlength(" ", font=f)
-    line_h = int(CAPTION_SIZE * 1.18)
-    top = CAPTION_Y - (len(lines) * line_h) // 2
+    line_h = int(text_size * 1.18)
+    top = int(height * 0.70) - (len(lines) * line_h) // 2
     shadow = Image.new("RGBA", image.size, (0, 0, 0, 0))
     sdraw = ImageDraw.Draw(shadow)
     placed = []
     for n, line in enumerate(lines):
         widths = [draw.textlength(words[i], font=f) for i in line]
-        x = (OUT_W - (sum(widths) + space * (len(line) - 1))) / 2
+        x = (width - (sum(widths) + space * (len(line) - 1))) / 2
         y = top + n * line_h
         for i, w in zip(line, widths, strict=True):
             placed.append((i, x, y))
-            sdraw.text((x + 4, y + 6), words[i], font=f, fill=(0, 0, 0, 150))
+            sdraw.text((x + _px(4, size), y + _px(6, size)), words[i], font=f, fill=(0, 0, 0, 150))
             x += w + space
-    image = Image.alpha_composite(image, shadow.filter(ImageFilter.GaussianBlur(6)))
+    image = Image.alpha_composite(image, shadow.filter(ImageFilter.GaussianBlur(_px(6, size))))
     draw = ImageDraw.Draw(image)
     for i, x, y in placed:
         draw.text(
             (x, y), words[i], font=f, fill=ACCENT if i == active else WHITE,
-            stroke_width=6, stroke_fill=OUTLINE,
+            stroke_width=_px(6, size), stroke_fill=OUTLINE,
         )  # fmt: skip
     return image
 
 
-def blank() -> Image.Image:
-    return Image.new("RGBA", (OUT_W, OUT_H), (0, 0, 0, 0))
+def blank(size: tuple[int, int] = SIZE) -> Image.Image:
+    return Image.new("RGBA", size, (0, 0, 0, 0))
 
 
-def title(text: str) -> Image.Image:
+def title(text: str, size: tuple[int, int] = SIZE) -> Image.Image:
     """The clip's title near the top, on a soft dark band."""
-    image = blank()
+    width = size[0]
+    margin, px = _px(MARGIN, size), (lambda n: _px(n, size))
+    image = blank(size)
     draw = ImageDraw.Draw(image)
-    f = font(SANS, 62, 700)
+    f = font(SANS, px(62), 700)
     words = text.split()
-    lines = _wrap(draw, words, f, OUT_W - 2 * MARGIN - 60)
-    line_h = 78
-    height = len(lines) * line_h + 50
-    top = 170
+    lines = _wrap(draw, words, f, width - 2 * margin - px(60))
+    line_h = px(78)
+    height = len(lines) * line_h + px(50)
+    top = px(170)
     band = Image.new("RGBA", image.size, (0, 0, 0, 0))
     ImageDraw.Draw(band).rounded_rectangle(
-        (MARGIN, top, OUT_W - MARGIN, top + height), radius=28, fill=(10, 12, 16, 165)
+        (margin, top, width - margin, top + height), radius=px(28), fill=(10, 12, 16, 165)
     )
     image = Image.alpha_composite(image, band)
     draw = ImageDraw.Draw(image)
     for n, line in enumerate(lines):
         text_line = " ".join(words[i] for i in line)
         w = draw.textlength(text_line, font=f)
-        draw.text(((OUT_W - w) / 2, top + 25 + n * line_h), text_line, font=f, fill=WHITE)
+        draw.text(((width - w) / 2, top + px(25) + n * line_h), text_line, font=f, fill=WHITE)
     return image
 
 
-def end_card(line1: str, line2: str) -> Image.Image:
+def end_card(line1: str, line2: str, size: tuple[int, int] = SIZE) -> Image.Image:
     """The closing card: a heading in Fraunces and the church or channel below it."""
-    image = Image.new("RGBA", (OUT_W, OUT_H), CARD_BG)
+    width, height = size
+    margin, px = _px(MARGIN, size), (lambda n: _px(n, size))
+    image = Image.new("RGBA", size, CARD_BG)
     draw = ImageDraw.Draw(image)
-    head = font(SERIF, 96, 600)
+    head = font(SERIF, px(96), 600)
     words = line1.split()
-    lines = _wrap(draw, words, head, OUT_W - 2 * MARGIN)
-    y = OUT_H // 2 - (len(lines) * 115) // 2 - (60 if line2 else 0)
+    lines = _wrap(draw, words, head, width - 2 * margin)
+    y = height // 2 - (len(lines) * px(115)) // 2 - (px(60) if line2 else 0)
     for line in lines:
         text = " ".join(words[i] for i in line)
-        draw.text(((OUT_W - draw.textlength(text, font=head)) / 2, y), text, font=head, fill=WHITE)
-        y += 115
-    draw.rounded_rectangle((OUT_W / 2 - 60, y + 20, OUT_W / 2 + 60, y + 28), radius=4, fill=ACCENT)
+        draw.text(((width - draw.textlength(text, font=head)) / 2, y), text, font=head, fill=WHITE)
+        y += px(115)
+    draw.rounded_rectangle(
+        (width / 2 - px(60), y + px(20), width / 2 + px(60), y + px(28)), radius=px(4), fill=ACCENT
+    )
     if line2:
-        sub = font(SANS, 52, 600)
+        sub = font(SANS, px(52), 600)
         sub_words = line2.split()
-        for line in _wrap(draw, sub_words, sub, OUT_W - 2 * MARGIN):
+        for line in _wrap(draw, sub_words, sub, width - 2 * margin):
             text = " ".join(sub_words[i] for i in line)
-            y += 70
+            y += px(70)
             draw.text(
-                ((OUT_W - draw.textlength(text, font=sub)) / 2, y + 30), text, font=sub, fill=SUB
+                ((width - draw.textlength(text, font=sub)) / 2, y + px(30)),
+                text,
+                font=sub,
+                fill=SUB,
             )
     return image

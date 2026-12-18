@@ -1,7 +1,9 @@
-"""One ffmpeg run per vertical clip: crop to 9:16, overlay captions, title and end card."""
+"""One ffmpeg run per share-ready clip: cut the window from the frame, scale it to the
+shape's size, and overlay captions, title and end card."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -13,7 +15,7 @@ from churchclips.core.settings import VerticalSettings
 from churchclips.export.encoders import h264_args
 from churchclips.vertical import draw
 from churchclips.vertical.captions import CaptionWord, states
-from churchclips.vertical.framing import OUT_H, OUT_W, crop_for
+from churchclips.vertical.framing import Framing, out_size, window_for
 from churchclips.vertical.tracking import Track, sendcmd_script
 
 FPS = 30
@@ -28,11 +30,34 @@ class VerticalClip:
     source: Path
     start: float
     end: float
-    crop_center: float
+    framing: Framing
     words: list[CaptionWord]
     title: str
     track: Track | None = None
-    """When set, the window follows this path instead of holding at crop_center."""
+    """When set, the window follows this path across, instead of holding at the framing's x."""
+    follow: bool = False
+    """Whether the window is to follow the speaker: the path itself is worked out from the
+    video, so this, not the path, is what a file is made from."""
+
+    @property
+    def size(self) -> tuple[int, int]:
+        return out_size(self.framing.shape)
+
+
+def fingerprint(clip: VerticalClip, settings: VerticalSettings) -> str:
+    """A short mark of everything that shapes the finished file, so the page can tell when a
+    file made earlier is out of date."""
+    made_from = {
+        "source": str(clip.source),
+        "times": [round(clip.start, 3), round(clip.end, 3)],
+        "framing": clip.framing.to_json(),
+        "words": [[w.text, round(w.start, 3), round(w.end, 3)] for w in clip.words],
+        "title": clip.title,
+        "follow": clip.follow,
+        "settings": settings.model_dump(mode="json"),
+    }
+    text = json.dumps(made_from, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 def probe_size(ffprobe: Path, video: Path) -> tuple[int, int]:
@@ -50,11 +75,13 @@ def probe_size(ffprobe: Path, video: Path) -> tuple[int, int]:
         raise VerticalError(f"Could not read the video size of {video.name}.") from None
 
 
-def caption_track(words: list[CaptionWord], seconds: float, folder: Path) -> Path:
+def caption_track(
+    words: list[CaptionWord], seconds: float, folder: Path, size: tuple[int, int] = draw.SIZE
+) -> Path:
     """The caption pictures as an ffconcat list: each picture with how long it shows,
     and a blank picture wherever nobody is speaking."""
     blank = folder / "blank.png"
-    draw.blank().save(blank)
+    draw.blank(size).save(blank)
     lines = ["ffconcat version 1.0"]
     t = 0.0
     last = blank
@@ -62,7 +89,7 @@ def caption_track(words: list[CaptionWord], seconds: float, folder: Path) -> Pat
         if state.start > t + 1e-3:
             lines += [f"file '{blank.name}'", f"duration {state.start - t:.3f}"]
         picture = folder / f"cap{n:04d}.png"
-        draw.caption(state.words, state.active).save(picture)
+        draw.caption(state.words, state.active, size).save(picture)
         lines += [f"file '{picture.name}'", f"duration {state.end - state.start:.3f}"]
         t, last = state.end, picture
     if seconds > t + 1e-3:
@@ -85,7 +112,11 @@ def build_command(
     seconds = clip.end - clip.start
     card = settings.end_card_seconds if settings.end_card else 0.0
     total = seconds + card
-    crop = crop_for(size[0], size[1], clip.track.at(0) if clip.track else clip.crop_center)
+    framing = clip.framing
+    if clip.track is not None:  # the window starts where the path starts
+        framing = Framing(framing.shape, framing.zoom, clip.track.at(0), framing.y)
+    crop = window_for(size[0], size[1], framing)
+    out_w, out_h = clip.size
     inputs = ["-ss", f"{clip.start:.3f}", "-t", f"{seconds:.3f}", "-i", str(clip.source)]
     moving = ""
     if clip.track is not None:
@@ -96,27 +127,27 @@ def build_command(
         moving = "sendcmd=f=follow.cmd,crop@follow="
     graph = [
         f"[0:v]{moving or 'crop='}{crop.filter().removeprefix('crop=')},"
-        f"scale={OUT_W}:{OUT_H}:flags=lanczos,fps={FPS},setsar=1"
+        f"scale={out_w}:{out_h}:flags=lanczos,fps={FPS},setsar=1"
         + (f",tpad=stop_mode=clone:stop_duration={card:.3f}" if card else "")
         + "[v0]"
     ]
     label, n = "v0", 1
     if settings.captions and clip.words:
-        track = caption_track(clip.words, seconds, folder)
+        track = caption_track(clip.words, seconds, folder, clip.size)
         inputs += ["-f", "concat", "-safe", "0", "-i", str(track)]
         graph.append(f"[{n}:v]format=rgba,fps={FPS}[cap]")
         graph.append(f"[{label}][cap]overlay=0:0:eof_action=pass[v{n}]")
         label, n = f"v{n}", n + 1
     if settings.title and clip.title.strip():
         picture = folder / "title.png"
-        draw.title(clip.title.strip()).save(picture)
+        draw.title(clip.title.strip(), clip.size).save(picture)
         inputs += ["-loop", "1", "-t", f"{total:.3f}", "-i", str(picture)]
         shown = min(settings.title_seconds, seconds)
         graph.append(f"[{label}][{n}:v]overlay=0:0:enable='lt(t,{shown:.3f})'[v{n}]")
         label, n = f"v{n}", n + 1
     if card:
         picture = folder / "end.png"
-        draw.end_card(settings.end_card_line1, settings.end_card_line2).save(picture)
+        draw.end_card(settings.end_card_line1, settings.end_card_line2, clip.size).save(picture)
         inputs += ["-loop", "1", "-t", f"{total:.3f}", "-i", str(picture)]
         graph.append(f"[{label}][{n}:v]overlay=0:0:enable='gte(t,{seconds:.3f})'[v{n}]")
         label, n = f"v{n}", n + 1
