@@ -152,7 +152,7 @@ h3 { font: 600 16px/1.3 var(--body); margin: 1rem 0 .4rem; }
 .badge.ok, .pill.ok { background: var(--okbg); color: var(--ok); }
 .badge.no, .pill.no { background: var(--nobg); color: var(--no); }
 .badge.warn, .pill.warn { background: var(--warnbg); color: var(--warn); }
-.badge.now, .pill.kind { background: var(--soft); color: var(--accent); }
+.badge.now, .pill.kind, .pill.yours { background: var(--soft); color: var(--accent); }
 .badge.copper { background: color-mix(in srgb, var(--copper) 16%, var(--card)); color: var(--t2); }
 
 /* ---- forms --------------------------------------------------------------------------------- */
@@ -290,6 +290,54 @@ table.list td:last-child { text-align: right; white-space: nowrap; }
   .job .bar.working span::after { animation: shimmer 1s ease-in-out infinite; }  /* one sweep per update */
 }
 @keyframes shimmer { to { transform: translateX(100%); } }
+
+/* Make your own clip: the transcript scrolls in its own box, one sentence to a line, with the
+   length, title and button under it. */
+.makerhead { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; margin-bottom: 8px; }
+.makerhint { margin: 0; }
+.makerhead button { flex: none; }
+.makerfind { display: flex; gap: 6px; align-items: center; margin-bottom: 12px; }
+.makerfind input { flex: 0 1 16rem; min-width: 0; padding: 4px 10px; }
+.makerfind span { white-space: nowrap; }
+.makerfind button { flex: none; }
+.makertext { max-height: min(60vh, 34rem); overflow-y: auto; padding: 10px 12px; background: var(--bg);
+             border: 1px solid var(--line); border-radius: 10px; }
+/* Beside the player, leave room for the bar with two problems in it. */
+@media (min-width: 1101px) { .makertext { max-height: max(12rem, min(60vh, 34rem, 100vh - 23rem)); } }
+.makerpara > div { padding: 0 8px; font-variant-numeric: tabular-nums; }
+.makerpara > p { margin: 0 0 14px; }
+.makerpara:last-child > p { margin: 0; }
+.sentence, .sentence:hover { border: 0; background: none; }
+.sentence { display: block; width: 100%; padding: 3px 8px; font: inherit; text-align: left; border-radius: 4px;
+            overflow-wrap: anywhere; transition: none; }
+.sentence:active { transform: none; }
+.sentence:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.sentence[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 24%, var(--card)); border-radius: 0; }
+/* the ends of the selection: a line above the first and below the last, so nothing moves */
+.sentence.first { box-shadow: inset 0 2px 0 var(--accent); }
+.sentence.last { box-shadow: inset 0 -2px 0 var(--accent); }
+.sentence.first.last { box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+.sentence.hit { text-decoration: underline dotted var(--accent) 2px; text-underline-offset: 3px; }
+.sentence.here { text-decoration-style: solid; }
+.sentence:focus-visible { outline: 3px solid var(--accent); outline-offset: -1px; }
+.makerbar { position: sticky; bottom: 0; z-index: 1; padding-top: 12px; background: var(--card); }
+.makerbar .notice { margin-bottom: 8px; padding: 10px 14px; }
+.makerbar .said:not(.ok, .no) { background: var(--soft); }
+#maker-check { margin-bottom: 8px; }
+#maker-check .row { margin-bottom: 8px; }
+#maker-make { margin: 0; }
+
+/* A request that failed, on any page (trouble.js) */
+#trouble { position: fixed; z-index: 40; left: 16px; right: 16px; bottom: 16px; display: grid; justify-items: center; pointer-events: none; }
+#trouble .notice { display: flex; gap: 14px; align-items: center; margin: 0; max-width: 40rem; pointer-events: auto;
+                   border: 1px solid color-mix(in srgb, var(--no) 40%, var(--line)); box-shadow: var(--shadow); }
+#trouble p { margin: 0; }
+#trouble button { flex: none; }
+
+/* Cold read of a clip a person made or nudged: set apart like the vertical section */
+.reread { margin-top: .8rem; border-top: 1px solid var(--line); padding-top: .6rem; }
+.candidate .reread p, .candidate .reread .scores, .candidate .reread .job { font-size: 14px; margin: .35rem 0; }
+.candidate .reread .actions { margin-top: .5rem; }
 
 /* Vertical clips */
 .vertical { margin-top: .8rem; border-top: 1px solid var(--line); padding-top: .6rem; }

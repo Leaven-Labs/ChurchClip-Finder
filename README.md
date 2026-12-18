@@ -206,18 +206,45 @@ question. A clip that raises something without the pastor's whole answer can't:
 press **Include the answer** (it says how long the clip will become), or nudge it. **Reset**
 takes a nudged clip back to how it was found.
 
+**Make your own clip.** Press **Make your own clip** on the review page to see the transcript.
+Click the first sentence, then the last (either way round). **Find** jumps to a word. The page
+shows how long the clip would be and any problem the checks find, in plain words, and **Play**
+lets you hear it before you save. Give it a title, or leave the title empty to use its first
+words, then press **Make this clip**. It goes to the top of your clips with a **Yours** label.
+The words and times come from the transcript, and the same checks apply as for the finder's
+clips, including the pastor's whole answer. Making a clip approves nothing: you still
+approve it. Making the same range again shows the clip you already have. **Remove** takes
+out a clip you made (a finder's clip can't be removed), with any captions you fixed on it.
+Your clips stay at the top until you approve or reject them, then sit after the finder's
+clips. They aren't shown when you look at a single run, and `churchclips export --run`
+leaves them out.
+
+**Get a cold read.** On a clip you made, or one whose start or end you nudged, **Get a cold
+read** has the model hear the clip as a first-time listener and say whether it stands on its
+own and fits the sermon. It is advice only: it never approves, rejects or changes the clip,
+and the finder's own scores stay as they were. A cold read waits its turn: it won't start
+while a search, an added sermon or another read is running. With Claude as the model, the
+clip's text, the sermon's main idea and the part around it are sent to Anthropic; the page
+says so beside the button. Video never leaves this computer.
+
+If a button or page fails, a short message appears at the bottom of the page. **Close**
+puts it away.
+
 Exports follow the sermon, not the run: the cut list and clips include every approved clip, in
 sermon order, in `data/exports/<sermon>-<id>/`. Each clip in the cut list says which run and
-model it came from. `churchclips export "path/to/sermon.mp4" --run 3` exports only that run's
-clips, into the older `-run3` folder.
+model it came from, and `made_by` says whether the finder or a person made it.
+`churchclips export "path/to/sermon.mp4" --run 3` exports only that run's clips, into the
+older `-run3` folder. The CSV opens correctly in Excel on Windows (it has a byte order mark).
 
 The page answers only on 127.0.0.1 and refuses requests made by other web sites.
 
 ## Learning the church's taste
 
 The finder can learn what your team picks from the approvals and rejections you
-make on the review page. **It's off unless you turn it on**, and your decisions
-never leave this computer. To turn it on, add this to `churchclips.toml`:
+make on the review page. **It's off unless you turn it on.** Your decisions are kept
+on this computer. If Claude finds your clips, up to 5 clips you approved, and 5 you
+rejected with your reasons, are sent to Anthropic as examples. To turn it on, add this to
+`churchclips.toml`:
 
 ```
 [finder]

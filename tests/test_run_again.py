@@ -457,3 +457,60 @@ def test_a_failed_job_shows_its_message_with_the_picker(
 def test_unknown_sermon_is_not_found(settings: Settings) -> None:
     upgrade_database(settings)
     assert client(settings).get("/sermons/99/run-again").status_code == 404
+
+
+LINE = (
+    "With Claude, up to 4 clips you approved and 2 you rejected on other sermons "
+    "are sent as examples too."
+)
+
+
+def learning_client(settings: Settings, learning: bool) -> TestClient:
+    from churchclips.core.settings import FinderSettings
+
+    finder = settings.finder.model_copy(
+        update={"learn_from_decisions": learning, "examples_approved": 4, "examples_rejected": 2}
+    )
+    assert isinstance(finder, FinderSettings)
+    return client(settings.model_copy(update={"finder": finder}))
+
+
+@pytest.mark.parametrize("learning", [True, False])
+def test_the_picker_says_examples_go_to_claude_only_with_learning_and_a_claude_choice(
+    settings: Settings, everything_ready: None, monkeypatch: pytest.MonkeyPatch, learning: bool
+) -> None:
+    sermon_id = seed(settings)
+    with_claude = learning_client(settings, learning).get(f"/sermons/{sermon_id}/run-again").text
+    assert (LINE in with_claude) == learning
+    monkeypatch.setattr(model_choices, "find_ant", lambda: None)
+    monkeypatch.setattr(model_choices, "claude_signed_in", lambda ant: None)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    without = learning_client(settings, learning).get(f"/sermons/{sermon_id}/run-again").text
+    assert "Anthropic" not in without and LINE not in without
+    assert 'name="choice"' in without  # the other models are still offered
+
+
+@pytest.mark.parametrize("learning", [True, False])
+def test_the_models_page_adds_the_examples_line_when_learning_is_on(
+    settings: Settings, everything_ready: None, learning: bool
+) -> None:
+    page = learning_client(settings, learning).get("/settings/models").text
+    assert (LINE in page) == learning
+    assert "Only the transcript's text is sent" in page  # the old line stays
+
+
+@pytest.mark.parametrize("learning", [True, False])
+def test_the_settings_and_sermon_pages_say_what_is_sent(
+    settings: Settings, everything_ready: None, learning: bool
+) -> None:
+    sent = "up to 4 clips you approved, and 2 you rejected with your reasons, are sent"
+    c = learning_client(
+        settings.model_copy(
+            update={"llm": settings.llm.model_copy(update={"provider": "anthropic"})}
+        ),
+        learning,
+    )
+    for url in ("/sermons", "/settings"):
+        page = c.get(url).text
+        assert "Your decisions are kept on this computer." in page
+        assert (sent in page) == learning

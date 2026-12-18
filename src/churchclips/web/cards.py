@@ -9,19 +9,24 @@ from typing import Any
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse
+from sqlalchemy import inspect
+from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Session
 
 from churchclips.builtin.catalog import load_catalog
 from churchclips.core.models import CandidateRow, Run
 from churchclips.finder.validators import OVERRIDABLE, Problem
+from churchclips.review.reread import can_reread, reread_of
 from churchclips.review.service import (
     REJECT_REASONS,
+    ClipGone,
     advice,
     length_with_answers,
     problems_now,
     sermon_map_of,
 )
 from churchclips.web.app import templates
+from churchclips.web.jobs import Job
 from churchclips.web.routes.common import approved_of_sermon, sentences_of_run, settings_of
 
 
@@ -108,6 +113,23 @@ class Reason:
 
 
 @dataclass
+class Reading:
+    """What the cold read section of a clip shows. Worked out from the clip row, the jobs and
+    the setting alone, so the section can be answered every second while a read runs."""
+
+    reread: dict[str, Any] | None
+    """The cold read made for the clip's current words, if there is one."""
+    job: Job | None
+    """The read being made, or the last one if it failed and the clip has no read now."""
+    claude: bool
+    """Settings use Claude, so text goes to Anthropic. From the setting only: cards are
+    drawn often, and a status check can take seconds."""
+    provider: str = ""
+    """The provider the section was drawn for. The button sends it back, so a read is not
+    started with another model than the notice beside it named."""
+
+
+@dataclass
 class Card:
     problems: list[Problem]
     blocked: bool  # a problem a person may not accept: a missing answer or a bad range
@@ -120,6 +142,8 @@ class Card:
     """What an approved-anyway clip accepted, in plain words where it can be."""
     answer_length: str | None
     """What Include the answer would make the clip, when it is offered."""
+    reading: Reading | None = None
+    """The cold read section; none for a clip that can't be read."""
 
 
 def _worth_showing(c: CandidateRow, p: Problem) -> bool:
@@ -130,6 +154,19 @@ def _worth_showing(c: CandidateRow, p: Problem) -> bool:
     if c.override:
         return False
     return not (c.status == "approved" and p.code in ("too_short", "too_long"))
+
+
+def reading_of(request: Request, c: CandidateRow, *, show_job: bool = True) -> Reading | None:
+    """The cold read section for a clip, or None when it can't be read. A job shows while it
+    runs, and after it failed until another starts or the clip's own read fits again."""
+    if not can_reread(c):
+        return None
+    shown = reread_of(c)
+    job = request.app.state.jobs.find("coldread", str(c.id)) if show_job else None
+    if job is not None and not (job.status == "running" or (job.status == "failed" and not shown)):
+        job = None
+    provider = settings_of(request).llm.provider
+    return Reading(shown, job, provider == "anthropic", provider)
 
 
 def cards_for(
@@ -176,6 +213,7 @@ def cards_for(
                 notices=[r for r, p in zip(reasons, found, strict=True) if _worth_showing(c, p)],
                 accepted=[plain.get(o["message"], o["message"]) for o in c.override or []],
                 answer_length=answer,
+                reading=reading_of(request, c),
             )
     return cards
 
@@ -189,7 +227,11 @@ def card_response(
 ) -> HTMLResponse:
     """The card, as the database has the clip now: another request may have changed it since
     it was loaded. ``decided`` is for decisions and nudges, which change the approved count."""
-    session.refresh(c)
+    (clip_id,) = inspect(c).identity  # c.id can need the row, which may be gone
+    try:
+        session.refresh(c)
+    except InvalidRequestError:  # no row to read again
+        raise ClipGone(clip_id) from None
     response = templates.TemplateResponse(
         request,
         "partials/candidate.html",

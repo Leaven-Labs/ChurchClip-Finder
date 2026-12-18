@@ -7,6 +7,7 @@
 <div class="card">
   <p>This sermon is transcribed, but no clips have been found yet{% if board.runs %} (the last try stopped){% endif %}.</p>
   {% include "partials/find_button.html" %}
+  <p class="small muted">Find clips first. Then you can also make your own.</p>
 </div>
 {% else %}
 <div class="review">
@@ -46,7 +47,17 @@
   </aside>
   <section{% if not board.only %} class="combined"{% endif %}>
     <p class="caps">Clips, best first</p>
-    {% for m in board.moments %}
+    {% if not board.only %}
+    <p><button id="clip-maker-open" hx-get="/sermons/{{ sermon.id }}/clip-maker" hx-target="#clip-maker" hx-sync="this:drop">Make your own clip</button></p>
+    <div id="clip-maker"></div>
+    {# The clips a person made and hasn't decided. A new one is put first in here. #}
+    <div id="own-clips">
+      {% for m in board.moments if m.lead.made_by == "person" and m.lead.status == "proposed" %}
+      <div class="moment">{% with c = m.lead %}{% include "partials/candidate.html" %}{% endwith %}</div>
+      {% endfor %}
+    </div><!-- /own-clips -->
+    {% endif %}
+    {% for m in board.moments if not (m.lead.made_by == "person" and m.lead.status == "proposed") %}
     <div class="moment">
       {% if m.found_again %}<p class="found"><span class="pill kind">Found again</span></p>
       {% elif m.found_in == 2 %}<p class="found"><span class="pill kind">Found twice</span></p>
@@ -90,4 +101,5 @@
 </div>
 {% endif %}
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', path='review.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='review.js') }}"></script>
+{% if board.run and not board.only %}<script src="{{ url_for('static', path='clipmaker.js') }}?v={{ app_version }}"></script>{% endif %}{% endblock %}

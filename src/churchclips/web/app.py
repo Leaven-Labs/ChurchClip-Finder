@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
@@ -14,6 +14,7 @@ from jinja2 import pass_context
 from churchclips import __version__
 from churchclips.core.database import make_engine, make_session_factory, upgrade_database
 from churchclips.core.settings import Settings, load_settings
+from churchclips.review.service import ClipGone
 from churchclips.segment import format_timecode
 from churchclips.web.jobs import Jobs, running_for, shown_progress
 
@@ -31,6 +32,15 @@ def _church_line(context) -> str:  # type: ignore[no-untyped-def]
     return settings.vertical.end_card_line2 if settings else ""
 
 
+@pass_context
+def _learning(context) -> dict[str, object]:  # type: ignore[no-untyped-def]
+    """What the pages say about learning from decisions, from the app's saved settings."""
+    from churchclips.web.routes.common import learning_of
+
+    return learning_of(context["request"].app.state.settings)
+
+
+templates.env.globals["learning_for"] = _learning
 templates.env.globals["app_version"] = __version__
 templates.env.globals["church_line"] = _church_line
 templates.env.globals["running_for"] = running_for
@@ -100,6 +110,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return PlainTextResponse("Cross-site request refused.", status_code=403)
         return await call_next(request)
 
+    @app.exception_handler(ClipGone)
+    def removed_meanwhile(request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse({"detail": "Candidate not found"}, status_code=404)
+
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok", "version": __version__}
@@ -124,7 +138,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         golden,
         media,
         model_setup,
+        own_clips,
         pages,
+        reread,
         settings_page,
         speech,
         vertical,
@@ -135,6 +151,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         pages,
         media,
         actions,
+        own_clips,
+        reread,
         export,
         golden,
         settings_page,

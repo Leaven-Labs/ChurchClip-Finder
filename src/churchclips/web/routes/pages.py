@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 
 from churchclips.core.models import Run, Sermon
-from churchclips.export.render import BROWSER_CODECS, probe_codec
+from churchclips.export.render import probe_codec
 from churchclips.ingest import AudioError, find_ffmpeg
 from churchclips.review.board import approved_clips, build_board
 from churchclips.review.service import REJECT_REASONS, sermon_map_of
@@ -22,6 +22,8 @@ from churchclips.web.model_status import status as model_status
 from churchclips.web.routes.common import (
     approved_of_sermon,
     ffprobe_path,
+    has_player,
+    learning_of,
     not_found,
     session_for,
     settings_of,
@@ -51,7 +53,7 @@ def sermons(request: Request) -> HTMLResponse:
             "sermons.html",
             {
                 "rows": rows,
-                "learning": current.finder.learn_from_decisions,
+                "learning": learning_of(current),
                 "config_file": current.config_file,
             },
         )
@@ -83,11 +85,7 @@ def review(request: Request, sermon_id: int, run: str | None = None) -> HTMLResp
         codec = _codec(request, sermon)
         session.commit()
         video_exists = Path(sermon.source_path).is_file()
-        needs_proxy = (
-            video_exists
-            and codec not in BROWSER_CODECS
-            and not (sermon.proxy_path and Path(sermon.proxy_path).is_file())
-        )
+        needs_proxy = video_exists and not has_player(sermon)
         jobs = request.app.state.jobs
         shown = [c for m in board.moments for c in (m.lead, *m.others)]
         cards = cards_for(

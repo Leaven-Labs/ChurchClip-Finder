@@ -16,6 +16,7 @@ import numpy as np
 
 from churchclips.core.settings import PROMPT_NAMES, Settings
 from churchclips.finder.base import Candidate, candidate_from_sentences
+from churchclips.finder.clip_check import cold_read, consistency, main_point
 from churchclips.finder.cutpoints import cut_points
 from churchclips.finder.examples import Example, render_examples
 from churchclips.finder.prompts import PromptError, fill, load_prompt
@@ -283,7 +284,7 @@ class LLMFinder:
                 + w.weight_hook * c.hook
                 + w.weight_payoff * c.payoff
             )
-            point = _main_point(run.sermon_map, item.proposal)
+            point = main_point(run.sermon_map, item.proposal)
             group = f"point:{point.label}" if point else f"idea:{item.proposal.idea.lower()}"
             assert item.cut_start is not None and item.cut_end is not None
             rankable.append(Rankable(key, item.cut_start, item.cut_end, item.score, group))
@@ -374,58 +375,23 @@ class LLMFinder:
         failed: threading.Event,
     ) -> None:
         # The cold read sees only the clip's own text (CLAUDE.md rule 3).
-        item.cold_read = ask(
-            provider,
-            LLMRequest(
-                "coldread",
-                self.prompts["coldread"],
-                [f"<clip>\n{item.text}\n</clip>"],
-                {},
-                light=True,
-            ),
-            ColdRead,
-            usage,
-            raw=raw,
-        )
+        item.cold_read = cold_read(provider, self.prompts, item.text, usage, raw)
         if failed.is_set():  # another clip's check failed: the run is over
             return
-        point = _main_point(sermon_map, item.proposal)
-        point_text = (
-            f"{point.label}: " + " ".join(s.text for s in sentences[point.start : point.end + 1])
-            if point
-            else "(no main point covers this part of the sermon)"
-        )
-        item.consistency = ask(
+        item.consistency = consistency(
             provider,
-            LLMRequest(
-                "consistency",
-                self.prompts["consistency"],
-                [
-                    f"<gist>\n{item.cold_read.gist}\n</gist>",
-                    f"<big_idea>\n{sermon_map.big_idea}\n</big_idea>",
-                    f"<point>\n{point_text}\n</point>",
-                ],
-                {},
-                light=True,
-            ),
-            Consistency,
+            self.prompts,
+            item.cold_read.gist,
+            sermon_map,
+            item.proposal,
+            sentences,
             usage,
-            raw=raw,
+            raw,
         )
         if item.cold_read.misread_risk == "high":
             item.dropped = f"high misread risk: {item.cold_read.reason}"
         elif not item.consistency.consistent:
             item.dropped = f"inconsistent with the sermon: {item.consistency.reason}"
-
-
-def _main_point(sermon_map: SermonMap, p: Proposal):  # type: ignore[no-untyped-def]
-    """The map point that overlaps the candidate most, if any."""
-    best, best_overlap = None, 0
-    for point in sermon_map.points:
-        overlap = min(p.end, point.end) - max(p.start, point.start) + 1
-        if overlap > best_overlap:
-            best, best_overlap = point, overlap
-    return best
 
 
 def _load_audio(path: Path | None) -> np.ndarray | None:

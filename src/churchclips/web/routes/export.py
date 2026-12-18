@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 
 from churchclips.core.models import Sermon
-from churchclips.export.cutlist import slug, to_csv, to_json
+from churchclips.export.cutlist import CSV_ENCODING, slug, to_csv, to_json
 from churchclips.export.render import export_clips, export_dir, make_proxy
 from churchclips.ingest import find_ffmpeg
 from churchclips.review.service import runs_for
@@ -33,7 +33,7 @@ def _download(request: Request, sermon_id: int, kind: str) -> Response:
         body, media = (
             (to_json(sermon, clips), "application/json")
             if kind == "json"
-            else (to_csv(clips), "text/csv; charset=utf-8")
+            else (to_csv(clips).encode(CSV_ENCODING), "text/csv; charset=utf-8")
         )
         return Response(
             body,

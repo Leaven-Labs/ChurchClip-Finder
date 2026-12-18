@@ -1,0 +1,11 @@
+{# What the picked sentences would make. picked: the Selection, or problem: why there is none. #}
+{% if problem %}
+<p class="notice no">{{ problem }}</p>
+{% else %}
+<div class="row">
+  <span>{{ length }} · {% if picked.start == picked.end %}sentence {{ picked.start }}{% else %}sentences {{ picked.start }}–{{ picked.end }}{% endif %}</span>
+  {% if playable %}<button type="button" class="play" data-start="{{ picked.start_time }}" data-end="{{ picked.end_time }}" data-label="Your selection · {{ picked.start_time | tc }} – {{ picked.end_time | tc }}">▶ Play</button>{% endif %}
+</div>
+{% for text, technical in reasons %}<p class="notice no" title="{{ technical }}">{{ text }}</p>{% endfor %}
+{% if no_answer %}<p class="small muted">You can still make it, then use Include the answer.</p>{% endif %}
+{% endif %}

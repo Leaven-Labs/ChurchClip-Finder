@@ -10,6 +10,10 @@
 - **Run and model in the cut list:** the JSON and CSV now list, for each clip, the run and model it came from.
 - **Caption fixes stay with their own sentences:** if you nudge a clip after fixing its captions, your fixes are kept aside and come back when the clip has those sentences again.
 - **Easier to use:** the review page's left column scrolls, moments are numbered 1, 2, 3 down the list, and the page fits a phone.
+- **Make your own clip:** pick the first and last sentence in the transcript (Find jumps to a word), see the length and any problem, play it, give it a title, and make it. It shows first, marked **Yours**, until you decide, and **Remove** takes it out again. The same checks apply, and nothing is approved for you. It isn't in a single run's view or in `churchclips export --run`.
+- **Get a cold read:** on a clip you made or nudged, hear how a first-time listener takes it. It is advice only. With Claude as the model, the clip, the sermon's main idea and the part around it are sent to Anthropic.
+- **Who made it:** the cut list has a new `made_by` column, "finder" or "person".
+- **Say when something fails:** a short message at the bottom of the page, instead of nothing.
 
 ## 0.0.1
 
@@ -31,7 +35,7 @@ The first test release, for a few churches to try. Expect rough edges, and tell 
 - **Review:** play each clip, approve or reject it with a reason, and nudge its start or end by a sentence.
 - **Vertical clips (9:16):** captions a few words at a time with the spoken word lit, the clip's title, an end card, even volume, and framing that follows the speaker as they move.
 - **Export:** a cut list (JSON and CSV), the clips as MP4s, and the vertical versions.
-- **Learning your taste (optional):** the finder can learn from your approvals and rejections on other sermons. Your decisions stay on this computer.
+- **Learning your taste (optional):** the finder can learn from your approvals and rejections on other sermons. Your decisions are kept on this computer. If Claude finds your clips, up to 5 clips you approved, and 5 you rejected with your reasons, are sent to Anthropic as examples.
 - **Updates:** the app tells you when a new version is out (you can turn this off in Settings).
 
 The app never posts anything. A person chooses every clip.

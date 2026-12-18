@@ -6,6 +6,6 @@
     <button class="primary" hx-post="/sermons/{{ sermon.id }}/find" hx-target="#find-{{ sermon.id }}" hx-swap="innerHTML">Find clips</button>
     <span class="small muted">with {{ model_label }} · <a href="/settings/models">change</a></span>
   </p>
-  {% if model_provider == "anthropic" %}<p class="small muted">Claude reads the transcript's text at Anthropic. The video stays here.</p>{% endif %}
+  {% if model_provider == "anthropic" %}<p class="small muted">Claude reads the transcript's text at Anthropic. The video stays here. {% include "partials/learning_also.html" %}</p>{% endif %}
   {% endif %}
 </div>

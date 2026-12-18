@@ -49,6 +49,8 @@
     <span class="in-browser muted">Here, use Add a sermon and the file's path.</span>
   </div>
 </div>
+<div id="trouble" role="status"></div>
+<script src="{{ url_for('static', path='trouble.js') }}?v={{ app_version }}"></script>
 <script src="{{ url_for('static', path='drop.js') }}?v={{ app_version }}"></script>
 {% block scripts %}{% endblock %}
 </body>

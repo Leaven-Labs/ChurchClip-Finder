@@ -29,6 +29,7 @@ FIELDS = [
     "file",
     "run",
     "model",
+    "made_by",
 ]
 
 
@@ -64,7 +65,8 @@ def rows(clips: Sequence[CandidateRow]) -> list[dict[str, Any]]:
                 "text": c.text,
                 "file": clip_filename(n, c),
                 "run": c.run_id,
-                "model": c.run.model,
+                "model": "" if c.made_by == "person" else c.run.model,
+                "made_by": c.made_by,
             }
         )
     return out
@@ -76,6 +78,11 @@ def to_json(sermon: Sermon, clips: Sequence[CandidateRow]) -> str:
         indent=1,
         ensure_ascii=False,
     )
+
+
+CSV_ENCODING = "utf-8-sig"
+"""The cut list's file encoding: the byte order mark lets Excel on Windows show "…" and
+accents correctly. Nothing in the app reads the file back."""
 
 
 def to_csv(clips: Sequence[CandidateRow]) -> str:

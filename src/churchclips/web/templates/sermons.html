@@ -3,8 +3,8 @@
 <div class="pagehead"><h1>Sermons</h1><a class="button primary" href="/">Add a sermon</a></div>
 <div class="card">
   <div class="row">
-    <div class="grow"><b>Learning from your decisions: {{ "on" if learning else "off" }}</b>
-    <div class="muted small">{% if learning %}New runs show the finder up to 5 clips you approved and 5 you rejected, with your reasons, from <em>other</em> sermons, as examples of what you pick.{% else %}The finder doesn't use your approvals and rejections. Turn it on in Settings to let it learn what you pick.{% endif %} Your decisions stay on this computer.</div></div>
+    <div class="grow"><b>Learning from your decisions: {{ "on" if learning.on else "off" }}</b>
+    <div class="muted small">{% if learning.on %}New runs show the finder up to {{ learning.approved }} clips you approved, and {{ learning.rejected }} you rejected with your reasons, from <em>other</em> sermons, as examples of what you pick.{% else %}The finder doesn't use your approvals and rejections. Turn it on in Settings to let it learn what you pick.{% endif %} {% include "partials/learning_notice.html" %}</div></div>
     <a class="button" href="/settings">Settings</a>
   </div>
 </div>

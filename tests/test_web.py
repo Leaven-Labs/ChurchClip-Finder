@@ -123,6 +123,20 @@ def test_empty_sermon_list_explains_how_to_start(settings: Settings) -> None:
     assert "/static/htmx.min.js" in page.text and "/static/app.css" in page.text
 
 
+def test_every_page_can_say_that_a_request_failed(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    c = client(settings)
+    for address in ("/", "/sermons", f"/sermons/{sermon_id}", "/settings", "/whats-new"):
+        page = c.get(address).text
+        assert page.count('<div id="trouble" role="status"></div>') == 1
+        assert "/static/trouble.js" in page
+    script = c.get("/static/trouble.js").text
+    assert "That clip was removed. Reload the page to see your clips as they are now." in script
+    assert "That didn't work. Try again, or reload the page." in script
+    assert "The app isn't answering. Check that it's still open." in script
+    assert "innerHTML" not in script
+
+
 def test_static_theme_and_fonts(settings: Settings) -> None:
     c = client(settings)
     css = c.get("/static/app.css").text
@@ -686,6 +700,35 @@ def test_a_first_search_says_when_claude_will_read_the_text(
     assert (said in page) == (provider == "anthropic")
 
 
+@pytest.mark.parametrize(("provider", "learning"), [
+    ("anthropic", True), ("anthropic", False), ("builtin", True), ("builtin", False),
+])  # fmt: skip
+def test_the_first_search_adds_the_examples_line_only_when_they_will_be_sent(
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    provider: str,
+    learning: bool,
+) -> None:
+    monkeypatch.setattr("churchclips.web.model_status.find_ant", lambda: None)
+    sermon_id, run_id = seed(settings, tmp_path)
+    set_run(settings, run_id, status="failed")
+    chosen = settings_from_dict(
+        {
+            "paths": {"data_dir": "data"},
+            "llm": {"provider": provider},
+            "finder": {"learn_from_decisions": learning},
+        },
+        base_dir=tmp_path,
+    )
+    page = client(chosen).get(f"/sermons/{sermon_id}").text
+    line = (
+        "With Claude, up to 5 clips you approved and 5 you rejected on other sermons "
+        "are sent as examples too."
+    )
+    assert (line in page) == (provider == "anthropic" and learning)
+
+
 # --- export --------------------------------------------------------------------------------
 
 
@@ -729,10 +772,11 @@ def test_cut_list_json_and_csv(settings: Settings, tmp_path: Path) -> None:
     assert first["text"].startswith("Have you ever met a lighthouse keeper?")
     sheet = c.get(f"/sermons/{sermon_id}/clips.csv")
     assert "synthetic-sermon-clips.csv" in sheet.headers["content-disposition"]
-    rows = list(csv.DictReader(io.StringIO(sheet.text)))
+    assert sheet.content.startswith(b"\xef\xbb\xbf")  # Excel on Windows needs the mark
+    rows = list(csv.DictReader(io.StringIO(sheet.content.decode("utf-8-sig"))))
     assert [r["number"] for r in rows] == ["1", "2"]
     assert rows[1]["kind"] == "closing"
-    assert list(rows[0])[-2:] == ["run", "model"]
+    assert list(rows[0])[-3:] == ["run", "model", "made_by"]
 
 
 def test_cut_list_combines_runs(settings: Settings, tmp_path: Path) -> None:
@@ -747,7 +791,8 @@ def test_cut_list_combines_runs(settings: Settings, tmp_path: Path) -> None:
         (3, 56, first, "recorded-model"),
     ]
     assert clips[1]["file"] == "02-clip-20-24.mp4"
-    rows = list(csv.DictReader(io.StringIO(c.get(f"/sermons/{sermon_id}/clips.csv").text)))
+    sheet = c.get(f"/sermons/{sermon_id}/clips.csv").content.decode("utf-8-sig")
+    rows = list(csv.DictReader(io.StringIO(sheet)))
     assert [(r["number"], r["run"], r["model"]) for r in rows][1] == ("2", str(second), "second")
 
 
@@ -864,6 +909,9 @@ def test_cli_export_cut_list(settings: Settings, tmp_path: Path) -> None:
     result = runner.invoke(app, ["export", "ab" * 6, "--out", str(tmp_path / "cut")])
     assert result.exit_code == 0, result.output
     assert sorted(p.name for p in (tmp_path / "cut").iterdir()) == ["clips.csv", "clips.json"]
+    sheet = (tmp_path / "cut" / "clips.csv").read_bytes()
+    assert sheet.startswith(b"\xef\xbb\xbf")  # the exported file has the mark too
+    assert (tmp_path / "cut" / "clips.json").read_bytes()[:1] == b"{"  # JSON has none
 
 
 def test_cli_export_combines_runs_or_takes_one(settings: Settings, tmp_path: Path) -> None:

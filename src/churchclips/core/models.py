@@ -164,6 +164,9 @@ class CandidateRow(Base):
     """A candidate clip: a sentence range, with times and text from the transcript."""
 
     __tablename__ = "candidates"
+    # A removed clip's id is never given to a new one, so a card left open can't act on
+    # another clip. A migration that rebuilds this table must ask for this again.
+    __table_args__ = {"sqlite_autoincrement": True}  # noqa: RUF012
 
     id: Mapped[int] = mapped_column(primary_key=True)
     run_id: Mapped[int] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"))
@@ -196,6 +199,10 @@ class CandidateRow(Base):
     decision_reason: Mapped[str | None] = mapped_column(Text)
     edited_start_index: Mapped[int | None] = mapped_column(Integer)
     edited_end_index: Mapped[int | None] = mapped_column(Integer)
+    made_by: Mapped[str] = mapped_column(String(10), default="finder", server_default="finder")
+    """finder, or person for a clip a person made from a range of sentences."""
+    reread: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    """A cold read of the clip's own text, made when a person asks for one."""
     crop_x: Mapped[float | None] = mapped_column(Float)
     """Horizontal center of the 9:16 crop, 0 (left) to 1 (right)."""
     caption_words: Mapped[list[str] | None] = mapped_column(JSON)
