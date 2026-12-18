@@ -176,7 +176,7 @@ def build_command(
     graph.append("[0:a]" + (",".join(audio) or "anull") + "[a]")
     video = h264_args(ffmpeg, crf=20, bitrate="10M")
     if draft:
-        graph.append(f"[{label}]scale={DRAFT_WIDTH}:-2:flags=bilinear[small]")
+        graph.append(f"[{label}]scale={DRAFT_WIDTH}:-2:flags=bilinear,setsar=1[small]")
         label = "small"
         video = h264_args(ffmpeg, crf=28, bitrate="2M", fast=True)
     return [

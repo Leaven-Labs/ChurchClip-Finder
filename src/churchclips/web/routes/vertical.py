@@ -348,7 +348,7 @@ def _render_job(request: Request, candidate_ids: list[int], key: str) -> Job:
             job.result = done
             folder = Path(done[0]).parent if done else None
             job.message = (
-                f"{len(done)} vertical clip(s) in {folder}" if done else "Nothing to make."
+                f"{len(done)} share-ready clip(s) in {folder}" if done else "Nothing to make."
             )
 
     return request.app.state.jobs.start("vertical", key, work)

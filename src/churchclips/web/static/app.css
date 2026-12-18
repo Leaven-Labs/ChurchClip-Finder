@@ -85,7 +85,7 @@ p { margin: 0 0 .8rem; }
 main { padding: 34px 36px 48px; max-width: 84rem; width: 100%; }
 
 @media (max-width: 800px) {
-  .frame { grid-template-columns: 1fr; }
+  .frame { grid-template-columns: minmax(0, 1fr); }
   .side { position: static; height: auto; padding: 18px 12px 10px; border-right: 0; border-bottom: 1px solid var(--line); }
   .brand { margin-bottom: 12px; }
   .nav { flex-direction: row; flex-wrap: wrap; }
@@ -402,3 +402,12 @@ form.vframing .framing .window:active { cursor: grabbing; }
 .choice input { margin-top: .25rem; flex: none; }
 .choice span { min-width: 0; overflow-wrap: anywhere; }
 .choice small { display: block; }
+
+/* Paths and other long words wrap rather than make the page wider than a phone. */
+code, .job .notice, .notice { overflow-wrap: anywhere; }
+.looks { min-width: 0; display: flex; flex-wrap: wrap; gap: .6rem 1rem; border: 0; padding: 0; margin: .5rem 0; }
+.lookpick { display: grid; justify-items: start; gap: .2rem; }
+.lookpick img { width: 180px; max-width: 100%; height: auto; border-radius: 6px; }
+.vmore label.check { justify-content: flex-start; }
+input[type=file] { max-width: 100%; min-width: 0; }
+.row > * { min-width: 0; }

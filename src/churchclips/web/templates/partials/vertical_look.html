@@ -22,7 +22,7 @@
       <label>Behind the text <select name="behind">
         {% for value, name in [("outline", "Outline and shadow"), ("box", "Box"), ("soft-box", "Soft box"), ("none", "Nothing")] %}<option value="{{ value }}" {% if value == look.behind %}selected{% endif %}>{{ name }}</option>{% endfor %}
       </select></label>
-      <label>Spoken word <select name="highlight">
+      <label>How it stands out <select name="highlight">
         {% for value, name in [("color", "Colour"), ("pill", "Pill"), ("pop", "Pop"), ("none", "Not picked out")] %}<option value="{{ value }}" {% if value == look.highlight %}selected{% endif %}>{{ name }}</option>{% endfor %}
       </select></label>
       <label>Words at a time <select name="words">

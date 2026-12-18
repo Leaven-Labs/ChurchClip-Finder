@@ -225,3 +225,14 @@ def test_a_real_4_by_5_clip(tmp_path: Path) -> None:
     )  # fmt: skip
     video = next(s for s in probe["streams"] if s["codec_type"] == "video")
     assert (video["width"], video["height"]) == (1080, 1350)
+
+
+def test_a_draft_is_540_wide_with_square_pixels(tmp_path: Path) -> None:
+    clip = a_clip(tmp_path, Framing(shape="4:5"))
+    cmd = " ".join(
+        build_command(
+            Path("ffmpeg"), clip, (1920, 1080), VerticalSettings(), tmp_path, tmp_path / "d.mp4",
+            draft=True,
+        )
+    )  # fmt: skip
+    assert "scale=540:-2:flags=bilinear,setsar=1[small]" in cmd
