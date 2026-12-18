@@ -33,6 +33,7 @@
     {% if c.status == "proposed" %}
     {% if not card.blocked %}
     <form hx-post="/candidates/{{ c.id }}/decide" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML"{% if card.problems %} hx-confirm="Approve this clip anyway? {{ card.reasons | map(attribute='text') | join('; ') }}."{% endif %}>
+      <input type="hidden" name="shown_start" value="{{ first }}"><input type="hidden" name="shown_end" value="{{ last }}">
       {% if not card.problems %}
       <input type="hidden" name="action" value="approve">
       <button class="primary">Approve</button>
@@ -43,11 +44,12 @@
     </form>
     {% endif %}
     {% if card.blocked and card.problems | selectattr("code", "equalto", "unanswered_setup") | list %}
-    <form hx-post="/candidates/{{ c.id }}/include-answer" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML">
+    <form hx-post="/candidates/{{ c.id }}/include-answer" hx-vals='{"shown_start": {{ first }}, "shown_end": {{ last }}}' hx-target="#cand-{{ c.id }}" hx-swap="outerHTML">
       <button class="primary" title="Extend the clip to the end of the answer">Include the answer{% if card.answer_length %} (makes it {{ card.answer_length }}){% endif %}</button>
     </form>
     {% endif %}
     <form hx-post="/candidates/{{ c.id }}/decide" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML">
+      <input type="hidden" name="shown_start" value="{{ first }}"><input type="hidden" name="shown_end" value="{{ last }}">
       <input type="hidden" name="action" value="reject">
       <select name="reason" aria-label="Why reject">
         <option value="">Reject because…</option>
@@ -58,6 +60,7 @@
     </form>
     {% else %}
     <form hx-post="/candidates/{{ c.id }}/decide" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML">
+      <input type="hidden" name="shown_start" value="{{ first }}"><input type="hidden" name="shown_end" value="{{ last }}">
       <input type="hidden" name="action" value="undo"><button>Undo</button>
     </form>
     {% endif %}
@@ -68,7 +71,7 @@
     <span class="nudge">End
       {% for d, label in [(-1, "−1"), (1, "+1")] %}<button class="mini" hx-post="/candidates/{{ c.id }}/nudge" hx-vals='{"edge": "end", "delta": {{ d }}}' hx-target="#cand-{{ c.id }}" hx-swap="outerHTML" title="Move the end by one sentence">{{ label }}</button>{% endfor %}
     </span>
-    {% if edited %}<button class="mini" hx-post="/candidates/{{ c.id }}/reset" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML" title="Back to the clip as it was found">Reset</button>{% endif %}
+    {% if edited %}<button class="mini" hx-post="/candidates/{{ c.id }}/reset" hx-vals='{"shown_start": {{ first }}, "shown_end": {{ last }}}' hx-target="#cand-{{ c.id }}" hx-swap="outerHTML" title="Back to the clip as it was found">Reset</button>{% endif %}
     {% endif %}
     {% if c.made_by == "person" %}<button class="mini danger" hx-post="/candidates/{{ c.id }}/remove" hx-target="closest .moment" hx-swap="outerHTML" hx-confirm="Remove this clip? Any captions you fixed on it go too. Files you've made stay.">Remove</button>{% endif %}
   </div>

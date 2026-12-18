@@ -14,12 +14,12 @@ Clip = tuple[int, int, int | None, str]
 """Start sentence, end sentence, rank (None when not shown) and status."""
 
 
-def make_sermon(session: Session) -> Sermon:
+def make_sermon(session: Session, file_hash: str = "cd" * 32) -> Sermon:
     """A sermon with one transcript of the synthetic sentences."""
     sermon = Sermon(
         title="Synthetic sermon",
         source_path="sermon.mp4",
-        file_hash="cd" * 32,
+        file_hash=file_hash,
         file_size=1,
         duration_seconds=400.0,
         video_codec="h264",

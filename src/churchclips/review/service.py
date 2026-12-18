@@ -69,6 +69,17 @@ class ReviewError(ValueError):
         self.problems = problems or []
 
 
+OUTDATED = "This clip changed in another tab. Here it is now."
+
+
+def _same_as_shown(c: CandidateRow, shown: tuple[int, int] | None) -> None:
+    """Refuse a decision made on a card that no longer shows the clip's sentences: it would
+    act on a clip the person didn't see. Without ``shown`` (the range the card showed), the
+    decision is taken on the clip as it is."""
+    if shown is not None and tuple(shown) != current_range(c):
+        raise ReviewError(OUTDATED)
+
+
 def advice(found: list[Problem]) -> str:
     """What to do next about the problems that stopped an approval; nothing for a bad range."""
     codes = {p.code for p in found}
@@ -247,10 +258,15 @@ def length_with_answers(
 
 
 def include_answer(
-    session: Session, candidate_id: int, sentences: list[Sentence], clips: ClipSettings
+    session: Session,
+    candidate_id: int,
+    sentences: list[Sentence],
+    clips: ClipSettings,
+    shown: tuple[int, int] | None = None,
 ) -> CandidateRow:
     """Widen the clip to take in the whole answer to every setup it raises."""
     with editing(session, candidate_id) as c:
+        _same_as_shown(c, shown)
         sermon_map = sermon_map_of(c.run)
         _edited(c, *_range_with_answers(c, sentences, sermon_map))
         recheck(c, sentences, sermon_map, clips, c.run.sermon.audio_path)
@@ -258,11 +274,16 @@ def include_answer(
 
 
 def reset(
-    session: Session, candidate_id: int, sentences: list[Sentence], clips: ClipSettings
+    session: Session,
+    candidate_id: int,
+    sentences: list[Sentence],
+    clips: ClipSettings,
+    shown: tuple[int, int] | None = None,
 ) -> CandidateRow:
     """Back to the clip as it was found: the edited range goes, the checks run again, and an
     approved clip is proposed again. A clip nobody edited is left exactly as it is."""
     with editing(session, candidate_id) as c:
+        _same_as_shown(c, shown)
         if c.edited_start_index is None and c.edited_end_index is None:
             return c
         _edited(c, c.start_index, c.end_index)
@@ -279,8 +300,11 @@ def decide(
     *,
     sentences: list[Sentence],
     clips: ClipSettings,
+    shown: tuple[int, int] | None = None,
 ) -> CandidateRow:
     with editing(session, candidate_id) as c:
+        if action != "undo":
+            _same_as_shown(c, shown)
         if action in ("approve", "approve_anyway"):
             found = problems_now(c, sentences, clips)
             blocking = (
