@@ -14,6 +14,11 @@
 - **Get a cold read:** on a clip you made or nudged, hear how a first-time listener takes it. It is advice only. With Claude as the model, the clip, the sermon's main idea and the part around it are sent to Anthropic.
 - **Who made it:** the cut list has a new `made_by` column, "finder" or "person".
 - **Say when something fails:** a short message at the bottom of the page, instead of nothing.
+- **Share-ready clips in any shape:** 9:16, 4:5, 1:1 or 16:9. Drag the window or move it with the arrow keys, zoom in up to twice as close, and see a note when that will look soft.
+- **Caption looks:** Classic, as before, plus Bold, Clean, Boxed and Warm, each with its own font. Change the size, position, font, colours, what's behind the text, how the spoken word stands out, words at a time and ALL CAPS, for one clip or saved as your church's look. A note says when the text may be hard to read.
+- **Your church's look and fonts:** Settings has a Caption look card to choose the look every clip starts from, rename or remove saved looks, and add your own TTF or OTF font.
+- **See it before you make it:** a live preview drawn exactly like the finished clip, and **Play a draft** for a quick moving version. A made clip says when it has changed since.
+- **No mix-ups between tabs:** approving or changing a clip that changed in another tab is refused, and the card shows it as it is now.
 
 ## 0.0.1
 

@@ -230,12 +230,13 @@ When past decisions are used as examples (M5), never use examples from the sermo
 
 **Data model (starting point)**
 
-- `Sermon`: id, title, date, preacher, source path, file hash, duration
+- `Sermon`: id, title, date, preacher, source path, file hash, duration, last framing
 - `Transcript`: sermon, words (JSON: text, start, end, probability), model, created
 - `Sentence`: sermon, index, start, end, text, pause before, pause after
 - `Run`: sermon, provider, model, prompt versions, settings, tokens in/out, estimated cost, status, created
 - `SermonMap`: run, big idea, points, stories, setups, excluded (JSON)
-- `Candidate`: run, start/end index, start/end time, text, kind, idea, why, title, scores, flags, failed check (if any), rank, status (proposed / approved / rejected), decision reason, edited start/end, `made_by` (finder / person), `reread` (a person-requested cold read, kept with the range it was for). Ids are never reused after a clip is removed.
+- `Candidate`: run, start/end index, start/end time, text, kind, idea, why, title, scores, flags, failed check (if any), rank, status (proposed / approved / rejected), decision reason, edited start/end, `made_by` (finder / person), `reread` (a person-requested cold read, kept with the range it was for), framing, look (base and tweaks), made from (what its share-ready file was made from). Ids of clips, sermons and runs are never reused after one is removed.
+- `Look`: name, style (JSON). The church's saved looks.
 - Golden clips live in YAML and are loaded at eval time.
 
 ---
@@ -321,6 +322,13 @@ For churches without LM Studio: the app downloads and runs a local model itself.
 - Captions are the transcript's words; a person may correct a misheard word one for one.
 - Text is drawn with Pillow in the app's fonts and overlaid by ffmpeg, so any ffmpeg build works (many lack text filters).
 - **Following the preacher** (built): YuNet face detection (MIT, 230 KB, on the ONNX runtime Whisper already uses) twice a second, the face nearest to where he was, a dead zone, a speed limit and easing; ffmpeg moves the crop along the path. On by default, switchable per clip and in Settings.
+
+### Phase 2, part 2 — Look and framing (built)
+- **Shapes:** 9:16 (default), 4:5, 1:1 and 16:9, at 1080 on the short side. A clip's framing is its shape, zoom (1–2×) and where the window sits across and up and down; the window is the largest of that shape that fits, divided by the zoom. The sermon remembers the last framing for its next clip.
+- **Looks:** Classic (exactly what part 1 drew), Bold, Clean, Boxed and Warm, each with its own bundled OFL font. A clip keeps a base look and its own tweaks: size, position, font, text/spoken/edge colours, what is behind the text, how the spoken word stands out, words at a time, ALL CAPS. Every stored value is clamped or reset to a default when read. A contrast check warns when the text may be hard to read. A font that can't draw a clip's letters falls back to Instrument Sans, with a note.
+- **The church's looks:** saved looks, a default look in Settings, and the church's own TTF/OTF fonts (kept in the data folder, by content hash). Removing a look or font sends its clips back to the default, with a note.
+- **Preview and draft:** a still drawn by the render code itself, and a quick 540-wide draft. A made clip records what it was made from, so the page can say when it has changed since.
+- Decisions on a card that changed in another tab are refused, with the card as it is now.
 
 ### Later
 - Vertical 9:16 versions (cropping and following the preacher built): a blurred-background fill option for two-person moments.

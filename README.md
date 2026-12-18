@@ -7,7 +7,7 @@ See [ROADMAP.md](ROADMAP.md) for the plan and [CLAUDE.md](CLAUDE.md) for the wor
 ## The app (Mac and Windows)
 
 **ChurchClips Finder** runs everything in its own window, with no terminal: add this week's
-sermon (drag it onto the window), review the clips, make vertical versions, and choose the
+sermon (drag it onto the window), review the clips, make share-ready versions, and choose the
 model in Settings. Download it from the
 [Releases](https://github.com/Leaven-Labs/ChurchClip-Finder/releases) page:
 
@@ -266,29 +266,53 @@ This writes one report with both results side by side. (Under the hood,
 learning uses version 2 of the candidates prompt; `--prompt candidates=v2`
 tries it for a single run.)
 
-## Vertical clips
+## Share-ready clips
 
-For Shorts and Reels: open an approved clip's **Vertical clip (9:16)** section on
-the review page. With **Follow the speaker** on (the default), the window
-moves with them as they walk: the app finds their face twice a second and pans
-calmly, with a dead zone and a speed limit; a start, middle and end preview shows
-where it goes. Slide the window onto the speaker where the clip begins (the position is remembered
-for the next clip of that sermon), or switch following off to hold it still, check the title and the caption words, and
-press **Make vertical**, or **Make vertical clips** for all approved clips. Each
-is a 1080×1920 MP4 in the export folder's `vertical/`, with captions a few words
-at a time (the spoken word highlighted), the title at the top, an end card, and
-the volume evened out. Each of those can be turned off on the Settings page,
-where the end card's text is set too. Captions are the transcript's own words:
-you can fix a misheard word, one for one. From the command line:
-`uv run churchclips export "path/to/sermon.mp4" --vertical`. Nothing is posted
-anywhere.
+For Shorts, Reels and other posts: open an approved clip's **Share-ready clip** section on
+the review page.
+
+- **Shape:** 9:16 (the default), 4:5, 1:1 or 16:9.
+- **Framing:** drag the window over the video, or move it with the arrow keys (Shift for
+  bigger steps). **Zoom** goes in up to twice as close, and **Height** moves the window up
+  and down when zoomed. A note says when zooming in this far will look soft. **Reset
+  framing** goes back to the whole picture. The framing is remembered for the next clip of
+  that sermon.
+- **Follow the speaker** (on by default): the window moves with them as they walk. The app
+  finds their face twice a second and pans calmly, with a dead zone and a speed limit; a
+  start, middle and end preview shows where it goes.
+- **Look:** how the captions, title and end card are drawn. Classic is what earlier versions
+  made. Bold, Clean, Boxed and Warm each have their own font and colours. Under the look
+  you can change the size, the position, the font, the text, spoken-word and outline
+  colours, what sits behind the text (outline, a box, a soft box or nothing), how the
+  spoken word stands out (colour, a pill, a pop or not at all), how many words show at a
+  time, and ALL CAPS. A note says when the text may be hard to read. **Save as our look**
+  keeps it under a name for every clip.
+- **Preview:** the picture beside the controls is drawn by the same code as the finished
+  clip. **Play a draft** makes a quick, smaller moving version to check before making the
+  real one.
+
+Check the title and the caption words, then press **Make it**, or **Make share-ready clips**
+for all approved clips. Each is an MP4 in the export folder's `vertical/` (1080×1920 for 9:16,
+1080×1350, 1080×1080 or 1920×1080 for the others, whose file names end in `-4x5`, `-1x1` or
+`-16x9`), with captions a few words at a time, the title at the top, an end card, and the
+volume evened out. Each of those can be turned off on the Settings page, where the end
+card's text is set too. Once made, the section names the file, and says **Changed since
+you made it** if anything that goes into it changes. Captions are the transcript's own
+words: you can fix a misheard word, one for one. From the command line:
+`uv run churchclips export "path/to/sermon.mp4" --vertical`. Nothing is posted anywhere.
+
+**Your church's look.** The Settings page's **Caption look** card sets the look every clip
+starts from, and lists your saved looks, to rename or remove (clips that used a removed
+look go back to your default). **Your own font** adds a TTF or OTF file, up to 10 MB, for
+your looks; use only fonts your church has the right to use. The fonts that come with the
+app are listed in `THIRD_PARTY_LICENSES.md`.
 
 ## Settings
 
 The review app's **Settings** page (`churchclips serve`, then Settings) changes the
 everyday options: the shortest, target and longest clip length, whether the
-finder learns from your decisions, and the vertical clips' captions, title and
-end card. It saves them in `churchclips.toml` in the
+finder learns from your decisions, the share-ready clips' captions, title and
+end card, and their look. It saves them in `churchclips.toml` in the
 data folder (`~/Movies/ChurchClips/` on a Mac), which every command reads
 automatically, keeping anything else you've put in that file. A
 `churchclips.toml` in the folder you run a command from, `CHURCHCLIPS_CONFIG`,
