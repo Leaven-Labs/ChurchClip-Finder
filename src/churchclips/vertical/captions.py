@@ -8,6 +8,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from churchclips.vertical.looks import Look
 
 MAX_WORDS = 4
 MAX_CHARS = 22
@@ -69,13 +73,30 @@ def parse_correction(text: str) -> list[str]:
     return text.split()
 
 
-def chunks(words: Sequence[CaptionWord]) -> list[list[CaptionWord]]:
-    """Group words into short captions: at most 4 words or about 22 characters,
-    breaking at sentence ends, commas and pauses."""
+def chunks(words: Sequence[CaptionWord], look: Look | None = None) -> list[list[CaptionWord]]:
+    """Group words into short captions: at most 4 words (or the look's number) and about 22
+    characters (fewer for bigger text), breaking at sentence ends, commas and pauses. A look
+    other than Classic also never takes more than two lines at its font and size."""
+    from churchclips.vertical.looks import CLASSIC
+
+    max_words = look.words if look else MAX_WORDS
+    max_chars = MAX_CHARS * 100 / look.size if look else MAX_CHARS
+    measure = look is not None and look != CLASSIC
+
+    def too_big(group: list[CaptionWord]) -> bool:
+        if len(" ".join(x.text for x in group)) > max_chars:
+            return True
+        if not measure:
+            return False
+        from churchclips.vertical.draw import caption_lines
+
+        assert look is not None
+        return caption_lines(tuple(x.text for x in group), look=look) > 2
+
     out: list[list[CaptionWord]] = []
     current: list[CaptionWord] = []
     for i, w in enumerate(words):
-        if current and len(" ".join(x.text for x in [*current, w])) > MAX_CHARS:
+        if current and too_big([*current, w]):
             out.append(current)
             current = []
         current.append(w)
@@ -84,7 +105,7 @@ def chunks(words: Sequence[CaptionWord]) -> list[list[CaptionWord]]:
         ends = bare.endswith((".", "?", "!"))
         comma = bare.endswith((",", ";", ":"))
         pause = nxt is not None and nxt.start - w.end > PAUSE
-        if len(current) >= MAX_WORDS or ends or pause or (comma and len(current) >= 2):
+        if len(current) >= max_words or ends or pause or (comma and len(current) >= 2):
             out.append(current)
             current = []
     if current:
@@ -92,9 +113,11 @@ def chunks(words: Sequence[CaptionWord]) -> list[list[CaptionWord]]:
     return out
 
 
-def states(words: Sequence[CaptionWord], clip_seconds: float) -> list[CaptionState]:
+def states(
+    words: Sequence[CaptionWord], clip_seconds: float, look: Look | None = None
+) -> list[CaptionState]:
     """Every caption picture with its time span. Gaps between them show no caption."""
-    groups = chunks(words)
+    groups = chunks(words, look)
     out: list[CaptionState] = []
     for g, group in enumerate(groups):
         following = groups[g + 1][0].start if g + 1 < len(groups) else None

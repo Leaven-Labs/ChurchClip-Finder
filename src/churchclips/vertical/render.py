@@ -16,6 +16,7 @@ from churchclips.export.encoders import h264_args
 from churchclips.vertical import draw
 from churchclips.vertical.captions import CaptionWord, states
 from churchclips.vertical.framing import Framing, out_size, window_for
+from churchclips.vertical.looks import CLASSIC, Look
 from churchclips.vertical.tracking import Track, sendcmd_script
 
 FPS = 30
@@ -38,6 +39,9 @@ class VerticalClip:
     follow: bool = False
     """Whether the window is to follow the speaker: the path itself is worked out from the
     video, so this, not the path, is what a file is made from."""
+    look: Look = CLASSIC
+    """How captions, title and end card are drawn (already in the fallback font when the
+    chosen one can't show every letter)."""
 
     @property
     def size(self) -> tuple[int, int]:
@@ -54,6 +58,7 @@ def fingerprint(clip: VerticalClip, settings: VerticalSettings) -> str:
         "words": [[w.text, round(w.start, 3), round(w.end, 3)] for w in clip.words],
         "title": clip.title,
         "follow": clip.follow,
+        "look": clip.look.model_dump(mode="json"),
         "settings": settings.model_dump(mode="json"),
     }
     text = json.dumps(made_from, sort_keys=True, ensure_ascii=False)
@@ -76,7 +81,11 @@ def probe_size(ffprobe: Path, video: Path) -> tuple[int, int]:
 
 
 def caption_track(
-    words: list[CaptionWord], seconds: float, folder: Path, size: tuple[int, int] = draw.SIZE
+    words: list[CaptionWord],
+    seconds: float,
+    folder: Path,
+    size: tuple[int, int] = draw.SIZE,
+    look: Look = CLASSIC,
 ) -> Path:
     """The caption pictures as an ffconcat list: each picture with how long it shows,
     and a blank picture wherever nobody is speaking."""
@@ -85,11 +94,11 @@ def caption_track(
     lines = ["ffconcat version 1.0"]
     t = 0.0
     last = blank
-    for n, state in enumerate(states(words, seconds)):
+    for n, state in enumerate(states(words, seconds, look)):
         if state.start > t + 1e-3:
             lines += [f"file '{blank.name}'", f"duration {state.start - t:.3f}"]
         picture = folder / f"cap{n:04d}.png"
-        draw.caption(state.words, state.active, size).save(picture)
+        draw.caption(state.words, state.active, size, look).save(picture)
         lines += [f"file '{picture.name}'", f"duration {state.end - state.start:.3f}"]
         t, last = state.end, picture
     if seconds > t + 1e-3:
@@ -133,21 +142,23 @@ def build_command(
     ]
     label, n = "v0", 1
     if settings.captions and clip.words:
-        track = caption_track(clip.words, seconds, folder, clip.size)
+        track = caption_track(clip.words, seconds, folder, clip.size, clip.look)
         inputs += ["-f", "concat", "-safe", "0", "-i", str(track)]
         graph.append(f"[{n}:v]format=rgba,fps={FPS}[cap]")
         graph.append(f"[{label}][cap]overlay=0:0:eof_action=pass[v{n}]")
         label, n = f"v{n}", n + 1
     if settings.title and clip.title.strip():
         picture = folder / "title.png"
-        draw.title(clip.title.strip(), clip.size).save(picture)
+        draw.title(clip.title.strip(), clip.size, clip.look).save(picture)
         inputs += ["-loop", "1", "-t", f"{total:.3f}", "-i", str(picture)]
         shown = min(settings.title_seconds, seconds)
         graph.append(f"[{label}][{n}:v]overlay=0:0:enable='lt(t,{shown:.3f})'[v{n}]")
         label, n = f"v{n}", n + 1
     if card:
         picture = folder / "end.png"
-        draw.end_card(settings.end_card_line1, settings.end_card_line2, clip.size).save(picture)
+        draw.end_card(settings.end_card_line1, settings.end_card_line2, clip.size, clip.look).save(
+            picture
+        )
         inputs += ["-loop", "1", "-t", f"{total:.3f}", "-i", str(picture)]
         graph.append(f"[{label}][{n}:v]overlay=0:0:enable='gte(t,{seconds:.3f})'[v{n}]")
         label, n = f"v{n}", n + 1
