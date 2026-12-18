@@ -1,6 +1,8 @@
 # What's new
 
-## Unreleased
+## 0.0.2
+
+Make clips that look like your church: choose the shape, the framing and the caption look, and see each clip before you make it. You can also make a clip yourself from the transcript, and look again at clips that were left out.
 
 - **Run again:** a button by the run details lets you find clips again with any model that is ready, for that run only. Your earlier clips and decisions stay.
 - **One list of clips:** the review page now combines every run of a sermon. A moment that more than one run found is shown once ("Found twice"), with its other cuts folded under it, and a moment you rejected stays rejected. Show one run with the filter.
