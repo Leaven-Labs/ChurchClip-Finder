@@ -5,7 +5,7 @@
     <a class="button" href="/sermons/{{ sermon.id }}/clips.json">JSON</a>
     <a class="button" href="/sermons/{{ sermon.id }}/clips.csv">CSV</a>
     <button class="primary" hx-post="/sermons/{{ sermon.id }}/export" hx-target="#export-job" {% if not approved %}disabled{% endif %}>Make MP4s</button>
-    <button class="primary" hx-post="/sermons/{{ sermon.id }}/vertical" hx-target="#export-job" {% if not approved %}disabled{% endif %}>Make vertical clips</button>
+    <button class="primary" hx-post="/sermons/{{ sermon.id }}/vertical" hx-target="#export-job" {% if not approved %}disabled{% endif %}>Make share-ready clips</button>
   </div>
   <div id="export-job">{% with job = export_job %}{% include "partials/job.html" %}{% endwith %}</div>
 </div>

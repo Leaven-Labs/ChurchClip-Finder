@@ -27,7 +27,7 @@ from churchclips.review.service import (
 )
 from churchclips.web.app import templates
 from churchclips.web.jobs import Job
-from churchclips.web.routes.common import approved_of_sermon, sentences_of_run, settings_of
+from churchclips.web.routes.common import sentences_of_run, settings_of
 
 
 def clock_length(seconds: float) -> str:
@@ -173,8 +173,7 @@ def cards_for(
     request: Request, session: Session, candidates: Iterable[CandidateRow]
 ) -> dict[int, Card]:
     """A card for each candidate, by candidate id. Each run's sentences and sermon map are
-    loaded once, and approved clips get their place among the whole sermon's approved clips,
-    which is the file number the render job gives them."""
+    loaded once."""
     from churchclips.web.routes.vertical import vertical_context
 
     clips = settings_of(request).clips
@@ -182,17 +181,10 @@ def cards_for(
     for c in candidates:
         by_run.setdefault(c.run_id, []).append(c)
     cards: dict[int, Card] = {}
-    numbers_by_sermon: dict[int, dict[int, int]] = {}  # file numbers, once per sermon
     for group in by_run.values():
         run: Run = group[0].run
         sentences = sentences_of_run(session, run)
         sermon_map = sermon_map_of(run)
-        if run.sermon_id not in numbers_by_sermon:
-            clips_of_sermon = approved_of_sermon(session, run.sermon_id)[1]
-            numbers_by_sermon[run.sermon_id] = {
-                a.id: n for n, a in enumerate(clips_of_sermon, start=1)
-            }
-        numbers = numbers_by_sermon[run.sermon_id]
         for c in group:
             found = problems_now(c, sentences, clips, sermon_map)
             plain = {p.message: plain_reason(p) for p in found}
@@ -205,7 +197,7 @@ def cards_for(
                 problems=found,
                 blocked=any(p.code not in OVERRIDABLE for p in found),
                 vertical=(
-                    vertical_context(request, session, c, numbers.get(c.id))
+                    vertical_context(request, session, c)
                     if c.status == "approved" and c.start_time is not None
                     else None
                 ),

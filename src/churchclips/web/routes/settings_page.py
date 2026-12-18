@@ -9,6 +9,7 @@ from churchclips.core.config_file import settings_file, update_config
 from churchclips.core.settings import SettingsError
 from churchclips.web.app import templates
 from churchclips.web.routes.common import learning_of, settings_of
+from churchclips.web.routes.looks import looks_context
 
 router = APIRouter()
 
@@ -29,6 +30,7 @@ def _page(request: Request, message: str | None = None, error: str | None = None
             "path": settings_file(current),
             "message": message,
             "error": error,
+            **looks_context(request),
         },
     )
 

@@ -341,7 +341,7 @@ def test_approve_anyway_records_what_was_accepted(settings: Settings, tmp_path: 
     assert "Approve anyway" in refused and "Include the answer" not in refused
     assert candidate(settings, cid).status == "proposed"
 
-    form = re.search(r"<form[^>]*>(?=\s*<input[^>]*approve_anyway)", refused)
+    form = re.search(r"<form[^>]*>(?=(?:\s*<input[^>]*>)*?\s*<input[^>]*approve_anyway)", refused)
     assert form and "hx-confirm=" in form.group(0)
     assert re.search(r'hx-confirm="Approve this clip anyway\? Too long: ', form.group(0))
     card = c.post(f"/candidates/{cid}/decide", data={"action": "approve_anyway"}).text
@@ -1297,3 +1297,61 @@ def test_the_page_shows_run_times_in_local_time(settings: Settings, tmp_path: Pa
     expected = stamp.replace(tzinfo=UTC).astimezone()
     page = page_of(settings, sermon_id)
     assert f"{expected:%b} {expected.day}, {expected.year} at {expected:%H:%M}" in page
+
+
+# --- a card that is out of date ------------------------------------------------------------
+
+OUTDATED = "This clip changed in another tab. Here it is now."
+
+
+@pytest.mark.parametrize(
+    ("path", "form"),
+    [
+        ("decide", {"action": "approve"}),
+        ("decide", {"action": "approve_anyway"}),
+        ("decide", {"action": "reject", "reason": "weak_ending"}),
+        ("include-answer", {}),
+        ("reset", {}),
+    ],
+)
+def test_a_decision_on_an_outdated_card_is_refused(
+    settings: Settings, tmp_path: Path, path: str, form: dict[str, str]
+) -> None:
+    seed(settings, tmp_path)
+    c = client(settings)
+    cid = candidate_id(settings, 4, 9)
+    c.post(f"/candidates/{cid}/nudge", data={"edge": "end", "delta": -1})  # in another tab
+    before = candidate(settings, cid)
+    card = c.post(f"/candidates/{cid}/{path}", data={**form, "shown_start": 4, "shown_end": 9}).text
+    after = candidate(settings, cid)
+    assert OUTDATED in card
+    assert "sentences 4\u20138" in card  # the card as it is now
+    assert (after.status, after.edited_end_index) == (before.status, before.edited_end_index)
+
+
+def test_a_decision_on_a_current_card_or_without_the_range_still_works(
+    settings: Settings, tmp_path: Path
+) -> None:
+    seed(settings, tmp_path)
+    c = client(settings)
+    cid = candidate_id(settings, 4, 9)
+    shown = {"shown_start": 4, "shown_end": 9}
+    card = c.post(f"/candidates/{cid}/decide", data={"action": "approve", **shown}).text
+    assert OUTDATED not in card and candidate(settings, cid).status == "approved"
+    c.post(f"/candidates/{cid}/decide", data={"action": "undo"})
+    c.post(f"/candidates/{cid}/decide", data={"action": "approve"})
+    assert candidate(settings, cid).status == "approved"
+
+
+def test_every_decision_form_on_a_card_sends_the_range_it_shows(
+    settings: Settings, tmp_path: Path
+) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    page = client(settings).get(f"/sermons/{sermon_id}").text
+    for article in re.findall(
+        r'<article id="cand-\d+" class="card candidate.*?</article>', page, re.S
+    ):
+        for form in re.findall(r"<form[^>]*/decide.*?</form>", article, re.S):
+            assert 'name="shown_start"' in form and 'name="shown_end"' in form
+        for button in re.findall(r"<button[^>]*/(?:include-answer|reset)\"[^>]*>", article):
+            assert "shown_start" in button

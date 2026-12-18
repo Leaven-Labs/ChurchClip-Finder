@@ -38,8 +38,11 @@ def slug(text: str, limit: int = 40) -> str:
     return words[:limit].rstrip("-") or "clip"
 
 
-def clip_filename(number: int, c: CandidateRow) -> str:
-    return f"{number:02d}-{slug(c.title)}.mp4"
+def clip_filename(number: int, c: CandidateRow, shape: str = "9:16") -> str:
+    """The clip's file name. A share-ready clip in a shape other than 9:16 says its shape,
+    so one shape never overwrites another."""
+    suffix = "" if shape == "9:16" else "-" + shape.replace(":", "x")
+    return f"{number:02d}-{slug(c.title)}{suffix}.mp4"
 
 
 def rows(clips: Sequence[CandidateRow]) -> list[dict[str, Any]]:

@@ -23,7 +23,7 @@ from churchclips.vertical.captions import (
     clip_words,
     states,
 )
-from churchclips.vertical.framing import OUT_H, OUT_W, crop_for
+from churchclips.vertical.framing import OUT_H, OUT_W, Framing, window_for
 from churchclips.vertical.render import VerticalClip, build_command, render_vertical
 from churchclips.vertical.service import vertical_clip
 from churchclips.web.app import create_app
@@ -43,18 +43,22 @@ def steady(text: str, step: float = 0.4) -> list[CaptionWord]:
 # --- framing -----------------------------------------------------------------------------
 
 
+def crop_at(width: int, height: int, x: float):  # type: ignore[no-untyped-def]
+    return window_for(width, height, Framing.from_json({"x": x}))
+
+
 def test_crop_is_a_full_height_9_by_16_window() -> None:
-    c = crop_for(1920, 1080, 0.5)
+    c = crop_at(1920, 1080, 0.5)
     assert (c.width, c.height, c.x) == (608, 1080, 656)
     assert c.filter() == "crop=608:1080:656:0"
-    assert crop_for(1280, 720, 0.5).width % 2 == 0 and crop_for(1280, 720, 0.5).width in (404, 406)
+    assert crop_at(1280, 720, 0.5).width % 2 == 0 and crop_at(1280, 720, 0.5).width in (404, 406)
 
 
 def test_crop_stays_inside_the_frame() -> None:
-    assert crop_for(1920, 1080, 0.0).x == 0
-    assert crop_for(1920, 1080, 1.0).x == 1920 - 608
-    assert crop_for(1920, 1080, 7.0).x == 1920 - 608  # clamped
-    assert crop_for(1921, 1081, 0.3).x % 2 == 0
+    assert crop_at(1920, 1080, 0.0).x == 0
+    assert crop_at(1920, 1080, 1.0).x == 1920 - 608
+    assert crop_at(1920, 1080, 7.0).x == 1920 - 608  # clamped
+    assert crop_at(1921, 1081, 0.3).x % 2 == 0
 
 
 # --- captions ----------------------------------------------------------------------------
@@ -140,7 +144,9 @@ def test_title_and_end_card_pictures() -> None:
 
 
 def command(tmp_path: Path, settings: VerticalSettings) -> str:
-    clip = VerticalClip(tmp_path / "in.mp4", 10.0, 40.0, 0.5, steady("Grace comes first."), "Title")
+    clip = VerticalClip(
+        tmp_path / "in.mp4", 10.0, 40.0, Framing(), steady("Grace comes first."), "Title"
+    )
     return " ".join(
         build_command(Path("ffmpeg"), clip, (1920, 1080), settings, tmp_path, tmp_path / "o.mp4")
     )
@@ -181,7 +187,9 @@ def test_real_render_is_1080_by_1920_with_the_end_card(tmp_path: Path) -> None:
         ],
         check=True,
     )  # fmt: skip
-    clip = VerticalClip(source, 2.0, 6.0, 0.3, steady("Grace comes first. Amen."), "Test")
+    clip = VerticalClip(
+        source, 2.0, 6.0, Framing(x=0.3), steady("Grace comes first. Amen."), "Test"
+    )
     out = render_vertical(
         ffmpeg, ffprobe, clip, VerticalSettings(end_card_seconds=1.0), tmp_path / "v.mp4"
     )
@@ -240,9 +248,9 @@ def test_approved_clip_gets_the_vertical_section(settings: Settings, tmp_path: P
     words_for_seeded(settings)
     cid = candidate_id(settings, 4, 9)
     c = client(settings)
-    assert "Vertical clip (9:16)" not in c.get(f"/sermons/{sermon_id}").text
+    assert "Share-ready clip" not in c.get(f"/sermons/{sermon_id}").text
     card = c.post(f"/candidates/{cid}/decide", data={"action": "approve"}).text
-    assert "Vertical clip (9:16)" in card
+    assert "Share-ready clip" in card
     assert "Have you ever met a lighthouse keeper?" in card  # caption words box
     assert 'value="The lighthouse keeper"' in card  # title, editable
 
@@ -254,11 +262,12 @@ def test_crop_title_and_caption_fixes_are_saved(settings: Settings, tmp_path: Pa
     c = client(settings)
     c.post(f"/candidates/{cid}/decide", data={"action": "approve"})
     c.post(f"/candidates/{cid}/vertical", data={"crop_x": "0.42"})
-    assert candidate(settings, cid).crop_x == pytest.approx(0.42)
+    assert candidate(settings, cid).framing["x"] == pytest.approx(0.42)  # type: ignore[index]
     engine = make_engine(settings)
     try:
         with make_session_factory(engine)() as session:
-            assert session.get(Sermon, sermon_id).last_crop_x == pytest.approx(0.42)  # type: ignore[union-attr]
+            last = session.get(Sermon, sermon_id).last_framing  # type: ignore[union-attr]
+            assert last["x"] == pytest.approx(0.42)
     finally:
         engine.dispose()
 
@@ -306,7 +315,7 @@ def rendered_words(settings: Settings, cid: int) -> list[str]:
         with make_session_factory(engine)() as session:
             row = session.get(CandidateRow, cid)
             assert row is not None
-            return [w.text for w in vertical_clip(session, row).words]
+            return [w.text for w in vertical_clip(session, row, settings).words]
     finally:
         engine.dispose()
 
@@ -376,7 +385,7 @@ def test_saving_a_title_or_framing_keeps_set_aside_fixes(
     assert KEPT in html.unescape(card)
     c.post(f"/candidates/{cid}/vertical", data={"crop_x": "0.4"})
     row = candidate(settings, cid)
-    assert (row.title_override, row.crop_x) == ("A new title", 0.4)
+    assert (row.title_override, row.framing["x"]) == ("A new title", 0.4)  # type: ignore[index]
     assert (row.caption_words, row.caption_range) == (fixed, [4, 9])
 
 
@@ -451,7 +460,7 @@ def test_vertical_render_job(
     time.sleep(0.1)
     assert len(made) == 2
     clip = made[1]
-    assert clip.title == "The lighthouse keeper" and clip.crop_center == 0.5
+    assert clip.title == "The lighthouse keeper" and clip.framing == Framing()
     assert clip.words[0].text == "Have" and clip.words[0].start == pytest.approx(0.25)
     out = settings.paths.data_dir / "exports" / f"synthetic-sermon-{sermon_id}" / "vertical"
     # the other run's clip is first in the sermon, so this one is number 2, as in the cut list
@@ -460,6 +469,15 @@ def test_vertical_render_job(
     assert [x["file"] for x in cut_list][1] == "02-the-lighthouse-keeper.mp4"
     card = c.post(f"/candidates/{cid}/vertical", data={"title": "The lighthouse keeper"}).text
     assert "Made:" in card and "02-the-lighthouse-keeper.mp4" in card
+    assert "Changed since you made it" not in card
+    row = candidate(settings, cid)
+    assert row.made_from["file"] == "02-the-lighthouse-keeper.mp4"  # type: ignore[index]
+
+    # A change after it was made: the card still names the file, and says it is out of date.
+    card = c.post(f"/candidates/{cid}/vertical", data={"crop_x": "0.2"}).text
+    assert "02-the-lighthouse-keeper.mp4" in card and "Changed since you made it" in card
+    card = c.post(f"/candidates/{cid}/vertical", data={"title": "Another title"}).text
+    assert "Changed since you made it" in card
 
 
 def test_settings_page_has_the_vertical_switches(settings: Settings) -> None:
@@ -595,3 +613,15 @@ def test_a_clip_removed_while_its_path_is_worked_out_doesnt_stop_the_job(
     monkeypatch.setattr(vertical, "vertical_clip", tracking)
     made, job = run_job(web, ids, monkeypatch)
     assert len(made) == 2 and len(job.result) == 2
+
+
+def test_a_soft_picture_is_pointed_out(settings: Settings, tmp_path: Path) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    words_for_seeded(settings)
+    cid = candidate_id(settings, 4, 9)
+    c = client(settings)
+    card = c.post(f"/candidates/{cid}/decide", data={"action": "approve"}).text
+    assert "look soft" not in card  # 1.8 times from a 1080p video: fine
+    set_row(settings, cid, framing={"shape": "9:16", "zoom": 2.0, "x": 0.5, "y": 0.5})
+    page = c.get(f"/sermons/{sermon_id}").text
+    assert "This will look soft: the picture is enlarged 3.6×." in page  # noqa: RUF001

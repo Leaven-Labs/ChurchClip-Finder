@@ -7,6 +7,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from churchclips.core.models import CandidateRow, Transcript
+from churchclips.core.settings import Settings
 from churchclips.review.service import current_range
 from churchclips.vertical.captions import (
     CaptionWord,
@@ -14,7 +15,8 @@ from churchclips.vertical.captions import (
     clip_words,
     parse_correction,
 )
-from churchclips.vertical.framing import window_fraction
+from churchclips.vertical.framing import Framing, window_fraction
+from churchclips.vertical.looks import Look, look_for_words, look_of
 from churchclips.vertical.render import VerticalClip, VerticalError, probe_size
 from churchclips.vertical.tracking import Track, TrackingError, track
 
@@ -63,11 +65,32 @@ def save_captions(session: Session, c: CandidateRow, text: str) -> None:
     c.caption_words, c.caption_range = words, list(current_range(c))
 
 
-def default_crop(c: CandidateRow) -> float:
+def framing_of(c: CandidateRow) -> Framing:
+    """The clip's framing; else the one last chosen for its sermon; else the default.
+    Clips and sermons framed before framing had a shape and zoom kept only how far across the
+    window was (``crop_x``), which still counts."""
+    if c.framing:
+        return Framing.from_json(c.framing)
     if c.crop_x is not None:
-        return c.crop_x
-    last = c.run.sermon.last_crop_x
-    return last if last is not None else 0.5
+        return Framing(x=min(1.0, max(0.0, c.crop_x)))
+    sermon = c.run.sermon
+    if sermon.last_framing:
+        return Framing.from_json(sermon.last_framing)
+    if sermon.last_crop_x is not None:
+        return Framing(x=min(1.0, max(0.0, sermon.last_crop_x)))
+    return Framing()
+
+
+def track_key(c: CandidateRow, window: float) -> list[float]:
+    """What a computed path was worked out for: the clip's times, where the window started,
+    and how wide it was."""
+    assert c.start_time is not None and c.end_time is not None
+    return [
+        round(c.start_time, 3),
+        round(c.end_time, 3),
+        round(framing_of(c).x, 3),
+        round(window, 4),
+    ]
 
 
 def follows(c: CandidateRow, default: bool) -> bool:
@@ -80,24 +103,46 @@ def track_for(c: CandidateRow, ffmpeg: Path, ffprobe: Path) -> Track | None:
     face is found too rarely to follow."""
     if c.start_time is None or c.end_time is None:
         return None
-    key = [round(c.start_time, 3), round(c.end_time, 3), round(default_crop(c), 3)]
+    source = Path(c.run.sermon.source_path)
+    try:
+        window = window_fraction(*probe_size(ffprobe, source), framing_of(c))
+    except (VerticalError, OSError):
+        return None
+    if window >= 1.0:  # the window is as wide as the video: there is nowhere to move it
+        return None
+    key = track_key(c, window)
     if c.track and c.track.get("key") == key:
         tr = Track.from_json(c.track)
     else:
-        source = Path(c.run.sermon.source_path)
+        start = framing_of(c).x
         try:
-            window = window_fraction(*probe_size(ffprobe, source))
-            tr = track(ffmpeg, source, c.start_time, c.end_time, default_crop(c), window)
+            tr = track(ffmpeg, source, c.start_time, c.end_time, start, window)
         except (TrackingError, VerticalError, OSError):
             return None  # the clip is still made, with the window held still
         c.track = {**tr.to_json(), "key": key}
     return tr if tr.found >= MIN_FOUND else None
 
 
+def clip_look(
+    session: Session, c: CandidateRow, settings: Settings, words: list[CaptionWord]
+) -> tuple[Look, list[str]]:
+    """The look the clip is drawn in, and notes for the page: a look it relied on was
+    removed, or its font can't show every letter of its words, title and end card."""
+    look, note = look_of(c, settings, session)
+    notes = [note] if note else []
+    title = c.title_override if c.title_override is not None else c.title
+    end = settings.vertical
+    texts = [w.text for w in words] + [title, end.end_card_line1, end.end_card_line2]
+    look, font_note = look_for_words(look, texts)
+    if font_note:
+        notes.append(font_note)
+    return look, notes
+
+
 def vertical_clip(
     session: Session,
     c: CandidateRow,
-    follow_default: bool = False,
+    settings: Settings,
     ffmpeg: Path | None = None,
     ffprobe: Path | None = None,
 ) -> VerticalClip:
@@ -106,16 +151,20 @@ def vertical_clip(
     source = Path(c.run.sermon.source_path)
     if not source.is_file():
         raise VerticalError(f"The original video is no longer at {source}.")
+    words = caption_words(session, c)
+    follow_default = settings.vertical.follow_preacher
     return VerticalClip(
         source=source,
         start=c.start_time,
         end=c.end_time,
-        crop_center=default_crop(c),
-        words=caption_words(session, c),
+        framing=framing_of(c),
+        words=words,
         title=c.title_override if c.title_override is not None else c.title,
         track=(
             track_for(c, ffmpeg, ffprobe)
             if ffmpeg and ffprobe and follows(c, follow_default)
             else None
         ),
+        follow=follows(c, follow_default),
+        look=clip_look(session, c, settings, words)[0],
     )

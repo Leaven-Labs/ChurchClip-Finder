@@ -69,6 +69,10 @@ extend-exclude = ["src/churchclips/web/static"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "PTH", "RUF"]
 
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI reads uploaded files from function signatures, as it does form fields.
+extend-immutable-calls = ["fastapi.File"]
+
 [tool.ruff.lint.per-file-ignores]
 # Typer reads option defaults from function signatures.
 "src/churchclips/cli.py" = ["B008"]

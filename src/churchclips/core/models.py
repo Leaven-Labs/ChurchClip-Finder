@@ -19,6 +19,9 @@ class Sermon(Base):
     """One sermon video, identified by the SHA-256 of its bytes."""
 
     __tablename__ = "sermons"
+    # A removed sermon's id is never given to a new one, so a page left open can't act on a
+    # newer sermon. A migration that rebuilds this table must ask for this again.
+    __table_args__ = {"sqlite_autoincrement": True}  # noqa: RUF012
 
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(300))
@@ -30,9 +33,12 @@ class Sermon(Base):
     video_codec: Mapped[str | None] = mapped_column(String(50))
     """Read with ffprobe the first time the review page opens."""
     proxy_path: Mapped[str | None] = mapped_column(Text)
-    last_crop_x: Mapped[float | None] = mapped_column(Float)
-    """Where the 9:16 crop was last placed for this sermon (0 = left, 1 = right)."""
     """A 720p H.264 copy for browsers, made only when the original won't play in one."""
+    last_crop_x: Mapped[float | None] = mapped_column(Float)
+    """Where the 9:16 crop was last placed for this sermon (0 = left, 1 = right). Read only
+    when ``last_framing`` is empty, for sermons framed before framing had a shape and zoom."""
+    last_framing: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    """The framing last chosen for a clip of this sermon; a new clip starts from it."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     transcripts: Mapped[list[Transcript]] = relationship(
@@ -111,6 +117,8 @@ class Run(Base):
     """One run of the LLM finder on one transcript. A failed run keeps only this row."""
 
     __tablename__ = "runs"
+    # Never reused, as for sermons and clips. A migration that rebuilds it must ask again.
+    __table_args__ = {"sqlite_autoincrement": True}  # noqa: RUF012
 
     id: Mapped[int] = mapped_column(primary_key=True)
     sermon_id: Mapped[int] = mapped_column(ForeignKey("sermons.id", ondelete="CASCADE"))
@@ -218,5 +226,27 @@ class CandidateRow(Base):
     """The tracked window path and what it was computed for (times, crop start)."""
     override: Mapped[list[dict[str, str]] | None] = mapped_column(JSON)
     """Problems a person chose to overrule when approving: entries of code and message."""
+    framing: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    """Shape, zoom and window position for its share-ready clip; empty means the sermon's
+    last framing (or ``crop_x``, for clips framed before framing had a shape)."""
+    look: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    """The look its captions are drawn in: a base look and this clip's own tweaks. Empty
+    means the church's default look."""
+    made_from: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    """The share-ready file last made from it, and a fingerprint of what that file was made
+    from, so the page can tell when it is out of date."""
 
     run: Mapped[Run] = relationship(back_populates="candidates")
+
+
+class LookRow(Base):
+    """A look the church saved: how captions, titles and end cards are drawn."""
+
+    __tablename__ = "looks"
+    __table_args__ = {"sqlite_autoincrement": True}  # noqa: RUF012
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(40), unique=True)
+    style: Mapped[dict[str, Any]] = mapped_column(JSON)
+    """The look's choices (see ``vertical.looks.Look``)."""
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
