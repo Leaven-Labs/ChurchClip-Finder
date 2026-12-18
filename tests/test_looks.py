@@ -169,3 +169,24 @@ def test_a_caption_picture_for_each_state(tmp_path: Path) -> None:
     pictures = sorted(tmp_path.glob("cap*.png"))
     assert len(pictures) == 3 and track.is_file()
     assert Image.open(pictures[0]).size == (1080, 1080)
+
+
+def test_every_bundled_font_is_there_with_its_license() -> None:
+    keys = [f.key for f in fonts.available()]
+    assert keys[: len(fonts.BUNDLED)] == list(fonts.BUNDLED)
+    for key in fonts.BUNDLED:
+        found = fonts.choice(key)
+        assert found is not None and found.path.is_file(), key
+        licenses = list(found.path.parent.glob("*-OFL.txt"))
+        stem = found.path.name.split("-")[0].split(".")[0].lower().replace("_", "")
+        assert any(stem[:5] in p.name.lower() for p in licenses), key
+        assert "SIL OPEN FONT LICENSE Version 1.1" in next(
+            p for p in licenses if stem[:5] in p.name.lower()
+        ).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("key", list(BUILT_IN))
+def test_each_built_in_look_draws_in_its_own_font(key: str) -> None:
+    look = BUILT_IN[key]
+    drawn, missing = look_for_words(look, ["Grace", "upon", "grace", "Café", "naïve"])
+    assert not missing and drawn.font == look.font

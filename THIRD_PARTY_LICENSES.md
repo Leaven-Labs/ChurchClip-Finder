@@ -30,6 +30,20 @@ the font files (`Fraunces-OFL.txt`, `InstrumentSans-OFL.txt`).
 The same fonts are drawn into vertical clips' captions, titles and end cards (the OFL
 permits using them in documents and videos).
 
+## Caption look fonts
+
+`src/churchclips/web/static/fonts/` — five more typefaces for the built-in caption looks,
+from the Google Fonts collection (github.com/google/fonts, `ofl/`), shipped unchanged.
+All are under the SIL Open Font License 1.1; the full license texts are next to the font
+files (`Montserrat-OFL.txt`, `Anton-OFL.txt`, `BebasNeue-OFL.txt`, `Lora-OFL.txt`,
+`AtkinsonHyperlegibleNext-OFL.txt`).
+
+- Montserrat — Copyright 2024 The Montserrat.Git Project Authors (github.com/JulietaUla/Montserrat)
+- Anton — Copyright 2020 The Anton Project Authors (github.com/googlefonts/AntonFont)
+- Bebas Neue — Copyright 2010 Dharma Type; 2019 The Bebas Neue Project Authors (github.com/dharmatype/Bebas-Neue)
+- Lora — Copyright 2011 The Lora Project Authors (github.com/cyrealtype/Lora-Cyrillic), with Reserved Font Name "Lora"
+- Atkinson Hyperlegible Next — Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors (github.com/googlefonts/atkinson-hyperlegible-next)
+
 ## YuNet face detector
 
 `src/churchclips/vertical/models/face_detection_yunet_2026may.onnx` — from the OpenCV

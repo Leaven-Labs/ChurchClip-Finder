@@ -29,13 +29,13 @@ class FontChoice:
 BUNDLED: dict[str, tuple[str, str, int]] = {
     "instrument-sans": ("Instrument Sans", "instrument-sans-latin-wght-normal.woff2", 700),
     "fraunces": ("Fraunces", "fraunces-latin-opsz-normal.woff2", 600),
-    "montserrat": ("Montserrat", "montserrat-latin-wght-normal.woff2", 700),
-    "anton": ("Anton", "anton-latin-400-normal.woff2", 400),
-    "bebas-neue": ("Bebas Neue", "bebas-neue-latin-400-normal.woff2", 400),
-    "lora": ("Lora", "lora-latin-wght-normal.woff2", 700),
+    "montserrat": ("Montserrat", "Montserrat-wght.ttf", 700),
+    "anton": ("Anton", "Anton-Regular.ttf", 400),
+    "bebas-neue": ("Bebas Neue", "BebasNeue-Regular.ttf", 400),
+    "lora": ("Lora", "Lora-wght.ttf", 700),
     "atkinson-hyperlegible-next": (
         "Atkinson Hyperlegible Next",
-        "atkinson-hyperlegible-next-latin-wght-normal.woff2",
+        "AtkinsonHyperlegibleNext-wght.ttf",
         700,
     ),
 }
