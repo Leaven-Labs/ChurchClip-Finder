@@ -110,6 +110,9 @@ def caption_track(
     return track
 
 
+DRAFT_WIDTH = 540
+
+
 def build_command(
     ffmpeg: Path,
     clip: VerticalClip,
@@ -117,7 +120,10 @@ def build_command(
     settings: VerticalSettings,
     folder: Path,
     dest: Path,
+    draft: bool = False,
 ) -> list[str]:
+    """The ffmpeg command for the clip. A draft is the same clip, made smaller and faster to
+    look at before making the real one."""
     seconds = clip.end - clip.start
     card = settings.end_card_seconds if settings.end_card else 0.0
     total = seconds + card
@@ -168,13 +174,18 @@ def build_command(
     if card:
         audio += [f"afade=t=out:st={max(0.0, seconds - 0.4):.3f}:d=0.4", f"apad=pad_dur={card:.3f}"]
     graph.append("[0:a]" + (",".join(audio) or "anull") + "[a]")
+    video = h264_args(ffmpeg, crf=20, bitrate="10M")
+    if draft:
+        graph.append(f"[{label}]scale={DRAFT_WIDTH}:-2:flags=bilinear[small]")
+        label = "small"
+        video = h264_args(ffmpeg, crf=28, bitrate="2M", fast=True)
     return [
         str(ffmpeg), "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
         *inputs,
         "-filter_complex", ";".join(graph),
         "-map", f"[{label}]", "-map", "[a]",
         "-t", f"{total:.3f}",
-        *h264_args(ffmpeg, crf=20, bitrate="10M"),
+        *video,
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
         "-movflags", "+faststart",
         str(dest),
@@ -182,7 +193,12 @@ def build_command(
 
 
 def render_vertical(
-    ffmpeg: Path, ffprobe: Path, clip: VerticalClip, settings: VerticalSettings, dest: Path
+    ffmpeg: Path,
+    ffprobe: Path,
+    clip: VerticalClip,
+    settings: VerticalSettings,
+    dest: Path,
+    draft: bool = False,
 ) -> Path:
     if clip.end <= clip.start:
         raise VerticalError("The clip has no length.")
@@ -191,7 +207,7 @@ def render_vertical(
     folder = Path(tempfile.mkdtemp(prefix="churchclips-vertical-"))
     tmp = dest.with_name(dest.stem + ".partial.mp4")
     try:
-        cmd = build_command(ffmpeg, clip, size, settings, folder, tmp)
+        cmd = build_command(ffmpeg, clip, size, settings, folder, tmp, draft)
         result = subprocess.run(cmd, capture_output=True, text=True, check=False, cwd=folder)
         if result.returncode != 0:
             tmp.unlink(missing_ok=True)

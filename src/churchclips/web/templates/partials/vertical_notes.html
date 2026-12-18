@@ -1,0 +1,7 @@
+{# Beside the preview: what may be wrong, and whether the made file is out of date. #}
+<div id="vnotes-{{ c.id }}" class="vnotes" role="status">
+  {% for note in look_notes %}<p class="small notice">{{ note }}</p>{% endfor %}
+  {% if soft %}<p class="small notice">{{ soft }}</p>{% endif %}
+  {% if done %}<p class="small muted">Made: <code>{{ done }}</code>{% if changed %} · Changed since you made it{% endif %}</p>{% endif %}
+</div>
+{% if redraw_look is defined and redraw_look %}{% with oob = True %}{% include "partials/vertical_look.html" %}{% endwith %}{% endif %}

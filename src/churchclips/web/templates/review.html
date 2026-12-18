@@ -101,5 +101,5 @@
 </div>
 {% endif %}
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', path='review.js') }}"></script>
+{% block scripts %}<script src="{{ url_for('static', path='review.js') }}"></script><script src="{{ url_for('static', path='framing.js') }}?v={{ app_version }}"></script>
 {% if board.run and not board.only %}<script src="{{ url_for('static', path='clipmaker.js') }}?v={{ app_version }}"></script>{% endif %}{% endblock %}

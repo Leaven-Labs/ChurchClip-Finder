@@ -1,0 +1,34 @@
+{# The clip's look controls. Redrawn on their own when the base look changes, so they show its values. #}
+<form class="vlook" id="vlook-{{ c.id }}" hx-post="/candidates/{{ c.id }}/look" hx-trigger="change"
+      hx-target="#vnotes-{{ c.id }}" hx-swap="outerHTML" hx-sync="this:replace"{% if oob is defined and oob %} hx-swap-oob="true"{% endif %}>
+  <div class="vsliders">
+    <label for="base-{{ c.id }}" class="small muted">Look</label>
+    <select id="base-{{ c.id }}" name="base" data-base>
+      <option value="" {% if not look_base %}selected{% endif %}>Your default</option>
+      {% for ref, name in looks_built_in + looks_saved %}<option value="{{ ref }}" {% if ref == look_base %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    <label for="size-{{ c.id }}" class="small muted">Size</label>
+    <input type="range" id="size-{{ c.id }}" name="size" min="60" max="160" step="5" value="{{ look.size }}">
+    <label for="position-{{ c.id }}" class="small muted">Position</label>
+    <input type="range" id="position-{{ c.id }}" name="position" min="0.1" max="0.9" step="0.01" value="{{ look.position }}">
+  </div>
+  <details class="small">
+    <summary>Font, colours, behind the text, spoken word, words at a time, ALL CAPS</summary>
+    <div class="vmore">
+      <label>Font <select name="font">{% for key, name in fonts %}<option value="{{ key }}" {% if key == look.font %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+      <label>Text <input type="color" name="text" value="{{ look.text }}"></label>
+      <label>Spoken word <input type="color" name="spoken" value="{{ look.spoken }}"></label>
+      <label>Outline or box <input type="color" name="edge" value="{{ look.edge }}"></label>
+      <label>Behind the text <select name="behind">
+        {% for value, name in [("outline", "Outline and shadow"), ("box", "Box"), ("soft-box", "Soft box"), ("none", "Nothing")] %}<option value="{{ value }}" {% if value == look.behind %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select></label>
+      <label>Spoken word <select name="highlight">
+        {% for value, name in [("color", "Colour"), ("pill", "Pill"), ("pop", "Pop"), ("none", "Not picked out")] %}<option value="{{ value }}" {% if value == look.highlight %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select></label>
+      <label>Words at a time <select name="words">
+        {% for n in [1, 2, 3, 4] %}<option value="{{ n }}" {% if n == look.words %}selected{% endif %}>{{ n }}</option>{% endfor %}
+      </select></label>
+      <label class="check"><input type="hidden" name="caps" value="false"><input type="checkbox" name="caps" value="true" {% if look.caps %}checked{% endif %}> ALL CAPS</label>
+    </div>
+  </details>
+</form>

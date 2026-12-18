@@ -248,9 +248,9 @@ def test_approved_clip_gets_the_vertical_section(settings: Settings, tmp_path: P
     words_for_seeded(settings)
     cid = candidate_id(settings, 4, 9)
     c = client(settings)
-    assert "Vertical clip (9:16)" not in c.get(f"/sermons/{sermon_id}").text
+    assert "Share-ready clip" not in c.get(f"/sermons/{sermon_id}").text
     card = c.post(f"/candidates/{cid}/decide", data={"action": "approve"}).text
-    assert "Vertical clip (9:16)" in card
+    assert "Share-ready clip" in card
     assert "Have you ever met a lighthouse keeper?" in card  # caption words box
     assert 'value="The lighthouse keeper"' in card  # title, editable
 
@@ -315,7 +315,7 @@ def rendered_words(settings: Settings, cid: int) -> list[str]:
         with make_session_factory(engine)() as session:
             row = session.get(CandidateRow, cid)
             assert row is not None
-            return [w.text for w in vertical_clip(session, row).words]
+            return [w.text for w in vertical_clip(session, row, settings).words]
     finally:
         engine.dispose()
 

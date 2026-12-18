@@ -1,11 +1,36 @@
+{# The share-ready clip: its shape and framing, its look, a preview and a draft. Framing and
+   look save on their own when a control is let go, and only the notes beside the preview are
+   redrawn, so a title or caption being typed is never lost. framing.js draws the window. #}
 {% set v = cards[c.id].vertical %}
 <details class="vertical" {% if open %}open{% endif %}>
-  <summary class="caps">Vertical clip (9:16)</summary>
+  <summary class="caps">Share-ready clip</summary>
   {% if v.error %}<p class="notice no">{{ v.error }}</p>{% endif %}
-  <div class="framing" data-window="{{ v.window }}">
-    <img src="/media/sermons/{{ c.run.sermon_id }}/frame?t={{ '%.1f' | format(v.frame_t) }}" alt="A frame from this clip" loading="lazy">
-    <div class="window"></div>
-  </div>
+  <form class="vframing" id="vframing-{{ c.id }}" hx-post="/candidates/{{ c.id }}/framing" hx-trigger="change"
+        hx-target="#vnotes-{{ c.id }}" hx-swap="outerHTML" hx-sync="this:replace"
+        data-preview="/candidates/{{ c.id }}/preview.jpg" data-look="#vlook-{{ c.id }}">
+    <fieldset class="shapes">
+      <legend class="small muted">Shape</legend>
+      {% for s in v.shapes %}<label><input type="radio" name="shape" value="{{ s }}" {% if s == v.framing.shape %}checked{% endif %}> {{ s }}</label>{% endfor %}
+    </fieldset>
+    <div class="vstage">
+      <div class="framing" data-source-w="{{ v.source_w }}" data-source-h="{{ v.source_h }}">
+        <img src="/media/sermons/{{ c.run.sermon_id }}/frame?t={{ '%.1f' | format(v.frame_t) }}" alt="A frame from this clip" loading="lazy">
+        <div class="window" tabindex="0" aria-label="The part of the video in the clip: drag it, or move it with the arrow keys"></div>
+      </div>
+      <figure class="vpreview">
+        <img src="/candidates/{{ c.id }}/preview.jpg" alt="How the finished clip will look" loading="lazy" decoding="async">
+        <figcaption class="small muted">Preview</figcaption>
+      </figure>
+    </div>
+    <input type="hidden" name="x" value="{{ v.framing.x }}" data-x="{{ v.framing.x }}">
+    <div class="vsliders">
+      <label for="zoom-{{ c.id }}" class="small muted">Zoom</label>
+      <input type="range" id="zoom-{{ c.id }}" name="zoom" min="1" max="2" step="0.05" value="{{ v.framing.zoom }}">
+      <label for="y-{{ c.id }}" class="small muted">Height</label>
+      <input type="range" id="y-{{ c.id }}" name="y" min="0" max="1" step="0.01" value="{{ v.framing.y }}">
+      <button type="button" class="mini" data-reset-framing>Reset framing</button>
+    </div>
+  </form>
   <label class="follow"><input type="checkbox" {% if v.follow %}checked{% endif %}
       hx-post="/candidates/{{ c.id }}/vertical" hx-vals='js:{follow: event.target.checked ? "true" : "false"}'
       hx-target="#cand-{{ c.id }}" hx-swap="outerHTML" hx-indicator="#follow-{{ c.id }}">
@@ -15,7 +40,8 @@
   <div class="follow-preview">
     {% for p in v.preview %}
     <figure>
-      <div class="framing" data-window="{{ v.window }}" data-center="{{ p.center }}">
+      <div class="framing" data-source-w="{{ v.source_w }}" data-source-h="{{ v.source_h }}" data-shape="{{ v.framing.shape }}"
+           data-zoom="{{ v.framing.zoom }}" data-x="{{ p.center }}" data-y="{{ v.framing.y }}">
         <img src="/media/sermons/{{ c.run.sermon_id }}/frame?t={{ '%.1f' | format(p.t) }}" alt="{{ p.label }} of the clip">
         <div class="window"></div>
       </div>
@@ -23,11 +49,15 @@
     </figure>
     {% endfor %}
   </div>
-  <p class="small muted">Found the speaker in {{ (v.found * 100) | round | int }}% of the clip.{% if not v.followable %} That's too little to follow: the window will hold still where the slider puts it.{% endif %}</p>
+  <p class="small muted">Found the speaker in {{ (v.found * 100) | round | int }}% of the clip.{% if not v.followable %} That's too little to follow: the window will hold still where you put it.{% endif %}</p>
   {% endif %}
-  <label class="small muted">{% if v.follow %}Starting position: slide onto the speaker where the clip begins{% else %}Framing: slide to put the speaker in the window{% endif %}
-    <input type="range" name="crop_x" min="0" max="1" step="0.005" value="{{ v.crop }}" class="crop-slider"
-           hx-post="/candidates/{{ c.id }}/vertical" hx-trigger="change" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML"></label>
+  {% with look = v.look, look_base = v.look_base, looks_built_in = v.looks_built_in, looks_saved = v.looks_saved, fonts = v.fonts %}{% include "partials/vertical_look.html" %}{% endwith %}
+  <form class="row" hx-post="/candidates/{{ c.id }}/look/save-as" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML">
+    <label for="lookname-{{ c.id }}" class="small muted">Name</label>
+    <input type="text" id="lookname-{{ c.id }}" name="name" maxlength="40" placeholder="Our look" required>
+    <button class="mini">Save as our look</button>
+  </form>
+  {% with done = v.done, changed = v.changed, soft = v.soft, look_notes = v.look_notes %}{% include "partials/vertical_notes.html" %}{% endwith %}
   <form hx-post="/candidates/{{ c.id }}/vertical" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML" class="vfields">
     <label class="small muted">Title on screen <input type="text" name="title" value="{{ v.title }}" maxlength="80"></label>
     <label class="small muted">Caption words{% if v.corrected %} (corrected){% endif %} — fix a misheard word; keep one word for each word
@@ -37,9 +67,8 @@
     <button>Save title and captions</button>
   </form>
   <div class="actions">
-    <button class="primary" hx-post="/candidates/{{ c.id }}/vertical/render" hx-target="#vjob-{{ c.id }}">Make vertical</button>
-    {% if v.done %}<span class="small muted">Made: <code>{{ v.done }}</code>{% if v.changed %} · Changed since you made it{% endif %}</span>{% endif %}
-    {% if v.soft %}<span class="small muted">{{ v.soft }}</span>{% endif %}
+    <button class="primary" hx-post="/candidates/{{ c.id }}/vertical/render" hx-target="#vjob-{{ c.id }}">Make it</button>
+    {% with draft_job = v.draft_job, draft = v.draft %}{% include "partials/vertical_draft.html" %}{% endwith %}
   </div>
   <div id="vjob-{{ c.id }}">{% with job = v.job %}{% include "partials/job.html" %}{% endwith %}</div>
 </details>

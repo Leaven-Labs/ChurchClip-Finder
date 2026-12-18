@@ -1,0 +1,10 @@
+{# A small, quick version of the clip, made by the same code, to watch it move. #}
+<div id="vdraft-{{ c.id }}" class="vdraft">
+  {% if draft_job and draft_job.status == "running" %}
+  {% with job = draft_job, poll_url = "/candidates/" ~ c.id ~ "/draft", poll_target = "#vdraft-" ~ c.id %}{% include "partials/job.html" %}{% endwith %}
+  {% else %}
+  <button hx-post="/candidates/{{ c.id }}/draft" hx-target="#vdraft-{{ c.id }}" hx-swap="outerHTML">Play a draft</button>
+  {% if draft_job and draft_job.status == "failed" %}<p class="small notice no">{{ draft_job.message }}</p>{% endif %}
+  {% if draft %}<video class="vdraftvideo" controls playsinline preload="metadata" src="/candidates/{{ c.id }}/draft.mp4?v={{ draft_job.id if draft_job else 0 }}"></video>{% endif %}
+  {% endif %}
+</div>

@@ -7,6 +7,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from churchclips.core.models import CandidateRow, Transcript
+from churchclips.core.settings import Settings
 from churchclips.review.service import current_range
 from churchclips.vertical.captions import (
     CaptionWord,
@@ -15,6 +16,7 @@ from churchclips.vertical.captions import (
     parse_correction,
 )
 from churchclips.vertical.framing import Framing, window_fraction
+from churchclips.vertical.looks import Look, look_for_words, look_of
 from churchclips.vertical.render import VerticalClip, VerticalError, probe_size
 from churchclips.vertical.tracking import Track, TrackingError, track
 
@@ -121,10 +123,30 @@ def track_for(c: CandidateRow, ffmpeg: Path, ffprobe: Path) -> Track | None:
     return tr if tr.found >= MIN_FOUND else None
 
 
+FONT_MISSING = (
+    "The chosen font can't show every letter in this clip's words, so it uses Instrument Sans."
+)
+
+
+def clip_look(
+    session: Session, c: CandidateRow, settings: Settings, words: list[CaptionWord]
+) -> tuple[Look, list[str]]:
+    """The look the clip is drawn in, and notes for the page: a look it relied on was
+    removed, or its font can't show every letter of its words, title and end card."""
+    look, note = look_of(c, settings, session)
+    notes = [note] if note else []
+    title = c.title_override if c.title_override is not None else c.title
+    texts = [w.text for w in words] + [title, settings.vertical.end_card_line1]
+    look, missing = look_for_words(look, texts)
+    if missing:
+        notes.append(FONT_MISSING)
+    return look, notes
+
+
 def vertical_clip(
     session: Session,
     c: CandidateRow,
-    follow_default: bool = False,
+    settings: Settings,
     ffmpeg: Path | None = None,
     ffprobe: Path | None = None,
 ) -> VerticalClip:
@@ -133,12 +155,14 @@ def vertical_clip(
     source = Path(c.run.sermon.source_path)
     if not source.is_file():
         raise VerticalError(f"The original video is no longer at {source}.")
+    words = caption_words(session, c)
+    follow_default = settings.vertical.follow_preacher
     return VerticalClip(
         source=source,
         start=c.start_time,
         end=c.end_time,
         framing=framing_of(c),
-        words=caption_words(session, c),
+        words=words,
         title=c.title_override if c.title_override is not None else c.title,
         track=(
             track_for(c, ffmpeg, ffprobe)
@@ -146,4 +170,5 @@ def vertical_clip(
             else None
         ),
         follow=follows(c, follow_default),
+        look=clip_look(session, c, settings, words)[0],
     )

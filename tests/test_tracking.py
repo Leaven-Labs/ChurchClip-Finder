@@ -138,7 +138,7 @@ def test_follow_switch_and_path_preview(settings: Settings, tmp_path: Path) -> N
 
     off = c.post(f"/candidates/{cid}/vertical", data={"follow": "false"}).text
     assert candidate(settings, cid).follow_preacher is False
-    assert "Framing: slide" in off and "follow-preview" not in off
+    assert "Reset framing" in off and "follow-preview" not in off
 
     # A stored path for the clip's current times and start shows as a preview.
     engine = make_engine(settings)
@@ -153,7 +153,7 @@ def test_follow_switch_and_path_preview(settings: Settings, tmp_path: Path) -> N
         engine.dispose()
     page = c.get(f"/sermons/{sermon_id}").text
     assert "follow-preview" in page and "Found the speaker in 92% of the clip" in page
-    assert 'data-center="0.4' in page and "Starting position" in page
+    assert 'data-x="0.4' in page and "Found the speaker in 92% of the clip" in page
 
 
 def test_settings_page_has_the_follow_switch(settings: Settings) -> None:

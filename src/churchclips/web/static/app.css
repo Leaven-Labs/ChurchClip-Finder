@@ -343,9 +343,27 @@ table.list td:last-child { text-align: right; white-space: nowrap; }
 .vertical { margin-top: .8rem; border-top: 1px solid var(--line); padding-top: .6rem; }
 .framing { position: relative; margin: .5rem 0; border-radius: 10px; overflow: hidden; background: #000; }
 .framing img { display: block; width: 100%; opacity: .45; }
-.framing .window { position: absolute; top: 0; bottom: 0; border: 3px solid var(--accent); border-radius: 4px;
+.framing .window { position: absolute; border: 3px solid var(--accent); border-radius: 4px;
                    box-shadow: 0 0 0 9999px rgba(0, 0, 0, .25); background-repeat: no-repeat; }
-.crop-slider { width: 100%; }
+form.vframing .framing .window { cursor: grab; touch-action: none; }
+form.vframing .framing .window:active { cursor: grabbing; }
+.framing .window:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.shapes { border: 0; padding: 0; margin: .3rem 0; display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: center; }
+.shapes legend { float: left; margin-right: .6rem; padding: 0; }
+.vstage { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: .8rem; align-items: start; }
+@media (max-width: 600px) { .vstage { grid-template-columns: minmax(0, 1fr); } }
+.vpreview { margin: .5rem 0; }
+.vpreview img { display: block; width: 100%; max-width: 270px; border-radius: 8px; background: #000; }
+.vsliders { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .3rem .6rem; align-items: center; margin: .4rem 0; }
+.vsliders input[type=range], .vsliders select { width: 100%; }
+.vsliders button { grid-column: 1 / -1; justify-self: start; }
+.vlook details { margin: .3rem 0 .5rem; }
+.vmore { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .5rem 1rem; margin-top: .5rem; }
+.vmore label { display: flex; gap: .5rem; align-items: center; justify-content: space-between; }
+.vmore input[type=color] { width: 3rem; height: 2rem; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
+.vnotes .notice { margin: .3rem 0; }
+.vdraft { display: inline-flex; flex-direction: column; gap: .4rem; }
+.vdraftvideo { width: 100%; max-width: 270px; border-radius: 8px; background: #000; }
 .vfields label { display: block; margin: .4rem 0; }
 .vfields input[type=text], .vfields textarea { width: 100%; }
 .follow { display: block; margin: .3rem 0; }

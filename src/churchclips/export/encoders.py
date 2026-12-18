@@ -44,12 +44,14 @@ def encoder_works(ffmpeg: Path, encoder: str) -> bool:
     return run.returncode == 0
 
 
-def h264_args(ffmpeg: Path, crf: int = 18, bitrate: str = "12M") -> list[str]:
-    """Output options for H.264 video with the best encoder this ffmpeg has."""
+def h264_args(ffmpeg: Path, crf: int = 18, bitrate: str = "12M", fast: bool = False) -> list[str]:
+    """Output options for H.264 video with the best encoder this ffmpeg has. ``fast`` is for
+    drafts: quicker to make, and good enough to look at."""
     encoders = available_encoders(ffmpeg)
     if "libx264" in encoders or not encoders:
         # x264, or an ffmpeg we couldn't ask (the render's own error will explain).
-        return ["-c:v", "libx264", "-crf", str(crf), "-preset", "medium", "-pix_fmt", "yuv420p"]
+        preset = "veryfast" if fast else "medium"
+        return ["-c:v", "libx264", "-crf", str(crf), "-preset", preset, "-pix_fmt", "yuv420p"]
     if "h264_videotoolbox" in encoders:
         return [
             "-c:v", "h264_videotoolbox", "-b:v", bitrate, "-allow_sw", "1",
