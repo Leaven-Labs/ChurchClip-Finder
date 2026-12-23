@@ -257,8 +257,8 @@ class Sender:
             why = str(exc)
         except Exception as exc:  # the type only: its text could hold an address
             log.error("The thumbnail of upload %s failed: %s", upload_id, type(exc).__name__)
-            why = "Set it in YouTube Studio."
-        said = f"YouTube didn't take the thumbnail: {why}"
+            why = "Something went wrong."
+        said = f"YouTube didn't take the thumbnail: {why} You can set it in YouTube Studio."
         return f"{message} Also, {said}" if message else f"Sent, but {said}"
 
     def _sent(self, upload_id: int, video_id: str) -> None:

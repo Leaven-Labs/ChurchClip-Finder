@@ -130,7 +130,9 @@ def thumbnail_file(name: str, settings: Settings) -> Path:
 
 
 def drop_thumbnails(session: Session, settings: Settings, name: str | None = None) -> None:
-    """Delete one kept picture, or all of them, except those a waiting video still needs."""
+    """Delete one kept picture, or all the old ones, except those a waiting video still needs.
+    A picture from the last day may be in a form someone is filling in."""
+    old = datetime.now(UTC).timestamp() - 24 * 3600
     with _one_at_a_time:
         needed = set(
             session.scalars(select(UploadRow.thumbnail).where(UploadRow.status.in_(ACTIVE)))
@@ -139,6 +141,8 @@ def drop_thumbnails(session: Session, settings: Settings, name: str | None = Non
         for path in [folder / name] if name else list(folder.glob("*")):
             if path.name not in needed:
                 with contextlib.suppress(OSError):
+                    if name is None and path.stat().st_mtime > old:
+                        continue
                     path.unlink(missing_ok=True)
 
 

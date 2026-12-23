@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import io
+import os
 import re
 import threading
+import time
 from html import unescape
 from pathlib import Path
 
@@ -16,16 +18,18 @@ from PIL import Image
 from churchclips.core.models import CandidateRow, Run, Sermon, UploadRow
 from churchclips.core.settings import Settings
 from churchclips.youtube import upload as upload_module
+from churchclips.youtube.api import YouTubeError
 from churchclips.youtube.auth import Access
 from churchclips.youtube.service import (
     MAX_THUMBNAIL,
     SendError,
+    drop_thumbnails,
     keep_thumbnail,
     mark_unfinished,
     sermon_item,
     thumbnails_folder,
 )
-from churchclips.youtube.upload import Details, upload
+from churchclips.youtube.upload import Details, set_thumbnail, upload
 from tests.fakes.youtube import FakeYouTube, error
 from tests.test_web import VIDEO
 from tests.test_youtube_pages import FORM, finish, mark_in, until
@@ -285,6 +289,8 @@ def test_old_thumbnails_go_when_the_app_starts(sermon: Ready) -> None:
     name = keep_thumbnail(picture(), sermon.settings)
     kept = thumbnails_folder(sermon.settings) / name
     assert kept.is_file()
+    two_days_ago = time.time() - 2 * 24 * 3600
+    os.utime(kept, (two_days_ago, two_days_ago))
     sermon.web()
     assert not kept.exists()
 
@@ -341,3 +347,73 @@ def test_a_video_written_over_while_it_goes_is_not_finished(
     page = finish(web, send(web, sermon, review(web, sermon)))
     assert "The video changed while it was being sent" in page
     assert sermon.fake.videos == [] and sermon.row(1).status == "failed"
+
+
+# --- found by the final review ------------------------------------------------------------
+
+
+def test_a_late_new_token_isnt_mistaken_for_a_thumbnail_that_went(tmp_path: Path) -> None:
+    """After sleep: three lost connections, an old token, and a renewal that fails once."""
+    path = tmp_path / "a.jpg"
+    path.write_bytes(picture())
+    fake, waits = FakeYouTube(), list[float]()
+    seen = {"thumbnail": 0, "token": 0}
+
+    def trouble(request: httpx2.Request) -> httpx2.Response | None:
+        if "thumbnails" in request.url.path:
+            seen["thumbnail"] += 1
+            if seen["thumbnail"] < 3:
+                raise httpx2.ConnectError("gone")
+            return error(401, "authError") if seen["thumbnail"] == 3 else None
+        if "token" in request.url.path:
+            seen["token"] += 1
+            if seen["token"] == 2:
+                raise httpx2.ConnectError("gone")
+        return None
+
+    fake.trouble = trouble
+    http = fake.client()
+    set_thumbnail(http, Access(http, "client", full_vault()), "V", path, sleep=waits.append)
+    assert len(fake.thumbnails) == 1 and len(waits) == 3
+
+
+def test_a_thumbnail_that_never_goes_is_always_reported(tmp_path: Path) -> None:
+    path = tmp_path / "a.jpg"
+    path.write_bytes(picture())
+    for lost in range(5):  # the old token turns up at each try in turn
+        fake, seen = FakeYouTube(), [0]
+
+        def trouble(
+            request: httpx2.Request, seen: list[int] = seen, lost: int = lost
+        ) -> httpx2.Response | None:
+            if "thumbnails" not in request.url.path:
+                return None
+            seen[0] += 1
+            if seen[0] == lost + 1:
+                return error(401, "authError")
+            raise httpx2.ConnectError("gone")
+
+        fake.trouble = trouble
+        http = fake.client()
+        with pytest.raises(YouTubeError):
+            set_thumbnail(http, Access(http, "c", full_vault()), "V", path, sleep=lambda s: None)
+        assert fake.thumbnails == []
+
+
+def test_a_refused_thumbnail_doesnt_hide_the_release_time(sermon: Ready, web: TestClient) -> None:
+    sermon.fake.trouble = lambda r: (
+        error(403, "forbidden", "No.") if "thumbnails" in r.url.path else None
+    )
+    form = {"visibility": "scheduled", "date": "2099-01-05", "time": "12:00"}
+    page = unescape(finish(web, send(web, sermon, review(web, sermon, picture(), **form), **form)))
+    assert "didn't take the thumbnail" in page and "Goes public Monday, January 5" in page
+    assert "You can set it in YouTube Studio." in page  # not by sending the sermon again
+
+
+def test_the_clean_up_leaves_a_picture_someone_just_chose(sermon: Ready, web: TestClient) -> None:
+    """A second copy of the app cleans up when it first may send, which can be mid-review."""
+    page = review(web, sermon, picture())
+    with database(sermon.settings) as session:
+        drop_thumbnails(session, sermon.settings)
+    assert "Sent to Our Church" in finish(web, send(web, sermon, page))
+    assert len(sermon.fake.thumbnails) == 1

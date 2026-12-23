@@ -25,6 +25,7 @@ from churchclips.youtube.auth import Access
 UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos"
 THUMBNAIL_URL = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set"
 THUMBNAIL_WAIT = 5.0
+THUMBNAIL_TRIES = 4
 PIECE = 8 * 1024 * 1024
 """YouTube wants a multiple of 256 KiB."""
 GIVE_UP = 600.0
@@ -184,14 +185,16 @@ def set_thumbnail(
     """Give a video its picture. Safe to try again: the same picture is set twice at worst."""
     data = path.read_bytes()
     kind = "image/png" if path.suffix == ".png" else "image/jpeg"
-    renewed = False
-    for left in (3, 2, 1, 0):
+    left, renewed, renew = THUMBNAIL_TRIES, False, False
+    while True:
         try:
+            token = access.token(fresh=renew)
+            renew = False
             call(
                 http,
                 "POST",
                 THUMBNAIL_URL,
-                token=access.token(),
+                token=token,
                 params={"videoId": video_id, "uploadType": "media"},
                 content=data,
                 headers={"Content-Type": kind},
@@ -199,12 +202,12 @@ def set_thumbnail(
             return
         except YouTubeError as exc:
             if exc.status == 401 and not renewed:
-                renewed = True
-                access.token(fresh=True)
-            elif not left or not _passing(exc):
+                renewed = renew = True  # not one of the tries: nothing was wrong with it
+                continue
+            left -= 1
+            if not left or not _passing(exc):
                 raise
-            else:
-                sleep(THUMBNAIL_WAIT)
+            sleep(THUMBNAIL_WAIT)
 
 
 def upload(
