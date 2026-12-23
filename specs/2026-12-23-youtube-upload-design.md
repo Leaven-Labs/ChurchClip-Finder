@@ -1,6 +1,7 @@
 # Send to YouTube: clips and the full sermon, now or on a schedule
 
-Status: **waiting for approval.** Nothing here is built yet.
+Status: **approved on 2026-12-23**, with the wording changed to say that the user is in control of
+their videos and data. Nothing here is built yet.
 
 Marks: **[Asked]** the user asked for it or decided it. **[Proposed]** a call made while writing
 this; change any of them.
@@ -31,13 +32,13 @@ clips to the full sermon; AI-written descriptions; uploads from the command line
 
 ## Rules that change
 
-These edits to `CLAUDE.md` are part of the first pull request. Approving this design approves them.
+These edits to `CLAUDE.md` are part of the first pull request.
 
-- **Rule 4** becomes: "**A person chooses.** Nothing is sent anywhere until a person confirms that
+- **Rule 4** becomes: "**The user is in control.** A person chooses every clip, and nothing is sent anywhere until a person confirms that
   one video, seeing the channel, title, visibility and release time. The app never sends on its own."
-- **Rule 7** becomes: "**Video stays local**, except a video a person sends to their own YouTube
-  channel. Only transcript text may go to a cloud LLM, and only when the configured provider is a
-  cloud one."
+- **Rule 7** becomes: "**The user controls their videos and data.** Videos stay on their computer
+  unless they send one to their own YouTube channel. Only transcript text may go to a cloud LLM, and
+  only when they have chosen a cloud provider."
 - The opening line "Uploading and posting stay out" becomes: "Uploading to YouTube is in; other
   platforms stay out until the roadmap says so."
 - **Secrets** gains: "The YouTube client secret and refresh token live only in the system keychain."
@@ -179,10 +180,21 @@ No prompt, ranking or validator changes, so no eval run is needed.
 1. **Connect and send clips**, with the rule changes, uploads table, and packaging.
 2. **The full sermon**, with its thumbnail.
 
-Each is its own pull request. Both update the changelog. The first updates `README.md`, `ROADMAP.md`,
-the pages that say "Exports stay on this computer", and the website, which today says "your video
-never leaves your computer". New website wording: "Your video stays on your computer unless you send
-it to your own YouTube channel."
+Each is its own pull request. Both update the changelog. The first also updates `README.md`,
+`ROADMAP.md` and the wording below.
+
+## Wording: you're in control
+
+The app and website say that the user is in control of their videos and data [Asked], and say
+plainly what goes where. Exact wording [Proposed]:
+
+| Where | Today | New |
+|---|---|---|
+| Website, under the download | "No account with us, and your video never leaves your computer." | "No account with us. You're in control of your videos and data: they stay on your computer unless you choose to send them." |
+| Website, "You stay in charge" | "The app makes the files. You choose every clip, and decide where and when it goes." | "You choose every clip, and decide where and when it goes. Send it to your own YouTube channel now, schedule it, or keep it on your computer." |
+| AI models page | "The video never leaves this computer." | "You're in control of your videos: finding clips never sends them anywhere." The sentence after it, about the transcript and Claude, stays. |
+| Export card | "Exports stay on this computer." | "Exports are saved on this computer. You decide where they go." |
+| YouTube settings | (new) | "You're in control. Nothing is sent to YouTube until you confirm it, one video at a time." |
 
 ## Left to the builder
 
