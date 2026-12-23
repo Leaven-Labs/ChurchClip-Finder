@@ -21,7 +21,7 @@ from churchclips.youtube.upload import (
     metadata,
     upload,
 )
-from churchclips.youtube.vault import CLIENT_SECRET, REFRESH_TOKEN, MemoryVault
+from churchclips.youtube.vault import CLIENT_SECRET, REFRESH_TOKEN, MemoryVault, VaultError
 from tests.fakes.youtube import SESSION, TOKEN_URL, FakeYouTube, error
 
 PIECE = 256 * 1024
@@ -352,3 +352,88 @@ def test_the_upload_address_is_never_shown_or_logged(
     assert caught.value.__cause__ is None and (
         caught.value.__context__ is None or caught.value.__suppress_context__
     )
+
+
+# --- from the final review --------------------------------------------------------------------
+
+
+def test_a_long_sleep_of_the_computer_is_not_ten_minutes_of_trying() -> None:
+    """On Windows the clock goes on while the computer sleeps."""
+    fake = FakeYouTube()
+    s = Sending(fake, os.urandom(PIECE * 3))
+    seen = [0]
+
+    def trouble(request: httpx2.Request) -> None:
+        if request.method == "PUT":
+            seen[0] += 1
+            if seen[0] == 2:
+                s.now += 8 * 3600
+                raise httpx2.ConnectError("gone")
+
+    fake.trouble = trouble
+    s.run()
+    assert fake.videos == [s.video]
+
+
+def test_a_missing_sign_in_is_said_at_once() -> None:
+    s = Sending(FakeYouTube(), b"video")
+    s.access = Access(s.http, "client", MemoryVault())
+    with pytest.raises(YouTubeError, match="Connect your YouTube channel"):
+        s.run()
+    assert s.now == 0
+
+
+def test_a_keychain_that_refuses_is_said_at_once() -> None:
+    class Locked(MemoryVault):
+        asked = 0
+
+        def get(self, name: str) -> str | None:
+            self.asked += 1
+            raise VaultError("The keychain could not be read.")
+
+    s, vault = Sending(FakeYouTube(), b"video"), Locked()
+    s.access = Access(s.http, "client", vault)
+    with pytest.raises(YouTubeError, match="could not be read"):
+        s.run()
+    assert (s.now, vault.asked) == (0, 1)
+
+
+@pytest.mark.parametrize("status", [400, 403, 429])
+def test_a_lost_last_answer_then_a_refusal_is_unfinished(status: int) -> None:
+    fake = FakeYouTube()
+    s = Sending(fake, b"video")
+
+    def trouble(request: httpx2.Request) -> httpx2.Response | None:
+        if is_piece(request):
+            fake.piece(request)
+            raise httpx2.ReadError("lost")
+        return error(status, "rateLimitExceeded") if request.method == "PUT" else None
+
+    fake.trouble = trouble
+    with pytest.raises(Unfinished):
+        s.run()
+    assert len(fake.videos) == 1  # so it must not be called failed
+
+
+def test_a_refused_last_piece_is_a_plain_failure() -> None:
+    fake = FakeYouTube()
+    fake.trouble = lambda r: error(403, "quotaExceeded") if r.method == "PUT" else None
+    with pytest.raises(YouTubeError, match="limit"):
+        Sending(fake, b"video").run()
+
+
+def test_cancel_just_before_the_last_piece_is_kept() -> None:
+    fake = FakeYouTube()
+    s = Sending(fake, b"video")
+
+    def too_late() -> bool:
+        s.stop = True  # pressed at the last moment, before it was too late
+        return False
+
+    with pytest.raises(Cancelled):
+        upload(
+            s.http, io.BytesIO(s.video), len(s.video), s.d, s.access,
+            progress=s.shown.append, cancelled=lambda: s.stop, committed=too_late,
+            sleep=s.sleep, clock=lambda: s.now,
+        )  # fmt: skip
+    assert fake.videos == []

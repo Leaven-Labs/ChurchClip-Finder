@@ -32,6 +32,9 @@ CONNECT_FIRST = "Connect your YouTube channel in Settings → YouTube first."
 BUSY = "Wait for the YouTube upload to finish, or cancel it."
 DIDNT_FINISH = "Didn't finish. Check YouTube Studio before sending it again."
 NOT_REVIEWED = "Something changed since you reviewed this. Check it again."
+ANOTHER_COPY = (
+    "Another copy of ChurchClips Finder is open. Use that one, or close it and try again."
+)
 ALREADY = "This is already being sent."
 SENT_BEFORE = "You sent this before."
 
@@ -221,7 +224,8 @@ def recheck(session: Session, row: UploadRow, settings: Settings, now: datetime)
 
 
 def mark_unfinished(session: Session) -> None:
-    """When the app starts, nothing is being sent: say so on what the last run left."""
+    """For the only copy of the app that may send, before it sends anything: nothing is on
+    its way, so say so on what the last run left."""
     now = datetime.now(UTC)
     for row in session.scalars(select(UploadRow).where(UploadRow.status.in_(ACTIVE))):
         if row.status == "sending":

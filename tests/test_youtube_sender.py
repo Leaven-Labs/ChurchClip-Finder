@@ -217,3 +217,60 @@ def test_the_outcome_is_kept_when_the_database_is_busy(clip: Ready, sender: Send
     sender._sessions = busy_at_first  # type: ignore[assignment]
     sender.put(row.id)
     assert finished(clip, row.id).status == "sent" and left == [0]
+
+
+def test_a_busy_database_at_the_start_only_delays_it(
+    clip: Ready, sender: Sender, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy.exc import OperationalError
+
+    from churchclips.youtube import sender as module
+
+    row, real, left = sent(clip), module.recheck, [2]
+
+    def busy(*args):  # type: ignore[no-untyped-def]
+        if left[0]:
+            left[0] -= 1
+            raise OperationalError("busy", {}, Exception("locked"))
+        return real(*args)
+
+    monkeypatch.setattr(module, "recheck", busy)
+    sender.put(row.id)
+    assert finished(clip, row.id).status == "sent"
+
+
+def test_trouble_before_it_starts_is_a_failure_not_a_wait(
+    clip: Ready, sender: Sender, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: object) -> Path:
+        raise RuntimeError("something odd")
+
+    monkeypatch.setattr("churchclips.youtube.sender.recheck", broken)
+    row = sent(clip)
+    sender.put(row.id)
+    done = finished(clip, row.id)
+    assert (done.status, done.message) == ("failed", "It couldn't be started. Try again.")
+    assert clip.fake.requests == []
+
+
+def test_a_cancel_that_cant_be_saved_can_be_tried_again(clip: Ready, sender: Sender) -> None:
+    from sqlalchemy.exc import OperationalError
+
+    clip.fake.hold = threading.Event()
+    first, second = several(clip, 2)
+    sender.put(first)
+    until(lambda: clip.fake.uploading == 1)
+    sender.put(second)
+    real = sender._sessions
+
+    def busy():  # type: ignore[no-untyped-def]
+        raise OperationalError("busy", {}, Exception("locked"))
+
+    sender._sessions = busy  # type: ignore[assignment]
+    with pytest.raises(OperationalError):
+        sender.cancel(second)
+    sender._sessions = real
+    assert sender.can_cancel(second) and sender.cancel(second)
+    assert clip.row(second).status == "cancelled"
+    clip.fake.hold.set()
+    until(lambda: not sender.busy())

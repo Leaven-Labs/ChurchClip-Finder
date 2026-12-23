@@ -459,3 +459,65 @@ def test_no_page_says_video_never_leaves() -> None:
          "one video at a time."),
     ):  # fmt: skip
         assert new in pages[page]
+
+
+# --- from the final review ------------------------------------------------------------------
+
+
+def test_another_host_name_cant_send_even_on_an_open_network(clip: Ready) -> None:
+    """A web page whose name is made to point at this computer (DNS rebinding)."""
+    network = clip.settings.web.model_copy(update={"host": "0.0.0.0"})
+    clip.settings = clip.settings.model_copy(update={"web": network})
+    web = TestClient(
+        clip.web().app,
+        base_url="http://evil.example:8000",
+        client=("127.0.0.1", 5),
+        headers={"origin": "http://evil.example:8000"},
+    )
+    answer = web.post(f"/youtube/clips/{clip.clip_id}/review", data=FORM)
+    assert answer.status_code == 403
+    assert web.post("/settings/youtube/disconnect").status_code == 403
+    assert BUTTON not in card(web, clip)
+
+
+def test_a_second_copy_of_the_app_leaves_the_first_ones_upload_alone(
+    clip: Ready, web: TestClient, browser: dict[str, str]
+) -> None:
+    clip.fake.hold = threading.Event()
+    page = send(web, clip, mark_in(review(web, clip)))
+    until(lambda: clip.fake.uploading == 1)
+    row = int(re.search(r"/youtube/uploads/(\d+)", page).group(1))  # type: ignore[union-attr]
+    other = clip.web()
+    assert clip.row(row).status == "sending"
+    said = "Another copy of ChurchClips Finder is open"
+    assert said in send(other, clip, mark_in(review(web, clip)), again="yes")
+    assert said in other.post("/settings/youtube/disconnect").text
+    assert said in connect(other)
+    clip.fake.hold.set()
+    until(lambda: clip.row(row).status == "sent")
+    assert len(clip.fake.sessions) == 1
+
+
+@pytest.mark.parametrize("change_it", ["reject", "undo", "nudge"])
+def test_an_upload_stays_in_view_when_the_clip_is_changed(
+    clip: Ready, web: TestClient, change_it: str
+) -> None:
+    clip.fake.hold = threading.Event()
+    page = send(web, clip, mark_in(review(web, clip)))
+    until(lambda: clip.fake.uploading == 1)
+    found = re.search(r'hx-get="(/youtube/uploads/\d+)"', page)
+    assert found
+    if change_it == "nudge":
+        data = {"edge": "end", "delta": "-1"}
+        answer = web.post(f"/candidates/{clip.clip_id}/nudge", data=data)
+    else:
+        data = {"action": change_it, "reason": "other", "note": "A mistake"}
+        answer = web.post(f"/candidates/{clip.clip_id}/decide", data=data)
+    assert found.group(1) in answer.text and found.group(1) in card(web, clip)
+
+
+def test_removing_says_the_video_stays_on_youtube() -> None:
+    templates = Path(__file__).parents[1] / "src" / "churchclips" / "web" / "templates"
+    for name in ("sermons.html", "partials/candidate.html"):
+        asked = re.findall(r'hx-confirm="Remove[^"]*"', (templates / name).read_text("utf-8"))
+        assert asked and all("stays on YouTube" in a or "stay on YouTube" in a for a in asked)

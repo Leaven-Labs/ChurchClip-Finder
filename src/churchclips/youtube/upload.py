@@ -27,6 +27,7 @@ PIECE = 8 * 1024 * 1024
 GIVE_UP = 600.0
 """Seconds without progress before giving up."""
 LONGEST_WAIT = 60.0
+LONGEST_TRY = 60.0
 VISIBILITIES = ("private", "unlisted", "public", "scheduled")
 
 
@@ -75,7 +76,8 @@ def _passing(exc: YouTubeError) -> bool:
 
 
 class _Patience:
-    """How long to wait between tries, and when to stop trying."""
+    """How long to wait between tries, and when to stop trying. One try and its wait count
+    as a minute at most: a much longer gap is the computer sleeping, not YouTube failing."""
 
     def __init__(
         self,
@@ -87,11 +89,14 @@ class _Patience:
         self.progressed()
 
     def progressed(self) -> None:
-        self._since, self._next = self._clock(), 1.0
+        self._tried, self._last, self._next = 0.0, self._clock(), 1.0
 
     def wait(self) -> bool:
         """Wait before the next try. False when it has gone on too long, or was stopped."""
-        if self._clock() - self._since >= GIVE_UP:
+        now = self._clock()
+        self._tried += min(now - self._last, LONGEST_TRY)
+        self._last = now
+        if self._tried >= GIVE_UP:
             return False
         left, self._next = self._next, min(self._next * 2, LONGEST_WAIT)
         while left > 0:
@@ -175,14 +180,16 @@ def upload(
     *,
     progress: Callable[[int], None],
     cancelled: Callable[[], bool],
-    committed: Callable[[], None] = lambda: None,
+    committed: Callable[[], bool] = lambda: True,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> Uploaded:
     """Send the video. ``progress`` is told how many bytes YouTube has; ``committed`` is
-    called when the last piece goes, after which it can't be cancelled. Raises ``Cancelled``,
+    called when the last piece is about to go, after which it can't be cancelled, and says
+    whether to go on. Raises ``Cancelled``,
     ``Unfinished``, or ``YouTubeError`` when no video was made."""
     all_sent = False  # from then on YouTube may have the video, so cancelling is too late
+    unsure = False  # whether YouTube may have the whole video now, without our knowing
 
     def stop() -> bool:
         return not all_sent and cancelled()
@@ -211,8 +218,10 @@ def upload(
                 end = sent + len(piece)
                 headers = {"Content-Range": f"bytes {sent}-{end - 1}/{size}"}
                 if end == size and not all_sent:
+                    if not committed():
+                        continue  # cancelled just in time
                     all_sent = True
-                    committed()
+                unsure = end == size
             headers["Authorization"] = f"Bearer {token}"
             try:
                 response = http.request("PUT", address, headers=headers, content=piece)
@@ -224,8 +233,11 @@ def upload(
                 progress(size)
                 return _finished(response, d)
             if response.status_code != 308:
+                if piece and response.status_code < 500:
+                    unsure = False  # it said no to the last piece itself
                 raise refusal(response)
             sent = min(_arrived(response), size)
+            unsure = sent == size
             asked = asking
             asking = sent == size  # it has everything, but hasn't said it is done
             if sent > best:
@@ -250,7 +262,7 @@ def upload(
                 exc = YouTubeError("YouTube stopped the upload. Try again.", exc.status)
             if not _passing(exc):
                 signed_out = exc.status == 401 or exc.reason == "invalid_grant"
-                if all_sent and (signed_out or exc.status in (404, 410)):
+                if unsure or (all_sent and (signed_out or exc.status in (404, 410))):
                     raise Unfinished from None
                 raise exc from None
             trouble = exc

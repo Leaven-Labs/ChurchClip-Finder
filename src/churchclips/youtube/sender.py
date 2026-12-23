@@ -8,6 +8,7 @@ import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 
 import httpx2
 from sqlalchemy.exc import OperationalError
@@ -17,13 +18,31 @@ from churchclips.core.models import UploadRow
 from churchclips.core.settings import Settings
 from churchclips.youtube.api import YouTubeError
 from churchclips.youtube.auth import Access
-from churchclips.youtube.service import DIDNT_FINISH, SendError, details_of, recheck
+from churchclips.youtube.only_one import OnlyOne
+from churchclips.youtube.service import (
+    DIDNT_FINISH,
+    SendError,
+    details_of,
+    mark_unfinished,
+    recheck,
+)
 from churchclips.youtube.upload import Cancelled, Details, Unfinished, Uploaded, upload
 from churchclips.youtube.vault import Vault
 
 log = logging.getLogger(__name__)
 CANT_READ = "The file can't be read."
+NOT_STARTED = "It couldn't be started. Try again."
 CANCELLED = "Cancelled. Nothing was put on YouTube."
+
+
+def _patiently[T](do: Callable[[], T]) -> T:
+    """Do it, trying again for a while when the database is busy."""
+    for _ in range(9):
+        try:
+            return do()
+        except OperationalError:
+            time.sleep(0.5)
+    return do()
 
 
 def _note(d: Details, done: Uploaded) -> str | None:
@@ -42,8 +61,11 @@ class Sender:
         settings: Callable[[], Settings],
         vault: Vault,
         http: Callable[[], httpx2.Client],
+        only_one: OnlyOne | None = None,
     ) -> None:
         self._sessions, self._settings, self._vault, self._http = sessions, settings, vault, http
+        self._only_one = only_one
+        self._cleaned = only_one is None
         self._queue: queue.Queue[int] = queue.Queue()
         self._lock = threading.Lock()
         """Held while an upload changes from waiting to sending or cancelled."""
@@ -52,6 +74,18 @@ class Sender:
         self._share = 0.0
         self._stop = self._too_late = False
         self._worker: threading.Thread | None = None
+
+    def alone(self) -> bool:
+        """Whether this is the copy of the app that may send. The first time it is, what an
+        earlier run left behind is marked as such."""
+        with self._lock:
+            if self._only_one is not None and not self._only_one.take():
+                return False
+            if not self._cleaned:
+                with self._sessions() as session:
+                    mark_unfinished(session)
+                self._cleaned = True
+            return True
 
     def put(self, upload_id: int) -> None:
         """Send this one when its turn comes."""
@@ -86,8 +120,8 @@ class Sender:
                 return self._stop
             if upload_id not in self._pending:
                 return False
+            self._finish(upload_id, "cancelled", CANCELLED)  # first: it can fail
             self._pending.discard(upload_id)
-            self._finish(upload_id, "cancelled", CANCELLED)
             return True
 
     def _finish(
@@ -101,14 +135,8 @@ class Sender:
                 session.commit()
 
     def _keep(self, upload_id: int, status: str, message: str | None, video_id: str | None) -> None:
-        """Record how a sent video ended, even when the database is busy for a while."""
-        for left in range(9, -1, -1):
-            try:
-                return self._finish(upload_id, status, message, video_id)
-            except OperationalError:
-                if not left:
-                    raise
-                time.sleep(0.5)
+        """Record how it ended, even when the database is busy for a while."""
+        _patiently(lambda: self._finish(upload_id, status, message, video_id))
 
     def _run(self) -> None:
         while True:
@@ -127,21 +155,34 @@ class Sender:
                     self._pending.discard(upload_id)
                     self._current = None
 
-    def _send(self, upload_id: int) -> None:
-        settings = self._settings()
+    def _start(self, upload_id: int, settings: Settings) -> tuple[Path, Details, int] | None:
+        """Check it once more and mark it as sending. None when it isn't to go."""
         with self._sessions() as session:
             row = session.get(UploadRow, upload_id)
             if row is None or row.status != "waiting":
-                return
+                return None
             try:
                 path = recheck(session, row, settings, datetime.now(UTC))
             except (SendError, OSError) as exc:
                 said = str(exc) if isinstance(exc, SendError) else CANT_READ
                 self._finish_in(session, row, said)
-                return
+                return None
             d, size = details_of(row), row.file_size
             row.status = "sending"
             session.commit()  # before the first request, so a restart knows it had begun
+            return path, d, size
+
+    def _send(self, upload_id: int) -> None:
+        settings = self._settings()
+        try:
+            ready = _patiently(lambda: self._start(upload_id, settings))
+        except Exception as exc:  # nothing was sent; say so, or it would wait for ever
+            log.error("Starting upload %s failed: %s", upload_id, type(exc).__name__)
+            self._keep(upload_id, "failed", NOT_STARTED, None)
+            return
+        if ready is None:
+            return
+        path, d, size = ready
         status, message, video_id = "unfinished", DIDNT_FINISH, None
         try:
             with self._http() as http, path.open("rb") as file:
@@ -177,6 +218,7 @@ class Sender:
         with self._lock:
             self._share = share
 
-    def _commit(self) -> None:
+    def _commit(self) -> bool:
         with self._lock:
-            self._too_late = True
+            self._too_late = not self._stop
+            return self._too_late

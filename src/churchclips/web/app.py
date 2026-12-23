@@ -21,8 +21,8 @@ from churchclips.review.service import ClipGone
 from churchclips.segment import format_timecode
 from churchclips.vertical import fonts
 from churchclips.web.jobs import Jobs, running_for, scene, shown_progress
+from churchclips.youtube.only_one import OnlyOne
 from churchclips.youtube.sender import Sender
-from churchclips.youtube.service import mark_unfinished
 from churchclips.youtube.vault import Vault
 
 WEB_DIR = Path(__file__).parent
@@ -82,7 +82,7 @@ def check_for_updates_in_background(app: FastAPI) -> None:
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
-def _hostname(value: str) -> str:
+def hostname(value: str) -> str:
     return (urlsplit(f"//{value}").hostname or "").lower()
 
 
@@ -114,10 +114,13 @@ def create_app(
     app.state.vault = vault or Vault()
     app.state.youtube_http = youtube_http
     app.state.sender = Sender(
-        app.state.sessions, lambda: app.state.settings, app.state.vault, youtube_http
+        app.state.sessions,
+        lambda: app.state.settings,
+        app.state.vault,
+        youtube_http,
+        OnlyOne(settings.paths.data_dir / "youtube.lock"),
     )
-    with app.state.sessions() as session:
-        mark_unfinished(session)
+    app.state.sender.alone()  # tidies up after an earlier run, unless another copy is open
     fonts.use_data_dir(settings.paths.data_dir)  # where the church's own fonts are kept
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     hosts = allowed_hosts(settings)
@@ -126,12 +129,12 @@ def create_app(
     async def local_only(request: Request, call_next):  # type: ignore[no-untyped-def]
         """Refuse requests for another host name (DNS rebinding) and form posts sent by
         other web sites (cross-site requests)."""
-        host = _hostname(request.headers.get("host", ""))
+        host = hostname(request.headers.get("host", ""))
         if hosts is not None and host not in hosts:
             return PlainTextResponse("Unknown host.", status_code=403)
         if request.method not in ("GET", "HEAD", "OPTIONS"):
             origin = request.headers.get("origin")
-            if origin and _hostname(urlsplit(origin).netloc) != host:
+            if origin and hostname(urlsplit(origin).netloc) != host:
                 return PlainTextResponse("Cross-site request refused.", status_code=403)
         return await call_next(request)
 

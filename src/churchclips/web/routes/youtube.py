@@ -25,13 +25,14 @@ from churchclips.core.config_file import settings_file, update_config
 from churchclips.core.models import CandidateRow, UploadRow
 from churchclips.core.settings import SettingsError
 from churchclips.vertical.service import made_file
-from churchclips.web.app import templates
+from churchclips.web.app import LOCAL_HOSTS, hostname, templates
 from churchclips.web.jobs import Job
 from churchclips.web.routes.common import not_found, session_for, settings_of
 from churchclips.youtube.api import YouTubeError
 from churchclips.youtube.auth import SignIn, channel
 from churchclips.youtube.service import (
     ACTIVE,
+    ANOTHER_COPY,
     BUSY,
     MAX_DESCRIPTION,
     NOT_REVIEWED,
@@ -56,7 +57,10 @@ _attempts = itertools.count(1)
 
 
 def is_here(request: Request) -> bool:
-    """Whether the page is open on the computer the app runs on."""
+    """Whether the page is open on the computer the app runs on, under that computer's own
+    name: another name that leads here could be a web page's trick (DNS rebinding)."""
+    if hostname(request.headers.get("host", "")) not in LOCAL_HOSTS:
+        return False
     try:
         address = ipaddress.ip_address(request.client.host if request.client else "")
     except ValueError:
@@ -141,6 +145,8 @@ def connect(
             request, "partials/youtube_connecting.html", {"error": why}
         )
 
+    if not state.sender.alone():
+        return refuse(ANOTHER_COPY)
     if state.sender.busy():
         return refuse(BUSY)
     if not client_id.endswith(CLIENT_ENDING):
@@ -198,6 +204,8 @@ def connect(
 def disconnect(request: Request) -> HTMLResponse:
     """Forget the sign-in on this computer. Google isn't asked to end it: that ends it for
     the whole Google project, which another app (Stream Scheduler) may be using."""
+    if not request.app.state.sender.alone():
+        return _page(request, error=ANOTHER_COPY)
     if request.app.state.sender.busy():
         return _page(request, error=BUSY)
     try:
@@ -398,6 +406,8 @@ def send(
             d = read_details(values, datetime.now(UTC))
         except SendError as exc:
             return _form(request, candidate_id, values, str(exc))
+        if not request.app.state.sender.alone():
+            return _refused(request, ANOTHER_COPY)
         again = values.get("again") == "yes"
         try:
             row = add(session, item, d, settings_of(request), values.get("mark", ""), again)

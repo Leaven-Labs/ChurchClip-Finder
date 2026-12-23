@@ -170,9 +170,11 @@ class Access:
                     secret = self._vault.get(CLIENT_SECRET)
                     refresh = self._vault.get(REFRESH_TOKEN)
                 except VaultError as exc:
-                    raise YouTubeError(str(exc)) from None
+                    raise YouTubeError(str(exc), 400) from None  # waiting won't help
                 if not (self._client_id and secret and refresh):
-                    raise YouTubeError("Connect your YouTube channel in Settings → YouTube first.")
+                    raise YouTubeError(
+                        "Connect your YouTube channel in Settings → YouTube first.", 400
+                    )
                 answer = call(
                     self._http,
                     "POST",
