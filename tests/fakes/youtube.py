@@ -40,6 +40,7 @@ class FakeYouTube:
         """The metadata each upload was started with."""
         self.received = b""
         self.videos: list[bytes] = []
+        self.thumbnails: list[tuple[str, str, bytes]] = []
         self.size = 0
         self.privacy: str | None = None
         """What YouTube makes the video, when not what was asked."""
@@ -68,6 +69,11 @@ class FakeYouTube:
             return httpx2.Response(200, json=answer)
         if url.path == "/youtube/v3/channels":
             return httpx2.Response(200, json={"items": self.channels})
+        if url.path == "/upload/youtube/v3/thumbnails/set":
+            self.thumbnails.append(
+                (url.params["videoId"], request.headers["Content-Type"], request.content)
+            )
+            return httpx2.Response(200, json={"items": []})
         if url.path == "/upload/youtube/v3/videos" and request.method == "POST":
             self.sessions.append(json.loads(request.content))
             self.received = b""

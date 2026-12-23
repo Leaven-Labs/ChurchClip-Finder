@@ -1,0 +1,9 @@
+{# Whether the full sermon can go to YouTube now; the form lives in the box below it. #}
+<div id="yt-sermon-{{ y.id }}" class="yt" hx-get="/youtube/sermons/{{ y.id }}" hx-trigger="clipfile from:body" hx-swap="outerHTML">
+  {% if y.state == "ready" %}<button hx-get="/youtube/sermons/{{ y.id }}/form" hx-target="#ytbox-sermon-{{ y.id }}" hx-swap="innerHTML" hx-sync="this:drop">Send full sermon to YouTube</button>
+  {% elif y.state == "refused" %}<p class="small muted">{{ y.why }}</p>
+  {% elif y.state == "unconnected" %}<p class="small muted"><a href="/settings/youtube">Connect YouTube</a> to send the full sermon from here.</p>
+  {% elif y.state == "elsewhere" %}<p class="small muted">To send this to YouTube, use the computer that runs ChurchClips Finder.</p>
+  {% endif %}
+  {% if y.long and y.state == "ready" %}<p class="small muted">YouTube takes videos over 15 minutes only from channels verified by phone: <a href="https://www.youtube.com/verify" target="_blank" rel="noopener">youtube.com/verify</a>.</p>{% endif %}
+</div>

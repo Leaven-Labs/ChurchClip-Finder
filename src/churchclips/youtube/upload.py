@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, BinaryIO
 from urllib.parse import urlsplit
 
@@ -22,6 +23,8 @@ from churchclips.youtube.api import YouTubeError, call, refusal
 from churchclips.youtube.auth import Access
 
 UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos"
+THUMBNAIL_URL = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set"
+THUMBNAIL_WAIT = 5.0
 PIECE = 8 * 1024 * 1024
 """YouTube wants a multiple of 256 KiB."""
 GIVE_UP = 600.0
@@ -169,6 +172,39 @@ def _finished(response: httpx2.Response, d: Details) -> Uploaded:
         )
     except (ValueError, KeyError, TypeError, AttributeError):
         raise Unfinished from None
+
+
+def set_thumbnail(
+    http: httpx2.Client,
+    access: Access,
+    video_id: str,
+    path: Path,
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
+    """Give a video its picture. Safe to try again: the same picture is set twice at worst."""
+    data = path.read_bytes()
+    kind = "image/png" if path.suffix == ".png" else "image/jpeg"
+    renewed = False
+    for left in (3, 2, 1, 0):
+        try:
+            call(
+                http,
+                "POST",
+                THUMBNAIL_URL,
+                token=access.token(),
+                params={"videoId": video_id, "uploadType": "media"},
+                content=data,
+                headers={"Content-Type": kind},
+            )
+            return
+        except YouTubeError as exc:
+            if exc.status == 401 and not renewed:
+                renewed = True
+                access.token(fresh=True)
+            elif not left or not _passing(exc):
+                raise
+            else:
+                sleep(THUMBNAIL_WAIT)
 
 
 def upload(

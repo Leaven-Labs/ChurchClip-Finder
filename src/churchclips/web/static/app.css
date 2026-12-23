@@ -499,3 +499,4 @@ input[type=file] { max-width: 100%; min-width: 0; }
 .ytstatus .notice { margin-bottom: 8px; }
 .guide { padding-left: 1.3rem; max-width: 46rem; }
 .guide .step { margin: .7rem 0; }
+.ytthumb { display: block; width: 100%; max-width: 270px; border-radius: 8px; }

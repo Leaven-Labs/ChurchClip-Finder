@@ -1,5 +1,5 @@
 {# Exactly what will go out. The mark stands for all of it; the server works it out again. #}
-<form class="ytform" hx-post="/youtube/clips/{{ id }}/send" hx-target="#ytbox-{{ id }}" hx-swap="innerHTML" hx-sync="this:drop" hx-disabled-elt="find button">
+<form class="ytform" hx-post="{{ t.url }}/send" hx-target="#{{ t.box }}" hx-swap="innerHTML" hx-sync="this:drop" hx-disabled-elt="find button">
   <p class="caps">Check before it goes</p>
   {% if notice %}<p class="notice warn" role="alert">{{ notice }}</p>{% endif %}
   {% if before %}{% set last = before[0] %}
@@ -11,12 +11,14 @@
   {% elif d.visibility == "unlisted" %}Only people with the link can see it.
   {% else %}It stays private: only people who manage your channel can see it.{% endif %}</p>
   <p class="small muted">{{ "Made for kids." if d.made_for_kids else "Not made for kids." }}{% if not d.description %} No description.{% endif %}</p>
+  {% if t.kind == "sermons" %}<p class="small muted">The full sermon: {{ item.path.name }}, {{ item.size | filesizeformat }}{% if length %}, {{ length | tc }}{% endif %}.{% if not f.thumbnail %} YouTube picks the thumbnail.{% endif %}</p>
+  {% if f.thumbnail %}<p><img class="ytthumb" src="/youtube/thumbnails/{{ f.thumbnail }}" alt="The thumbnail that goes with it"></p>{% endif %}{% endif %}
   {% if d.description %}<div class="yttext small">{{ d.description }}</div>{% endif %}
-  {% for name in ("title", "description", "visibility", "kids", "date", "time") %}<input type="hidden" name="{{ name }}" value="{{ f[name] }}">
+  {% for name in ("title", "description", "visibility", "kids", "date", "time") + (("thumbnail",) if t.kind == "sermons" else ()) %}<input type="hidden" name="{{ name }}" value="{{ f[name] or '' }}">
   {% endfor %}<input type="hidden" name="mark" value="{{ mark }}">
   {% if before %}<input type="hidden" name="again" value="yes">{% endif %}
   <div class="actions">
     <button class="primary">{{ "Send another copy" if before else "Send it" }}</button>
-    <button type="button" hx-disabled-elt="this" hx-post="/youtube/clips/{{ id }}/review" hx-vals='{"back": "1"}' hx-include="closest form" hx-target="#ytbox-{{ id }}" hx-swap="innerHTML">Back</button>
+    <button type="button" hx-disabled-elt="this" hx-post="{{ t.url }}/review" hx-vals='{"back": "1"}' hx-include="closest form" hx-target="#{{ t.box }}" hx-swap="innerHTML">Back</button>
   </div>
 </form>
