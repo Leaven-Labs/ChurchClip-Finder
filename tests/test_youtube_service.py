@@ -374,7 +374,8 @@ def test_a_sermon_being_sent_cant_be_removed(clip: Ready) -> None:
     assert web.post(f"/sermons/{clip.sermon_id}/remove").status_code == 200
 
 
-def test_a_clip_being_sent_isnt_made_again(clip: Ready) -> None:
+def test_a_clip_being_sent_isnt_made_again(clip: Ready, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("churchclips.web.routes.vertical.find_ffmpeg", lambda s: Path("ffmpeg"))
     web = clip.web()
     sent(clip)
     before = clip.path.read_bytes()
