@@ -100,7 +100,7 @@ Copyright (c) 2014-2017, Roman Sirokov.
 The app bundles the Python packages this project depends on (see `uv.lock`), each under
 its own license, including faster-whisper and CTranslate2 (MIT), onnxruntime (MIT),
 FastAPI and Starlette (MIT), Uvicorn (BSD-3-Clause), SQLAlchemy and Alembic (MIT),
-Pydantic (MIT), Pillow (MIT-CMU), PyAV (BSD-3-Clause, with its own LGPL ffmpeg
+Pydantic (MIT), keyring (MIT), Pillow (MIT-CMU), PyAV (BSD-3-Clause, with its own LGPL ffmpeg
 libraries), and the Anthropic SDK (MIT).
 
 ## Parakeet TDT 0.6B v2 (downloaded, not bundled)

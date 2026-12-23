@@ -467,3 +467,61 @@ def test_media_foundation_is_used_only_where_it_works(monkeypatch: pytest.Monkey
     assert encoders.h264_args(Path("C:/app/ffmpeg.exe"))[:2] == ["-c:v", "h264_mf"]
     monkeypatch.setattr(encoders, "encoder_works", lambda ffmpeg, name: False)  # an "N" edition
     assert encoders.h264_args(Path("C:/app/ffmpeg.exe"))[:2] == ["-c:v", "libopenh264"]
+
+
+# --- YouTube in the app ---------------------------------------------------------------------
+
+
+def selftested(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[bool, str]:
+    from churchclips import desktop
+
+    monkeypatch.setattr(encoders, "available_encoders", lambda ffmpeg: {"libx264"})
+    lines: list[str] = []
+    ok = desktop.selftest(load_settings(), lines.append)
+    return ok, "\n".join(lines)
+
+
+def test_the_selftest_covers_youtube(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from churchclips.youtube.vault import Vault
+
+    monkeypatch.setattr(Vault, "available", lambda self: "")
+    _, said = selftested(tmp_path, monkeypatch)
+    assert "page /settings/youtube = 200" in said
+    assert f"keychain = {Vault().where()}" in said
+
+
+@pytest.mark.parametrize("frozen", [True, False])
+def test_an_app_without_a_keychain_fails_its_selftest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, frozen: bool
+) -> None:
+    from churchclips.youtube.vault import Vault
+
+    monkeypatch.setattr(Vault, "available", lambda self: "There is no keychain.")
+    monkeypatch.setattr(sys, "frozen", frozen, raising=False)
+    monkeypatch.setattr(sys, "platform", "linux")  # leaves out the speech model's checks
+    ok, said = selftested(tmp_path, monkeypatch)
+    assert ("FAIL: keychain: There is no keychain." in said) is frozen
+    assert not (frozen and ok)
+
+
+def test_closing_asks_only_while_a_video_is_being_sent() -> None:
+    from types import SimpleNamespace
+
+    from churchclips.desktop import CLOSING_WORDS, ask_before_closing
+
+    handlers: list = []
+
+    class Closing:
+        def __iadd__(self, handler):  # type: ignore[no-untyped-def]
+            handlers.append(handler)
+            return self
+
+    going = [True]
+    window = SimpleNamespace(events=SimpleNamespace(closing=Closing()), confirm_close=False)
+    ask_before_closing(window, SimpleNamespace(busy=lambda: going[0]))
+    assert handlers[0]() is not False and window.confirm_close is True
+    going[0] = False
+    assert handlers[0]() is not False and window.confirm_close is False
+    assert CLOSING_WORDS["global.quitConfirmation"] == (
+        "A video is still being sent to YouTube. Close anyway?"
+    )
