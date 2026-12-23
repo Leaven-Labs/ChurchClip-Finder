@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, tzinfo
 from typing import Any
@@ -14,7 +14,7 @@ from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Session
 
 from churchclips.builtin.catalog import load_catalog
-from churchclips.core.models import CandidateRow, Run
+from churchclips.core.models import CandidateRow, Run, Transcript
 from churchclips.finder.validators import OVERRIDABLE, Problem
 from churchclips.review.reread import can_reread, reread_of
 from churchclips.review.service import (
@@ -25,6 +25,7 @@ from churchclips.review.service import (
     problems_now,
     sermon_map_of,
 )
+from churchclips.segment import Sentence
 from churchclips.web.app import templates
 from churchclips.web.jobs import Job
 from churchclips.web.routes.common import sentences_of_run, settings_of
@@ -100,6 +101,32 @@ def run_when(run: Run) -> str:
     return f"{when:%b} {when.day}, {when.year} at {when:%H:%M}"
 
 
+def word_times(
+    text: str, words: Sequence[dict[str, Any]], sentences: Sequence[Sentence], first: int, last: int
+) -> str | None:
+    """When each word of ``text`` is spoken, in seconds of the video, for lighting the words
+    as a clip plays: one time per word as shown. None unless the transcript's words for
+    sentences first..last are exactly the words of ``text``."""
+    if not 0 <= first <= last < len(sentences):
+        return None
+    shown: list[str] = []
+    starts: list[float] = []
+    for s in sentences[first : last + 1]:
+        for i in range(s.first_word, s.last_word + 1):
+            if i >= len(words):
+                return None
+            piece = words[i]["text"]
+            # A piece without a space before it (a full stop, say) belongs to the word before.
+            if i == s.first_word or piece[:1].isspace():
+                shown.append(piece.strip())
+                starts.append(float(words[i]["start"]))
+            else:
+                shown[-1] += piece.rstrip()
+    if shown != text.split():
+        return None
+    return " ".join(f"{t:.2f}" for t in starts)
+
+
 templates.env.globals["run_label"] = run_label
 templates.env.globals["run_when"] = run_when
 templates.env.filters["local"] = local_time
@@ -142,6 +169,8 @@ class Card:
     """What an approved-anyway clip accepted, in plain words where it can be."""
     answer_length: str | None
     """What Include the answer would make the clip, when it is offered."""
+    times: str | None = None
+    """When each word shown is spoken: see ``word_times``."""
     reading: Reading | None = None
     """The cold read section; none for a clip that can't be read."""
 
@@ -185,6 +214,8 @@ def cards_for(
         run: Run = group[0].run
         sentences = sentences_of_run(session, run)
         sermon_map = sermon_map_of(run)
+        transcript = session.get(Transcript, run.transcript_id)
+        words = transcript.words if transcript else []
         for c in group:
             found = problems_now(c, sentences, clips, sermon_map)
             plain = {p.message: plain_reason(p) for p in found}
@@ -205,6 +236,13 @@ def cards_for(
                 notices=[r for r, p in zip(reasons, found, strict=True) if _worth_showing(c, p)],
                 accepted=[plain.get(o["message"], o["message"]) for o in c.override or []],
                 answer_length=answer,
+                times=word_times(
+                    c.text,
+                    words,
+                    sentences,
+                    c.start_index if c.edited_start_index is None else c.edited_start_index,
+                    c.end_index if c.edited_end_index is None else c.edited_end_index,
+                ),
                 reading=reading_of(request, c),
             )
     return cards

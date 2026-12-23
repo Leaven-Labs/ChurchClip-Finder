@@ -1,0 +1,13 @@
+{# The sermon as a strip of sound, with the app icon's crop marks at work on it. Decoration:
+   the bar and the words under it say the same. It is drawn again every second, so every
+   animation starts at --clock and carries on. #}
+<div class="scene {{ picture.step }}" aria-hidden="true" style="--clock: -{{ "%.2f" | format(picture.clock) }}s">
+  {% if picture.step == "check" %}
+  {% for n in range(picture.total) %}<svg class="chk{{ " lit" if n < picture.done else (" next" if n == picture.done) }}" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"/><path d="M9.5 7.5v9l7-4.5z"/></svg>{% endfor %}
+  {% else %}
+  <div class="wave">{% for n in range(56) %}<i style="--n: {{ n }}; --h: {{ 24 + (n * 37 + n * n * 11) % 61 }}%"></i>{% endfor %}</div>
+  {% if picture.step != "listen" %}
+  <div class="glide"><svg class="crop" viewBox="0 0 36 64" fill="none"><path d="M2 14V8a6 6 0 0 1 6-6h5M23 2h5a6 6 0 0 1 6 6v6M2 50v6a6 6 0 0 0 6 6h5M23 62h5a6 6 0 0 0 6-6v-6"/></svg></div>
+  {% endif %}
+  {% endif %}
+</div>

@@ -1,5 +1,11 @@
 # What's new
 
+## Next version
+
+- **Follow along:** play a clip and its transcript opens, with each word lit up as the pastor says it.
+- **Watch it work:** while clips are being found, crop marks move along the sermon, and a play button lights up for each clip that has been checked.
+- **A little ceremony:** new clips are dealt out, best first, the first time you open them, and crop marks close around a clip you approve. All of this is off when your computer is set to reduce motion.
+
 ## 0.0.2
 
 Make clips that look like your church: choose the shape, the framing and the caption look, and see each clip before you make it. You can also make a clip yourself from the transcript, and look again at clips that were left out.

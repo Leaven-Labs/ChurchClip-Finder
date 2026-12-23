@@ -17,7 +17,7 @@ from churchclips.core.settings import Settings, load_settings
 from churchclips.review.service import ClipGone
 from churchclips.segment import format_timecode
 from churchclips.vertical import fonts
-from churchclips.web.jobs import Jobs, running_for, shown_progress
+from churchclips.web.jobs import Jobs, running_for, scene, shown_progress
 
 WEB_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=WEB_DIR / "templates")
@@ -45,6 +45,7 @@ templates.env.globals["learning_for"] = _learning
 templates.env.globals["app_version"] = __version__
 templates.env.globals["church_line"] = _church_line
 templates.env.globals["running_for"] = running_for
+templates.env.globals["scene_of"] = scene
 templates.env.globals["shown_progress"] = shown_progress
 
 
