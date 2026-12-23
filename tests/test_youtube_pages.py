@@ -417,3 +417,13 @@ def test_every_page_of_it_works_with_nothing_connected(settings: Settings) -> No
     web = TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 1))
     page = web.get("/settings").text
     assert page.count('href="/settings/youtube"') == 2  # the tab and the sidebar
+
+
+def test_the_box_is_filled_and_never_replaced(clip: Ready, web: TestClient) -> None:
+    """htmx passes hx-swap down from the elements around it, so each request says its own."""
+    form = web.get(f"/youtube/clips/{clip.clip_id}/form").text
+    strip = web.get(f"/youtube/clips/{clip.clip_id}").text
+    for page in (strip, form, review(web, clip)):
+        tags = [t for t in re.findall(r"<[^>]+>", page) if 'hx-target="#ytbox-' in t]
+        assert tags
+        assert all('hx-swap="innerHTML"' in t for t in tags)

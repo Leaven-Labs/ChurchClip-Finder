@@ -26,7 +26,7 @@
 {% endif %}
 
 {% macro guide() %}
-<p class="notice">Already using Stream Scheduler? Use the same Google project: turn to step 6 and make a second client for this app.</p>
+<p>Already using Stream Scheduler? Use the same Google project: turn to step 6 and make a second client for this app.</p>
 <ol class="guide">
   <li class="step"><b>Create a Google Cloud project.</b> Open {{ out("https://console.cloud.google.com/projectcreate", "Create a project") }}, sign in, name it (ChurchClips, say) and press <b>Create</b>. It's free and needs no billing account.</li>
   <li class="step"><b>Turn on YouTube.</b> With the project selected, open {{ out("https://console.cloud.google.com/apis/library/youtube.googleapis.com", "YouTube Data API v3") }} and press <b>Enable</b>.</li>

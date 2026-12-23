@@ -1,5 +1,5 @@
 {# What goes with the video. Nothing is sent from here: Review shows it first. #}
-<form class="ytform" hx-post="/youtube/clips/{{ id }}/review" hx-target="#ytbox-{{ id }}" hx-sync="this:drop" hx-disabled-elt="find button">
+<form class="ytform" hx-post="/youtube/clips/{{ id }}/review" hx-target="#ytbox-{{ id }}" hx-swap="innerHTML" hx-sync="this:drop" hx-disabled-elt="find button">
   <p class="caps">Send to YouTube</p>
   <p class="small muted">Channel: <b>{{ channel }}</b></p>
   {% if error %}<p class="notice no" role="alert">{{ error }}</p>{% endif %}
@@ -23,5 +23,5 @@
     <span class="small muted">{{ zone }}, this computer's time</span>
   </div>
   <div class="actions"><button class="primary">Review</button>
-    <button type="button" hx-get="/youtube/clips/{{ id }}/box" hx-target="#ytbox-{{ id }}">Close</button></div>
+    <button type="button" hx-disabled-elt="this" hx-get="/youtube/clips/{{ id }}/box" hx-target="#ytbox-{{ id }}" hx-swap="innerHTML">Close</button></div>
 </form>
