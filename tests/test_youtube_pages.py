@@ -112,6 +112,9 @@ def test_connecting_keeps_the_secrets_in_the_keychain_only(
     assert (saved.client_id, saved.channel_id, saved.channel_title) == (CLIENT, "UC1", "Our Church")
     files = [p for p in tmp_path.rglob("*") if p.is_file()]
     assert any(p.suffix == ".db" for p in files) and any(p.suffix == ".toml" for p in files)
+    lock = settings.paths.data_dir / "youtube.lock"  # Windows lets no one read it while it is held
+    assert lock.stat().st_size == 0
+    files.remove(lock)
     for secret in ("GOCSPX-NEW", "REFRESH-NEW", "ACCESS-1"):
         assert secret not in page + caplog.text
         assert not [p for p in files if secret.encode() in p.read_bytes()]
