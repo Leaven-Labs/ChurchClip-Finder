@@ -14,5 +14,11 @@ def setup_logging(level: str | int = "INFO") -> None:
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
         datefmt="%H:%M:%S",
     )
+    quiet_libraries()
+
+
+def quiet_libraries() -> None:
+    """Keep these libraries' web addresses out of the log: the address a video is uploaded
+    to works like a key."""
     for name in _QUIET:
         logging.getLogger(name).setLevel(logging.WARNING)

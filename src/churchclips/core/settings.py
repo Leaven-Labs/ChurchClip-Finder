@@ -287,6 +287,19 @@ class WebSettings(_Section):
     port: int = Field(default=8000, ge=1, le=65535)
 
 
+class YouTubeSettings(_Section):
+    """The connected YouTube channel. The client secret and the sign-in are in the system
+    keychain, never here."""
+
+    client_id: str = ""
+    channel_id: str = ""
+    channel_title: str = ""
+    description: str = Field(default="", max_length=5000)
+    """What every video's description starts as."""
+    made_for_kids: bool | None = None
+    """The last answer given, which the next form starts from. None before the first."""
+
+
 class Settings(_Section):
     # Built per Settings object, so the default data folder is read when settings load.
     paths: PathSettings = Field(default_factory=PathSettings)
@@ -297,6 +310,7 @@ class Settings(_Section):
     vertical: VerticalSettings = VerticalSettings()
     web: WebSettings = WebSettings()
     updates: UpdateSettings = UpdateSettings()
+    youtube: YouTubeSettings = YouTubeSettings()
 
     config_file: Path | None = None
     """The file these settings were read from, if any. Set by the loader."""

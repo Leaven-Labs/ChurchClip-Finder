@@ -13,7 +13,7 @@ from churchclips.core.database import (
     make_session_factory,
     upgrade_database,
 )
-from churchclips.core.models import CandidateRow
+from churchclips.core.models import CandidateRow, UploadRow
 from churchclips.core.settings import Settings
 from tests.board_fixture import add_run, make_sermon
 
@@ -26,7 +26,7 @@ def test_upgrade_creates_database_at_head(settings: Settings) -> None:
     try:
         assert "alembic_version" in inspect(engine).get_table_names()
         with engine.connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0011"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0012"
             assert conn.execute(text("PRAGMA foreign_keys")).scalar() == 1
     finally:
         engine.dispose()
@@ -290,3 +290,61 @@ def test_the_tables_are_the_same_migrated_or_made_from_the_model(
     finally:
         migrated.dispose()
         modelled.dispose()
+
+
+def test_uploads_come_and_go_with_the_upgrade(settings: Settings) -> None:
+    upgrade_database(settings, "0011")
+    engine = make_engine(settings)
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO sermons (title, source_path, file_hash, file_size, created_at)"
+                    " VALUES ('A', 'a.mp4', 'aa', 1, '2026-01-01')"
+                )
+            )
+            before = [tuple(r) for r in conn.execute(text("SELECT * FROM sermons"))]
+        upgrade_database(settings)
+        assert "uploads" in inspect(engine).get_table_names()
+        command.downgrade(alembic_config(settings), "0011")
+        assert "uploads" not in inspect(engine).get_table_names()
+        with engine.connect() as conn:
+            assert [tuple(r) for r in conn.execute(text("SELECT * FROM sermons"))] == before
+    finally:
+        engine.dispose()
+
+
+def test_an_upload_record_goes_with_its_clip_and_its_id_is_not_reused(settings: Settings) -> None:
+    def record(session, sermon_id: int, clip_id: int | None) -> int:  # type: ignore[no-untyped-def]
+        row = UploadRow(
+            kind="clip", sermon_id=sermon_id, candidate_id=clip_id, channel_id="UC1",
+            channel_title="Church", title="T", description="", visibility="private",
+            made_for_kids=False, file_name="a.mp4", file_size=5_000_000_000,
+            file_mtime_ns=1_800_000_000_123_456_789, status="waiting",
+        )  # fmt: skip
+        session.add(row)
+        session.flush()
+        return row.id
+
+    upgrade_database(settings)
+    engine = make_engine(settings)
+    sessions = make_session_factory(engine)
+    try:
+        with sessions.begin() as session:
+            sermon = make_sermon(session)
+            run = add_run(session, sermon, [(0, 3, 1, "approved")])
+            first = record(session, sermon.id, run.candidates[0].id)
+            session.delete(run.candidates[0])
+            session.flush()
+            session.expire_all()
+            assert session.get(UploadRow, first) is None
+            second = record(session, sermon.id, None)
+            assert second > first
+            session.delete(run)
+            session.flush()
+            session.delete(sermon)
+            session.flush()
+            session.expire_all()
+            assert session.get(UploadRow, second) is None
+    finally:
+        engine.dispose()

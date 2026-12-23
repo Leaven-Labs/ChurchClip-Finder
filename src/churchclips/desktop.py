@@ -269,6 +269,7 @@ def run(settings: Settings) -> None:
 
 def main() -> None:
     """Entry point of the bundled app. ``--selftest [LOG]`` checks it without a window."""
+    from churchclips.core.log import quiet_libraries
     from churchclips.core.settings import load_settings
 
     if "--selftest" in sys.argv:
@@ -290,6 +291,7 @@ def main() -> None:
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    quiet_libraries()
     try:
         run(load_settings())
     except Exception:
