@@ -71,4 +71,6 @@
     {% with draft_job = v.draft_job, draft = v.draft %}{% include "partials/vertical_draft.html" %}{% endwith %}
   </div>
   <div id="vjob-{{ c.id }}">{% with job = v.job %}{% include "partials/job.html" %}{% endwith %}</div>
+  {% with y = v.youtube %}{% include "partials/youtube_clip.html" %}{% endwith %}
+  <div id="ytbox-{{ c.id }}">{% if v.upload %}{% with u = v.upload.u, active = v.upload.active, share = v.upload.share, can_cancel = v.upload.can_cancel %}{% include "partials/youtube_status.html" %}{% endwith %}{% endif %}</div>
 </details>

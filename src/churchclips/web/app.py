@@ -169,6 +169,7 @@ def create_app(
         settings_page,
         speech,
         vertical,
+        youtube,
     )
 
     for module in (
@@ -185,6 +186,7 @@ def create_app(
         model_setup,
         speech,
         vertical,
+        youtube,
     ):  # add first: /sermons/new before /sermons/{id}
         app.include_router(module.router)
     return app

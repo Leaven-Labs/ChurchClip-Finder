@@ -64,6 +64,7 @@ from churchclips.web.routes.common import (
     session_for,
     settings_of,
 )
+from churchclips.web.routes.youtube import clip_strip, latest, upload_context
 from churchclips.youtube.service import BUSY, active
 
 router = APIRouter()
@@ -111,6 +112,7 @@ def vertical_context(request: Request, session: Session, c: CandidateRow) -> dic
     jobs = request.app.state.jobs
     run = c.run
     done, changed = made_file(session, c, settings_of(request))
+    sent = latest(session, c.id)
     follow = follows(c, settings_of(request).vertical.follow_preacher)
     framing = framing_of(c)
     size = source_size(request, run.sermon)
@@ -150,6 +152,8 @@ def vertical_context(request: Request, session: Session, c: CandidateRow) -> dic
         "job": jobs.find("vertical", str(c.id)),
         "done": str(done) if done else None,
         "changed": changed,
+        "youtube": clip_strip(request, session, c, done is not None, changed),
+        "upload": upload_context(request, sent) if sent else None,
         **look_context(request, session, c, words),
         "source_w": size[0],
         "source_h": size[1],
@@ -497,7 +501,9 @@ def notes_response(
         **look_context(request, session, c, words),
         "redraw_look": redraw_look,
     }
-    return templates.TemplateResponse(request, "partials/vertical_notes.html", context)
+    response = templates.TemplateResponse(request, "partials/vertical_notes.html", context)
+    response.headers["HX-Trigger"] = "clipfile"  # whether it can go to YouTube may differ now
+    return response
 
 
 @router.get("/candidates/{candidate_id}/preview.jpg")

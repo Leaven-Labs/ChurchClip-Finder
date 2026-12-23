@@ -479,3 +479,23 @@ code, .job .notice, .notice { overflow-wrap: anywhere; }
 .vmore label.check { justify-content: flex-start; }
 input[type=file] { max-width: 100%; min-width: 0; }
 .row > * { min-width: 0; }
+
+/* ---- sending to YouTube -------------------------------------------------------------------- */
+.yt { margin-top: .8rem; }
+.yt:not(:has(*)) { margin: 0; }
+.ytform { margin: .6rem 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.ytform > label { display: block; margin: .6rem 0 .25rem; }
+.ytform > input[type="text"] { width: 100%; }
+.ytform input:not([type="radio"]), .ytform textarea { background: var(--card); }
+.ytform fieldset { border: 0; padding: 0; margin: .8rem 0 0; display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; }
+.ytform legend { font-weight: 500; padding: 0; margin-bottom: .25rem; }
+.ytform fieldset label { font-weight: 400; }
+.ytwhen { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; margin-top: .7rem; }
+.ytform:not(:has(input[value="scheduled"]:checked)) .ytwhen { display: none; }
+.yttitle { font: 600 18px/1.35 var(--display); overflow-wrap: anywhere; }
+.yttext { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; padding: 8px 12px;
+          border-left: 3px solid var(--line); color: var(--sub); }
+.ytstatus { margin-top: .6rem; }
+.ytstatus .notice { margin-bottom: 8px; }
+.guide { padding-left: 1.3rem; max-width: 46rem; }
+.guide .step { margin: .7rem 0; }

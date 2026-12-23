@@ -53,7 +53,10 @@ def clips_csv(request: Request, sermon_id: int) -> Response:
 
 
 def _job(request: Request, job: Job | None) -> HTMLResponse:
-    return templates.TemplateResponse(request, "partials/job.html", {"job": job})
+    response = templates.TemplateResponse(request, "partials/job.html", {"job": job})
+    if job is not None and job.kind == "vertical" and job.status != "running":
+        response.headers["HX-Trigger"] = "clipfile"  # a clip was made: it can go to YouTube
+    return response
 
 
 @router.post("/sermons/{sermon_id}/export", response_class=HTMLResponse)

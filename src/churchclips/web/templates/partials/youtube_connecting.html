@@ -1,0 +1,5 @@
+{# What happens after pressing Sign in with Google. #}
+{% if error %}<p class="notice no">{{ error }}</p>{% else %}
+<p class="small muted">Google's sign-in page opened in your browser. If it didn't, <a href="{{ address }}" target="_blank" rel="noopener">open it here</a>.</p>
+{% include "partials/job.html" %}
+{% endif %}
