@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import httpx2
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
@@ -18,6 +20,9 @@ from churchclips.review.service import ClipGone
 from churchclips.segment import format_timecode
 from churchclips.vertical import fonts
 from churchclips.web.jobs import Jobs, running_for, scene, shown_progress
+from churchclips.youtube.sender import Sender
+from churchclips.youtube.service import mark_unfinished
+from churchclips.youtube.vault import Vault
 
 WEB_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=WEB_DIR / "templates")
@@ -88,7 +93,16 @@ def allowed_hosts(settings: Settings) -> set[str] | None:
     return LOCAL_HOSTS | {host.lower()}
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def _youtube_http() -> httpx2.Client:
+    return httpx2.Client(timeout=httpx2.Timeout(30.0, read=120.0, write=120.0))
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    vault: Vault | None = None,
+    youtube_http: Callable[[], httpx2.Client] = _youtube_http,
+) -> FastAPI:
     settings = settings if settings is not None else load_settings()
     upgrade_database(settings)
     app = FastAPI(title="ChurchClips Finder", version=__version__)
@@ -96,6 +110,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sessions = make_session_factory(make_engine(settings))
     app.state.jobs = Jobs()
     app.state.update = None
+    app.state.vault = vault or Vault()
+    app.state.youtube_http = youtube_http
+    app.state.sender = Sender(
+        app.state.sessions, lambda: app.state.settings, app.state.vault, youtube_http
+    )
+    with app.state.sessions() as session:
+        mark_unfinished(session)
     fonts.use_data_dir(settings.paths.data_dir)  # where the church's own fonts are kept
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     hosts = allowed_hosts(settings)

@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from churchclips.core.models import CandidateRow, Transcript
+from churchclips.core.models import CandidateRow, Run, Transcript
 from churchclips.core.settings import Settings
+from churchclips.export.render import export_dir
 from churchclips.review.service import current_range
 from churchclips.vertical.captions import (
+    CaptionError,
     CaptionWord,
     apply_corrections,
     clip_words,
@@ -17,7 +21,7 @@ from churchclips.vertical.captions import (
 )
 from churchclips.vertical.framing import Framing, window_fraction
 from churchclips.vertical.looks import Look, look_for_words, look_of
-from churchclips.vertical.render import VerticalClip, VerticalError, probe_size
+from churchclips.vertical.render import VerticalClip, VerticalError, fingerprint, probe_size
 from churchclips.vertical.tracking import Track, TrackingError, track
 
 MIN_FOUND = 0.3
@@ -145,11 +149,15 @@ def vertical_clip(
     settings: Settings,
     ffmpeg: Path | None = None,
     ffprobe: Path | None = None,
+    *,
+    need_video: bool = True,
 ) -> VerticalClip:
+    """The clip as it would be made now. Without ``need_video`` the sermon video may be gone:
+    enough to tell whether a file made earlier is out of date."""
     if c.start_time is None or c.end_time is None:
         raise VerticalError("This clip has no times.")
     source = Path(c.run.sermon.source_path)
-    if not source.is_file():
+    if need_video and not source.is_file():
         raise VerticalError(f"The original video is no longer at {source}.")
     words = caption_words(session, c)
     follow_default = settings.vertical.follow_preacher
@@ -168,3 +176,51 @@ def vertical_clip(
         follow=follows(c, follow_default),
         look=clip_look(session, c, settings, words)[0],
     )
+
+
+def made_record(clip: VerticalClip, settings: Settings, dest: Path) -> dict[str, Any]:
+    """What is kept about a file just made: what it was made from, and what tells it from
+    another file later written to the same name."""
+    record: dict[str, Any] = {
+        "file": dest.name,
+        "fingerprint": fingerprint(clip, settings.vertical),
+    }
+    try:
+        stat = dest.stat()
+    except OSError:
+        return record
+    return record | {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
+
+
+def made_file(session: Session, c: CandidateRow, settings: Settings) -> tuple[Path | None, bool]:
+    """The share-ready file last made from the clip, if it is still there, and whether the
+    clip has changed since in a way that would make a different file, or may have: when that
+    can't be worked out, it counts as changed. The followed path (a few seconds to work out)
+    isn't part of what a file is made from."""
+    made = c.made_from or {}
+    name = made.get("file")
+    if not isinstance(name, str) or not name or Path(name).name != name:
+        return None, False
+    path = export_dir(settings.paths.data_dir, c.run.sermon) / "vertical" / name
+    if not path.is_file():
+        return None, False
+    try:
+        clip = vertical_clip(session, c, settings, need_video=False)
+    except (VerticalError, CaptionError):
+        return path, True
+    return path, fingerprint(clip, settings.vertical) != made.get("fingerprint")
+
+
+def made_file_is_its_own(session: Session, c: CandidateRow, path: Path) -> bool:
+    """Whether the file is the one made from this clip. Files are named by number and title,
+    so another clip with the same title may have been made to the same name since."""
+    made = c.made_from or {}
+    if "mtime_ns" in made:
+        stat = path.stat()
+        return (stat.st_size, stat.st_mtime_ns) == (made.get("size"), made["mtime_ns"])
+    others = session.scalars(
+        select(CandidateRow)
+        .join(Run)
+        .where(Run.sermon_id == c.run.sermon_id, CandidateRow.id != c.id)
+    )  # made before sizes were kept: its own, unless another clip claims the name
+    return not any((o.made_from or {}).get("file") == path.name for o in others)

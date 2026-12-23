@@ -663,8 +663,8 @@ def export(
 def _export_vertical(session, settings: Settings, clips, folder: Path) -> list[Path]:  # type: ignore[no-untyped-def]
     from churchclips.export.cutlist import clip_filename
     from churchclips.ingest import find_ffmpeg
-    from churchclips.vertical.render import fingerprint, render_vertical
-    from churchclips.vertical.service import vertical_clip
+    from churchclips.vertical.render import render_vertical
+    from churchclips.vertical.service import made_record, vertical_clip
     from churchclips.web.routes.common import ffprobe_path
 
     ffmpeg = find_ffmpeg(settings)
@@ -675,7 +675,7 @@ def _export_vertical(session, settings: Settings, clips, folder: Path) -> list[P
         name = clip_filename(n, c, clip.framing.shape)
         typer.echo(f"  share-ready {n} of {len(clips)}: {name}")
         made.append(render_vertical(ffmpeg, ffprobe, clip, settings.vertical, folder / name))
-        c.made_from = {"file": name, "fingerprint": fingerprint(clip, settings.vertical)}
+        c.made_from = made_record(clip, settings, folder / name)
         session.commit()
     return made
 

@@ -175,10 +175,12 @@ def upload(
     *,
     progress: Callable[[int], None],
     cancelled: Callable[[], bool],
+    committed: Callable[[], None] = lambda: None,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> Uploaded:
-    """Send the video. ``progress`` is told how many bytes YouTube has. Raises ``Cancelled``,
+    """Send the video. ``progress`` is told how many bytes YouTube has; ``committed`` is
+    called when the last piece goes, after which it can't be cancelled. Raises ``Cancelled``,
     ``Unfinished``, or ``YouTubeError`` when no video was made."""
     all_sent = False  # from then on YouTube may have the video, so cancelling is too late
 
@@ -208,7 +210,9 @@ def upload(
                     raise YouTubeError("The video file changed while it was being sent.", 400)
                 end = sent + len(piece)
                 headers = {"Content-Range": f"bytes {sent}-{end - 1}/{size}"}
-                all_sent = all_sent or end == size
+                if end == size and not all_sent:
+                    all_sent = True
+                    committed()
             headers["Authorization"] = f"Bearer {token}"
             try:
                 response = http.request("PUT", address, headers=headers, content=piece)
