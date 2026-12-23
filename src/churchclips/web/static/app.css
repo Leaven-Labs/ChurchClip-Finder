@@ -291,6 +291,74 @@ table.list td:last-child { text-align: right; white-space: nowrap; }
 }
 @keyframes shimmer { to { transform: translateX(100%); } }
 
+/* The picture over the bar: the sermon as a strip of sound, and the crop marks working on it.
+   Redrawn every second with the rest of the job; --clock keeps each animation in step. */
+.scene { position: relative; height: 64px; margin: .6rem 0; }
+.scene .wave { position: absolute; inset: 0; display: flex; align-items: center; gap: 3px; }
+.scene .wave i { flex: 1; height: var(--h); border-radius: 3px; background: linear-gradient(var(--g3), var(--g2)); opacity: .3; }
+.scene.listen .wave i { opacity: .6; }
+.scene .glide { position: absolute; inset: 0 36px 0 0; }
+.scene .crop { display: block; width: 36px; height: 64px; overflow: visible; border-radius: 7px;
+               background: color-mix(in srgb, var(--spark) 32%, transparent); }
+.scene .crop path { stroke: var(--accent); stroke-width: 3.5; stroke-linecap: round; }
+.scene.check { height: auto; min-height: 64px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; align-content: center; }
+.scene .chk { width: 26px; height: 26px; fill: var(--track); overflow: visible; }
+.scene .chk path { fill: var(--off); }
+.scene .chk.lit { fill: #ffc95c; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--g3) 60%, transparent)); }
+.scene .chk.lit path { fill: #a8371a; }
+@media (prefers-reduced-motion: no-preference) {
+  .scene.listen .wave i { animation: speak 1.1s calc(var(--clock) - var(--n) * .23s) ease-in-out infinite alternate; }
+  .scene.read .glide { animation: glide 9s var(--clock) ease-in-out infinite alternate; }
+  .scene.propose .glide { animation: hop 10s var(--clock) ease-in-out infinite; }
+  .scene.propose .crop { animation: snap 2s var(--clock) ease-out infinite; }
+  .scene .chk.next { animation: pulse 1.2s var(--clock) ease-in-out infinite alternate; }
+}
+@keyframes speak { from { transform: scaleY(.35); } }
+@keyframes glide { to { transform: translateX(100%); } }
+/* five places, two seconds each: move, then close on the spot (snap) */
+@keyframes hop {
+  0%, 14% { transform: translateX(12%); } 20%, 34% { transform: translateX(68%); }
+  40%, 54% { transform: translateX(34%); } 60%, 74% { transform: translateX(92%); }
+  80%, 94% { transform: translateX(52%); } 100% { transform: translateX(12%); }
+}
+@keyframes snap { 0% { transform: scale(1.18); } 18% { transform: scale(.94); } 28%, 70% { transform: none; } 100% { transform: scale(1.18); } }
+@keyframes pulse { from { transform: scale(.88); } to { transform: scale(1.08); fill: var(--softline); } }
+
+/* ---- crop marks (flair.js): closing on new clips, and on an approved one -------------------- */
+.candidate { position: relative; }
+.cropmarks { position: absolute; inset: -5px; z-index: 5; pointer-events: none; opacity: 0; }
+.cropmarks i { position: absolute; width: 26px; height: 26px; border: 4px solid var(--g3); }
+.cropmarks i:nth-child(1) { top: 0; left: 0; border-width: 4px 0 0 4px; border-top-left-radius: 14px; }
+.cropmarks i:nth-child(2) { top: 0; right: 0; border-width: 4px 4px 0 0; border-top-right-radius: 14px; }
+.cropmarks i:nth-child(3) { bottom: 0; left: 0; border-width: 0 0 4px 4px; border-bottom-left-radius: 14px; }
+.cropmarks i:nth-child(4) { bottom: 0; right: 0; border-width: 0 4px 4px 0; border-bottom-right-radius: 14px; }
+.cropmarks.reveal { position: fixed; inset: 0; margin: auto; width: 146px; height: 260px; z-index: 20; }
+.cropmarks b { position: absolute; inset: 0; margin: auto; width: 60px; height: 60px; border-radius: 50%; display: grid;
+               place-items: center; padding-left: 4px; font-size: 24px; background: #ffc95c; color: #a8371a; }
+.pill.sparkle { position: relative; }
+.pill.sparkle::after { content: ""; position: absolute; left: calc(50% - 50px); top: calc(50% - 50px); width: 100px; height: 100px;
+  border-radius: 50%; pointer-events: none; opacity: 0;
+  background: repeating-conic-gradient(from 11deg, var(--g3) 0 6deg, transparent 6deg 30deg);
+  -webkit-mask: radial-gradient(closest-side, transparent 76%, #000 78%); mask: radial-gradient(closest-side, transparent 76%, #000 78%); }
+@media (prefers-reduced-motion: no-preference) {
+  .cropmarks.approve { animation: close-in .75s ease-out both; }
+  .cropmarks.reveal { animation: close-on .8s ease-out both; }
+  .pill.sparkle::after { animation: spark .6s .2s ease-out both; }
+  .candidate.letgo { animation: let-go .45s ease-out both; }
+  .dealing > .moment { animation: deal .45s calc(.5s + var(--deal) * 90ms) cubic-bezier(.2, .8, .3, 1.1) backwards; }
+}
+@keyframes close-in { from { opacity: 0; inset: -20px; } 40% { opacity: 1; inset: -3px; } 55%, 75% { opacity: 1; inset: -5px; } to { opacity: 0; inset: -5px; } }
+@keyframes close-on { from { opacity: 0; transform: scale(1.9); } 45% { opacity: 1; transform: scale(.94); } 58%, 72% { opacity: 1; transform: none; } to { opacity: 0; transform: scale(1.06); } }
+@keyframes spark { from { opacity: 0; transform: scale(.5); } 40% { opacity: 1; } to { opacity: 0; transform: scale(1.35) rotate(12deg); } }
+@keyframes let-go { from { opacity: 1; } }
+@keyframes deal { from { opacity: 0; transform: translateY(26px) scale(.97); } }
+
+/* karaoke (review.js): the words of the playing clip, lit as they are spoken. Colours only, so
+   the lines never move. */
+.text.singing span { border-radius: 5px; transition: color .15s, background-color .12s; }
+.text.singing .sung { color: var(--accent); }
+.text.singing .now { background: #ffc95c; color: #5c1d0c; box-shadow: 0 0 0 2px #ffc95c; }
+
 /* Make your own clip: the transcript scrolls in its own box, one sentence to a line, with the
    length, title and button under it. */
 .makerhead { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; margin-bottom: 8px; }

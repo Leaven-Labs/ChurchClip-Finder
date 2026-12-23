@@ -24,7 +24,7 @@
   <details {% if open %}open{% endif %}>
     <summary>Transcript, sentences {{ first }}–{{ last }}{% if c.gist and not edited %} · what a first-time listener hears{% endif %}</summary>
     {% if c.gist and not edited %}<p class="small"><em>{{ c.gist }}</em></p>{% endif %}
-    <div class="text">{{ c.text }}</div>
+    <div class="text"{% if card.times %} data-times="{{ card.times }}"{% endif %}>{{ c.text }}</div>
   </details>
   <div class="actions">
     {% if c.start_time is not none %}

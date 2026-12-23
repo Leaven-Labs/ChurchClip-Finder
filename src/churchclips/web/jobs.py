@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 import logging
 import math
+import re
 import threading
 import time
 from collections.abc import Callable, Collection
@@ -27,10 +28,13 @@ class Job:
     link: str | None = None
     """Where to go when the job is done (e.g. the new sermon's review page)."""
     link_label: str = "Open"
+    started: float = field(default_factory=time.monotonic)
     stage_since: float = field(default_factory=time.monotonic)
     span: tuple[float, float, float] | None = None
     """The current step's share of the bar (start, end) and its usual length in seconds."""
     """When the current step began (the page shows how long it has run)."""
+    new_run: int | None = None
+    """The run it made, until its clips are first looked at (``first_look``)."""
     needs_model: bool = False
     """It failed because no model is set up or reachable: the page links to AI models."""
 
@@ -58,6 +62,15 @@ class Jobs:
 
     def get(self, job_id: int) -> Job | None:
         return self._jobs.get(job_id)
+
+    def first_look(self, run_id: int) -> bool:
+        """Whether a search made this run since the app opened and nobody has seen its clips
+        yet. Asking counts as looking, so it is true once."""
+        with self._lock:
+            fresh = [j for j in self._jobs.values() if j.new_run == run_id]
+            for job in fresh:
+                job.new_run = None
+        return bool(fresh)
 
     def find(self, kind: str, key: str) -> Job | None:
         """The latest job for this (a retry replaces an earlier, finished one)."""
@@ -124,6 +137,37 @@ def shown_progress(job: Job) -> float:
     start, end, expected = job.span
     elapsed = max(0.0, time.monotonic() - job.stage_since)
     return start + (end - start) * 0.95 * (1 - math.exp(-elapsed / max(expected, 1)))
+
+
+@dataclass(frozen=True)
+class Scene:
+    """What the picture over the progress bar shows."""
+
+    step: str
+    """listen, read, propose or check."""
+    done: int = 0
+    total: int = 0
+    """Clips checked so far, in the check step."""
+    clock: float = 0.0
+    """Seconds since the job began. The page redraws the job every second, so the picture
+    picks its motion up from here instead of starting over."""
+
+
+_STEP = re.compile(r"\(([123]) of 3\)(?:: (\d+) of (\d+) done)?$")
+
+
+def scene(job: Job) -> Scene | None:
+    """The picture for a running search, from the step it is really on. Only the end of the
+    message counts: a sermon's own name can say "(1 of 3)"."""
+    if job.status != "running" or job.kind not in ("add", "find"):
+        return None
+    clock = max(0.0, time.monotonic() - job.started)
+    found = _STEP.search(job.message)
+    if found is None:
+        listening = job.kind == "add" and not job.message.endswith("finding clips…")
+        return Scene("listen" if listening else "read", clock=clock)
+    step = {"1": "read", "2": "propose", "3": "check"}[found[1]]
+    return Scene(step, int(found[2] or 0), int(found[3] or 0), clock)
 
 
 def running_for(job: Job) -> str:

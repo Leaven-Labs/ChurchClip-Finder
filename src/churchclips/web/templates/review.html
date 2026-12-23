@@ -45,7 +45,7 @@
     {% include "partials/export_panel.html" %}
     {% include "partials/story.html" %}
   </aside>
-  <section{% if not board.only %} class="combined"{% endif %}>
+  <section{% if not board.only %} class="combined"{% endif %}{% if reveal %} data-reveal{% endif %}>
     <p class="caps">Clips, best first</p>
     {% if not board.only %}
     <p><button id="clip-maker-open" hx-get="/sermons/{{ sermon.id }}/clip-maker" hx-target="#clip-maker" hx-sync="this:drop">Make your own clip</button></p>
@@ -101,5 +101,5 @@
 </div>
 {% endif %}
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', path='review.js') }}"></script><script src="{{ url_for('static', path='framing.js') }}?v={{ app_version }}"></script>
+{% block scripts %}<script src="{{ url_for('static', path='review.js') }}?v={{ app_version }}"></script><script src="{{ url_for('static', path='flair.js') }}?v={{ app_version }}"></script><script src="{{ url_for('static', path='framing.js') }}?v={{ app_version }}"></script>
 {% if board.run and not board.only %}<script src="{{ url_for('static', path='clipmaker.js') }}?v={{ app_version }}"></script>{% endif %}{% endblock %}

@@ -105,6 +105,7 @@ def find_clips(  # type: ignore[no-untyped-def]
     shown = len(stored.finder_run.shown) if stored.finder_run else 0
     job.message = f"{name}: {shown} clips found."
     job.link_label = "Review the clips"
+    job.new_run = stored.run_id
 
 
 def _run_again(request: Request, sermon_id: int, job: Job | None, **extra: object) -> HTMLResponse:

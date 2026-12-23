@@ -100,6 +100,7 @@ def review(request: Request, sermon_id: int, run: str | None = None) -> HTMLResp
         context = {
             "board": board,
             "sermon": sermon,
+            "reveal": bool(board.run and not board.only and jobs.first_look(board.run.id)),
             "finished": [r for r in board.runs if r.status == "succeeded"],
             "big_idea": sermon_map_of(board.run).big_idea if board.run else None,
             "video_exists": video_exists,

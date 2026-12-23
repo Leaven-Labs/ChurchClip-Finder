@@ -3,6 +3,7 @@
 <div class="job small" {% if job.status == "running" %}hx-get="{{ poll }}" hx-trigger="every 1s" hx-target="{{ poll_target if poll_target is defined else 'this' }}" hx-swap="outerHTML"{% endif %}>
   {% if job.status == "running" %}
   {% set shown = shown_progress(job) %}
+  {% set picture = scene_of(job) %}{% if picture %}{% include "partials/scene.html" %}{% endif %}
   <div class="bar working" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ (shown * 100) | round | int }}"><span id="bar-{{ job.id }}" style="width: {{ '%.1f' | format(shown * 100) }}%"></span></div>
   <span class="muted">Working… {{ job.message }} · {{ running_for(job) }}</span>
   {% if job.kind in ("add", "find") and "of 3" in job.message %}<div class="small muted">Each step reads the sermon and thinks it through; with a built-in model a step takes a few minutes. You can leave this page.</div>{% endif %}
