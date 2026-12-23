@@ -1,4 +1,5 @@
-"""The review page. Binds to 127.0.0.1 by default and never publishes anything."""
+"""The review page. Binds to 127.0.0.1 by default. Nothing is sent to YouTube until a
+person confirms that one video."""
 
 from __future__ import annotations
 

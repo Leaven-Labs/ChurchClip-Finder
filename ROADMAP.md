@@ -34,7 +34,7 @@ These are non-negotiable and should guide every decision.
 1. **The pastor's words, exactly.** A clip is one contiguous stretch of the sermon. Nothing is reordered, stitched together, paraphrased, or generated in his voice.
 2. **The model points; the code cuts.** The language model only returns sentence numbers, labels and reasons. The code pulls the exact words and times from the transcript and runs every check. Times or quoted text written by the model are never used.
 3. **Context is checked, not assumed.** A setup (an objection or wrong view the pastor raises before answering it) never goes out without its answer, and every clip gets a cold read: what does it say to someone who heard nothing else?
-4. **A person chooses.** ChurchClips Finder proposes; a person approves. Nothing is posted by ChurchClips Finder in phase 1, and nothing is ever published without a person's approval.
+4. **A person chooses.** ChurchClips Finder proposes; a person approves. Nothing is ever sent or published without a person confirming that one video.
 5. **Measured against real picks.** A small golden set of hand-picked clips is the yardstick. Every change to prompts, ranking or checks is scored against it and against a simple baseline.
 6. **Any model, same rules.** Claude through the Anthropic API, or a local model through any OpenAI-compatible server (LM Studio, Ollama), behind one interface.
 7. **Local first, Mac first.** Transcription runs on the church's own machine: an Apple Silicon Mac first, with Windows still supported. Video never leaves it; only transcript text goes to a cloud model, and only when one is configured.
@@ -330,9 +330,15 @@ For churches without LM Studio: the app downloads and runs a local model itself.
 - **Preview and draft:** a still drawn by the render code itself, and a quick 540-wide draft. A made clip records what it was made from, so the page can say when it has changed since.
 - Decisions on a card that changed in another tab are refused, with the card as it is now.
 
+### Phase 3, part 1 — Send to YouTube (built)
+- A person connects their own channel, through their church's own Google project. The sign-in lives in the system keychain.
+- A finished clip goes out only after a person confirms that one video, seeing the channel, title, visibility and release time. YouTube does the scheduling.
+- One video at a time, resuming after a dropped connection. Nothing is ever sent again without asking. A clip that changed after it was confirmed is not sent.
+- Changing or cancelling a release happens in YouTube Studio. Design: `specs/2026-12-23-youtube-upload-design.md`.
+
 ### Later
 - Vertical 9:16 versions (cropping and following the preacher built): a blurred-background fill option for two-person moments.
-- Upload and scheduling to YouTube Shorts, reusing the stream scheduler's YouTube connection; then Facebook and Instagram Reels.
+- Sending the full sermon to YouTube, with a thumbnail; then Facebook and Instagram Reels.
 - Audio hints: congregation laughter, emphasis pauses, energy.
 - A pastor approval step.
 - Marker export for the editor used for the weekly sermon edit.

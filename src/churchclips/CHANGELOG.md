@@ -2,6 +2,7 @@
 
 ## Next version
 
+- **Send to YouTube:** connect your channel, then send a finished clip now or schedule its release. You're in control: nothing is sent until you confirm it.
 - **Follow along:** play a clip and its transcript opens, with each word lit up as the pastor says it.
 - **Watch it work:** while clips are being found, crop marks move along the sermon, and a play button lights up for each clip that has been checked.
 - **A little ceremony:** new clips are dealt out, best first, the first time you open them, and crop marks close around a clip you approve. All of this is off when your computer is set to reduce motion.

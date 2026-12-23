@@ -1,6 +1,6 @@
 <div class="card" id="export-panel" hx-get="/sermons/{{ sermon.id }}/export-panel" hx-trigger="decided from:body" hx-swap="outerHTML">
   <p class="caps">Export approved clips</p>
-  <p class="small muted">{{ approved }} approved. Exports stay on this computer.</p>
+  <p class="small muted">{{ approved }} approved. Exports are saved on this computer. You decide where they go.</p>
   <div class="actions">
     <a class="button" href="/sermons/{{ sermon.id }}/clips.json">JSON</a>
     <a class="button" href="/sermons/{{ sermon.id }}/clips.csv">CSV</a>

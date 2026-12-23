@@ -427,3 +427,35 @@ def test_the_box_is_filled_and_never_replaced(clip: Ready, web: TestClient) -> N
         tags = [t for t in re.findall(r"<[^>]+>", page) if 'hx-target="#ytbox-' in t]
         assert tags
         assert all('hx-swap="innerHTML"' in t for t in tags)
+
+
+def test_no_page_says_video_never_leaves() -> None:
+    root = Path(__file__).parents[1]
+    site = (root / "docs" / "index.html").read_text(encoding="utf-8")
+    pages = {
+        p.name: p.read_text(encoding="utf-8")
+        for p in (root / "src" / "churchclips" / "web" / "templates").rglob("*.html")
+    }
+    pages |= {"site": site, "readme": (root / "README.md").read_text(encoding="utf-8")}
+    for name, text in pages.items():
+        for old in (
+            "never leaves your computer",
+            "never leaves this computer",
+            "sound and video never leave",
+            "Exports stay on this computer",
+            "Nothing is posted anywhere",
+            "Only the transcript's text is ever sent anywhere",
+        ):
+            assert old not in " ".join(text.split()), (name, old)
+    for page, new in (
+        ("site", "No account with us. You're in control of your videos and data: they stay on "
+         "your computer unless you choose to send them."),
+        ("site", "You choose every clip, and decide where and when it goes. Send it to your own "
+         "YouTube channel now, schedule it, or keep it on your computer."),
+        ("models.html", "You're in control of your videos: finding clips never sends them "
+         "anywhere."),
+        ("export_panel.html", "Exports are saved on this computer. You decide where they go."),
+        ("youtube.html", "You're in control. Nothing is sent to YouTube until you confirm it, "
+         "one video at a time."),
+    ):  # fmt: skip
+        assert new in pages[page]
