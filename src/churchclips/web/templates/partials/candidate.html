@@ -77,5 +77,5 @@
   </div>
   {% if card.reading %}{% set reading = card.reading %}{% include "partials/reread.html" %}{% endif %}
   {% if card.vertical %}{% include "partials/vertical.html" %}{% endif %}
-  {% if card.upload %}{% with u = card.upload.u, active = card.upload.active, share = card.upload.share, can_cancel = card.upload.can_cancel %}{% include "partials/youtube_status.html" %}{% endwith %}{% endif %}
+  {% if card.upload %}{% with u = card.upload.u, active = card.upload.active, share = card.upload.share, can_cancel = card.upload.can_cancel, here = card.upload.here %}{% include "partials/youtube_status.html" %}{% endwith %}{% endif %}
 </article>

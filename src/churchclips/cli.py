@@ -695,9 +695,11 @@ def serve(
     settings = _settings(ctx)
     upgrade_database(settings)
     from churchclips.web.app import check_for_updates_in_background
+    from churchclips.web.routes.youtube import check_sign_in_in_background
 
     app_ = create_app(settings)
     check_for_updates_in_background(app_)
+    check_sign_in_in_background(app_)
     uvicorn.run(
         app_,
         host=host or settings.web.host,

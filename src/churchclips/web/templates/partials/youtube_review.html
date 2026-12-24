@@ -1,5 +1,6 @@
 {# Exactly what will go out. The mark stands for all of it; the server works it out again. #}
 <form class="ytform" hx-post="{{ t.url }}/send" hx-target="#{{ t.box }}" hx-swap="innerHTML" hx-sync="this:drop" hx-disabled-elt="find button">
+  {% include "partials/youtube_logo.html" %}
   <p class="caps">Check before it goes</p>
   {% if notice %}<p class="notice warn" role="alert">{{ notice }}</p>{% endif %}
   {% if before %}{% set last = before[0] %}

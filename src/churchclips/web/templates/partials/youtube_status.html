@@ -2,13 +2,13 @@
 <div class="job ytstatus" role="status" {% if active %}hx-get="/youtube/uploads/{{ u.id }}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
   {% if active %}
   {% if u.status == "sending" %}<div class="bar working" role="progressbar" aria-label="Sent to YouTube" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ (share * 100) | round | int }}"><span id="ytbar-{{ u.id }}" style="width: {{ '%.1f' | format(share * 100) }}%"></span></div>{% endif %}
-  <p class="small muted">{% if u.status == "waiting" %}Waiting its turn: “{{ u.title }}”.{% elif share >= 1 %}YouTube has it. Finishing…{% else %}Sending “{{ u.title }}” to {{ u.channel_title }}… {{ (share * 100) | round | int }}%{% endif %} Keep the app open until it's done.</p>
+  <p class="small muted">{% if u.status == "waiting" %}Waiting its turn: “{{ u.title }}”.{% elif share >= 1 %}YouTube has it. Finishing…{% else %}Sending “{{ u.title }}” to {{ u.channel_title if here and u.channel_title else "YouTube" }}… {{ (share * 100) | round | int }}%{% endif %} Keep the app open until it's done.</p>
   {% if can_cancel %}<button class="mini" hx-post="/youtube/uploads/{{ u.id }}/cancel" hx-target="closest .ytstatus" hx-swap="outerHTML">Cancel</button>{% endif %}
   {% elif u.status == "sent" %}
-  <p class="notice {{ 'warn' if u.message else 'ok' }}">{% if u.message %}{{ u.message }}{% elif u.visibility == "scheduled" %}Sent to {{ u.channel_title }}. {{ "Was set to go public" if u.publish_at | passed else "Goes public" }} {{ u.publish_at | said_time }}.{% else %}Sent to {{ u.channel_title }} as {{ u.visibility }}. YouTube may take a few minutes to process it.{% endif %}</p>
+  <p class="notice {{ 'warn' if u.message else 'ok' }}">{% if u.message %}{{ u.message }}{% elif u.visibility == "scheduled" %}Sent to {{ u.channel_title if here and u.channel_title else "YouTube" }}. {{ "Was set to go public" if u.publish_at | passed else "Goes public" }} {{ u.publish_at | said_time }}.{% else %}Sent to {{ u.channel_title if here and u.channel_title else "YouTube" }} as {{ u.visibility }}. YouTube may take a few minutes to process it.{% endif %}</p>
   {% if (u.message or "").startswith("Sent, but YouTube didn't take the thumbnail") and u.visibility == "scheduled" %}<p class="small muted">{{ "Was set to go public" if u.publish_at | passed else "Goes public" }} {{ u.publish_at | said_time }}.</p>{% endif %}
-  <p class="actions"><a class="button mini" href="https://www.youtube.com/watch?v={{ u.video_id }}" target="_blank" rel="noopener">Open on YouTube</a>
-    <a class="button mini" href="https://studio.youtube.com/video/{{ u.video_id }}/edit" target="_blank" rel="noopener">Open in YouTube Studio</a></p>
+  {% if here and u.video_id %}<p class="actions"><a class="button mini" href="https://www.youtube.com/watch?v={{ u.video_id }}" target="_blank" rel="noopener">Open on YouTube</a>
+    <a class="button mini" href="https://studio.youtube.com/video/{{ u.video_id }}/edit" target="_blank" rel="noopener">Open in YouTube Studio</a></p>{% endif %}
   {% if u.visibility == "scheduled" and not u.publish_at | passed %}<p class="small muted">To change or cancel the release, use YouTube Studio.</p>{% endif %}
   {% elif u.status == "cancelled" %}<p class="small muted">{{ u.message }}</p>
   {% else %}

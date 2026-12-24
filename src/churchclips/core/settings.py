@@ -294,6 +294,10 @@ class YouTubeSettings(_Section):
     client_id: str = ""
     channel_id: str = ""
     channel_title: str = ""
+    agreed: str = ""
+    """The date of the privacy policy and terms the person agreed to."""
+    checked: str = ""
+    """The day the sign-in last worked, as 2027-01-31."""
     description: str = Field(default="", max_length=5000)
     """What every video's description starts as."""
     made_for_kids: bool | None = None

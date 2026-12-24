@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="{{ url_for('static', path='app.css') }}?v={{ app_version }}">
   <script src="{{ url_for('static', path='htmx.min.js') }}"></script>
 </head>
-{% set here = request.url.path %}
+{% set page_path = request.url.path %}
 {% macro navlink(href, label, on, icon, sub=False) -%}
 <a href="{{ href }}" class="{{ 'on' if on }}{{ ' sub' if sub }}"{% if on %} aria-current="page"{% endif %}>{% if icon %}{{ icon | safe }}{% endif %}{{ label }}</a>
 {%- endmacro %}
@@ -24,21 +24,21 @@
       <span><b>ChurchClips Finder</b><small>{{ church_line() or "Sermon clips" }}</small></span>
     </a>
     <nav class="nav" aria-label="Pages">
-      {{ navlink("/", "Add a sermon", here in ("/", "/sermons/new"), i_add) }}
-      {{ navlink("/sermons", "Sermons", here == "/sermons" or (here.startswith("/sermons/") and here != "/sermons/new"), i_sermons) }}
-      {% if request.app.state.settings.youtube.channel_id %}{{ navlink("/youtube/results", "YouTube results", here.startswith("/youtube/results"), i_results) }}{% endif %}
-      {{ navlink("/settings", "Settings", here.startswith("/settings"), i_settings) }}
-      {% if here.startswith("/settings") %}
-      {{ navlink("/settings", "General", here == "/settings", "", True) }}
-      {{ navlink("/settings/models", "AI models", here.startswith("/settings/models"), "", True) }}
-      {{ navlink("/settings/speech", "Speech", here.startswith("/settings/speech"), "", True) }}
-      {{ navlink("/settings/youtube", "YouTube", here.startswith("/settings/youtube"), "", True) }}
+      {{ navlink("/", "Add a sermon", page_path in ("/", "/sermons/new"), i_add) }}
+      {{ navlink("/sermons", "Sermons", page_path == "/sermons" or (page_path.startswith("/sermons/") and page_path != "/sermons/new"), i_sermons) }}
+      {% if request.app.state.settings.youtube.channel_id %}{{ navlink("/youtube/results", "YouTube results", page_path.startswith("/youtube/results"), i_results) }}{% endif %}
+      {{ navlink("/settings", "Settings", page_path.startswith("/settings"), i_settings) }}
+      {% if page_path.startswith("/settings") %}
+      {{ navlink("/settings", "General", page_path == "/settings", "", True) }}
+      {{ navlink("/settings/models", "AI models", page_path.startswith("/settings/models"), "", True) }}
+      {{ navlink("/settings/speech", "Speech", page_path.startswith("/settings/speech"), "", True) }}
+      {{ navlink("/settings/youtube", "YouTube", page_path.startswith("/settings/youtube"), "", True) }}
       {% endif %}
     </nav>
     <div class="side-foot">
       {% set update = available_update() %}
       {% if update %}<a class="update" href="{{ update.url }}" target="_blank" rel="noopener">Version {{ update.version }} is out</a><br>{% endif %}
-      <a href="/whats-new">Version {{ app_version }}</a> · <a href="/whats-new">What's new</a>
+      <a href="/whats-new">Version {{ app_version }}</a> · <a href="/whats-new">What's new</a><br><a href="/privacy">Privacy and terms</a>
     </div>
   </aside>
   <main>{% block content %}{% endblock %}</main>

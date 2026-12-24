@@ -187,7 +187,7 @@ def test_no_connection(clip: Ready) -> None:
 
 def test_nothing_sent_and_no_channel(clip: Ready) -> None:
     web = clip.web()
-    assert "Nothing sent yet" in web.get("/youtube/results").text
+    assert "Nothing to show yet" in web.get("/youtube/results").text
     clip.settings = clip.settings.model_copy(update={"youtube": YouTubeSettings()})
     add(clip, "A", "Grace")
     web = clip.web()
@@ -215,3 +215,9 @@ def test_an_odd_title_is_shown_safely(clip: Ready) -> None:
     page = numbers(clip.web())
     assert "<b>" + "</" not in page and "&lt;b&gt;" in page
     assert line(page, 'Grace & "truth" 🙏')
+
+
+def test_youtubes_logo_is_beside_its_numbers(clip: Ready) -> None:
+    add(clip, "A", "Grace")
+    clip.fake.stats = {"A": stats()}
+    assert numbers(clip.web()).count('class="ytlogo" href="https://www.youtube.com"') == 1

@@ -175,8 +175,8 @@ def selftest(settings: Settings, say) -> bool:  # type: ignore[no-untyped-def]
             time.sleep(0.05)
         base = f"http://127.0.0.1:{config.port}"
         for page in ("/", "/sermons", "/settings", "/settings/models",
-                     "/settings/speech", "/settings/youtube", "/youtube/results", "/whats-new",
-                     "/static/app.css", "/static/icon.svg"):  # fmt: skip
+                     "/settings/speech", "/settings/youtube", "/youtube/results", "/privacy",
+                     "/whats-new", "/static/app.css", "/static/icon.svg"):  # fmt: skip
             with urllib.request.urlopen(base + page, timeout=30) as response:
                 say(f"page {page} = {response.status}")
                 if response.status != 200:
@@ -267,8 +267,10 @@ def run(settings: Settings) -> None:
     upgrade_database(settings)
     config = server_config(settings)
     from churchclips.web.app import check_for_updates_in_background
+    from churchclips.web.routes.youtube import check_sign_in_in_background
 
     check_for_updates_in_background(config.app)
+    check_sign_in_in_background(config.app)
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True, name="server")
     thread.start()

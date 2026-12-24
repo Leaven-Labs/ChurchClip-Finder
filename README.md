@@ -306,8 +306,8 @@ words: you can fix a misheard word, one for one. From the command line:
 You're in control: nothing is sent until you confirm it, one video at a time.
 
 - **Connect once** in **Settings → YouTube**. You make a free Google project of your own, with
-  the steps on the page, and sign in. If you use Stream Scheduler, use its project with a
-  second client. The sign-in is kept in the Mac's Keychain or Windows Credential Manager.
+  the steps on the page, and sign in. YouTube wants a
+  separate project for each app, so don't reuse Stream Scheduler's. The sign-in is kept in the Mac's Keychain or Windows Credential Manager.
 - **Send a clip:** make it share-ready, then press **Send to YouTube** in the same section.
   Fill in the title, the description, who can see it and whether it is made for kids, press
   **Review**, check it, and press **Send it**.
@@ -321,7 +321,9 @@ You're in control: nothing is sent until you confirm it, one video at a time.
 - **See how they did:** **YouTube results** lists the videos you sent with their views, likes,
   comments and first-7-day views. It asks YouTube only while you look, and keeps nothing on disk.
   First-week views need the YouTube Analytics API turned on in your Google project.
-- Connecting and sending work only on the computer that runs the app.
+- **Disconnect** ends the app's access at Google and deletes the sign-in, links and results kept
+  here. Your videos stay on YouTube. The app's **Privacy and terms** page says what it keeps.
+- Connecting, sending and results work only on the computer that runs the app.
 
 **Your church's look.** The Settings page's **Caption look** card sets the look every clip
 starts from, and lists your saved looks, to rename or remove (clips that used a removed

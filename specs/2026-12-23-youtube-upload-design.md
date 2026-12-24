@@ -1,5 +1,10 @@
 # Send to YouTube: clips and the full sermon, now or on a schedule
 
+> **Changed on 2026-12-24, after reading YouTube's developer policies.** These replace what is said below:
+> Disconnect ends access at Google and deletes YouTube's data; each app has its own Google project, never
+> Stream Scheduler's; people agree to the privacy policy and terms before connecting; the channel and its
+> videos' links show only on the app's own computer; the sign-in is checked about once a week.
+
 Status: **approved on 2026-12-23**, with the wording changed to say that the user is in control of
 their videos and data. Nothing here is built yet.
 

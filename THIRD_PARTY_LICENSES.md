@@ -121,3 +121,12 @@ The Mac app includes the libraries that run it: parakeet-mlx
 (github.com/ml-explore/mlx, MIT License, Copyright © 2023 Apple Inc.). The app carries
 their license texts. The Windows app includes onnx-asr (github.com/istupakov/onnx-asr,
 MIT License), with its license text, and runs it on ONNX Runtime.
+
+## YouTube logo
+
+`src/churchclips/web/static/youtube-logo-light.png` and `youtube-logo-dark.png` are the
+full-color digital logos from https://brand.youtube/youtube-logo/, unchanged. YouTube and its
+logo are trademarks of Google LLC. The MIT license doesn't cover them: use them only under the
+YouTube API Services branding guidelines
+(https://developers.google.com/youtube/terms/branding-guidelines). ChurchClips Finder isn't
+made or endorsed by YouTube.

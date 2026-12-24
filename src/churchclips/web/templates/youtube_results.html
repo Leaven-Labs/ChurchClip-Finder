@@ -2,12 +2,14 @@
 {% block title %}YouTube results · ChurchClips Finder{% endblock %}
 {% block content %}
 <div class="pagehead"><h1>YouTube results</h1>
-{% if youtube.channel_id and lines %}<button hx-get="/youtube/results/numbers?fresh=1" hx-target="#results" hx-disabled-elt="this">Refresh</button>{% endif %}</div>
+{% if elsewhere %}</div><p class="notice warn">{{ elsewhere }}</p>{% else %}
+{% if youtube.channel_id and lines and agreed %}<button hx-get="/youtube/results/numbers?fresh=1" hx-target="#results" hx-disabled-elt="this">Refresh</button>{% endif %}</div>
 {% if not youtube.channel_id %}
 <p class="notice warn">Connect your channel to see how your videos are doing. <a href="/settings/youtube">Connect your channel</a></p>
 {% endif %}
 <div id="results">
-{% if youtube.channel_id and lines %}<div hx-get="/youtube/results/numbers" hx-trigger="load" hx-target="#results"></div>{% endif %}
+{% if youtube.channel_id and lines and agreed %}<div hx-get="/youtube/results/numbers" hx-trigger="load" hx-target="#results"></div>{% endif %}
 {% include "partials/results_numbers.html" %}
 </div>
+{% endif %}
 {% endblock %}

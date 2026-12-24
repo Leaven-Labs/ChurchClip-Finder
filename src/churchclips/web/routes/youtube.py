@@ -11,13 +11,15 @@ from __future__ import annotations
 import contextlib
 import ipaddress
 import itertools
+import logging
+import threading
 import webbrowser
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -31,7 +33,17 @@ from churchclips.web.app import LOCAL_HOSTS, hostname, templates
 from churchclips.web.jobs import Job
 from churchclips.web.routes.common import not_found, session_for, settings_of
 from churchclips.youtube.api import YouTubeError
-from churchclips.youtube.auth import SignIn, channel
+from churchclips.youtube.auth import Access, SignIn, channel
+from churchclips.youtube.connection import (
+    CHECK_AFTER,
+    KEEP_WITHOUT_ACCESS,
+    NOT_AGREED,
+    TERMS,
+    end_access,
+    forget_uploads,
+    has_agreed,
+    refresh_uploads,
+)
 from churchclips.youtube.service import (
     ACTIVE,
     ANOTHER_COPY,
@@ -56,7 +68,9 @@ from churchclips.youtube.service import (
 from churchclips.youtube.upload import Details
 from churchclips.youtube.vault import CLIENT_SECRET, REFRESH_TOKEN, VaultError
 
+log = logging.getLogger(__name__)
 router = APIRouter()
+AGREE_FIRST = "Read the privacy policy and terms, then tick the box to agree."
 ELSEWHERE = "Do this on the computer that runs ChurchClips Finder."
 CLIENT_ENDING = ".apps.googleusercontent.com"
 _attempts = itertools.count(1)
@@ -111,6 +125,7 @@ def _page(request: Request, message: str | None = None, error: str | None = None
         "youtube.html",
         {
             "youtube": settings_of(request).youtube,
+            "agreed": has_agreed(settings_of(request)),
             "where": request.app.state.vault.where(),
             "here": is_here(request),
             "elsewhere": ELSEWHERE,
@@ -120,15 +135,70 @@ def _page(request: Request, message: str | None = None, error: str | None = None
     )
 
 
-def _save(request: Request, **values: Any) -> None:
+def _save(app: FastAPI, **values: Any) -> None:
     """Save YouTube settings in the config file and the running app."""
-    current = settings_of(request)
-    path = settings_file(current)
+    path = settings_file(app.state.settings)
     update_config(path, {"youtube": values})
-    now = settings_of(request)
-    request.app.state.settings = now.model_copy(
+    now = app.state.settings
+    app.state.settings = now.model_copy(
         update={"youtube": now.youtube.model_copy(update=values), "config_file": path}
     )
+
+
+def _forget(app: FastAPI) -> None:
+    """Delete the sign-in and everything YouTube told the app."""
+    app.state.vault.remove(REFRESH_TOKEN)
+    app.state.vault.remove(CLIENT_SECRET)
+    with app.state.sessions() as session:
+        forget_uploads(session)
+    app.state.results.forget()
+    _save(app, channel_id="", channel_title="", checked="")
+
+
+def check_sign_in(app: FastAPI, today: date) -> None:
+    """See that the channel's owner still allows the app, about once a week, and ask
+    again about the videos that were sent. YouTube's data is deleted when the sign-in ended
+    and hadn't worked for 30 days. No connection proves nothing, so it changes nothing."""
+    state, youtube = app.state, app.state.settings.youtube
+    if not youtube.channel_id or not state.sender.alone():
+        return
+    try:
+        last = date.fromisoformat(youtube.checked)
+    except ValueError:
+        last = None
+    if last is not None and today - last < CHECK_AFTER:
+        return
+    try:
+        with state.youtube_http() as http:
+            access = Access(http, youtube.client_id, state.vault)
+            found = channel(http, access.token())
+            title = found.title if found.id == youtube.channel_id else youtube.channel_title
+            with state.sessions() as session:
+                refresh_uploads(session, http, access, youtube.channel_id, today)
+    except YouTubeError as exc:
+        if exc.reason != "invalid_grant":
+            return
+        if state.settings.youtube != youtube:  # connected again meanwhile
+            return
+        if last is not None:
+            if today - last >= KEEP_WITHOUT_ACCESS and not state.sender.busy():
+                _forget(app)
+            return
+        title = youtube.channel_title  # start counting the 30 days from now
+    if state.settings.youtube == youtube:
+        _save(app, checked=today.isoformat(), channel_title=title)
+
+
+def check_sign_in_in_background(app: FastAPI) -> None:
+    """Without holding up the app (the app and ``churchclips serve`` call this)."""
+
+    def run() -> None:
+        try:
+            check_sign_in(app, date.today())
+        except Exception as exc:  # tried again at the next start
+            log.warning("Checking the YouTube sign-in failed: %s", type(exc).__name__)
+
+    threading.Thread(target=run, daemon=True, name="youtube-check").start()
 
 
 @router.get("/settings/youtube", response_class=HTMLResponse)
@@ -138,7 +208,10 @@ def youtube_page(request: Request) -> HTMLResponse:
 
 @router.post("/settings/youtube/connect", response_class=HTMLResponse, dependencies=HERE)
 def connect(
-    request: Request, client_id: str = Form(""), client_secret: str = Form("")
+    request: Request,
+    client_id: str = Form(""),
+    client_secret: str = Form(""),
+    agree: str = Form(""),
 ) -> HTMLResponse:
     """Open Google's sign-in in this computer's browser and wait for the answer in a job.
     The connection there was stays until the new one has worked."""
@@ -155,6 +228,8 @@ def connect(
         return refuse(ANOTHER_COPY)
     if state.sender.busy():
         return refuse(BUSY)
+    if agree != "yes":
+        return refuse(AGREE_FIRST)
     if not client_id.endswith(CLIENT_ENDING):
         return refuse(f"The client ID should end with {CLIENT_ENDING}")
     if why := vault.available():
@@ -188,7 +263,14 @@ def connect(
         try:
             vault.set(CLIENT_SECRET, client_secret)
             vault.set(REFRESH_TOKEN, tokens.refresh_token)
-            _save(request, client_id=client_id, channel_id=found.id, channel_title=found.title)
+            _save(
+                request.app,
+                client_id=client_id,
+                channel_id=found.id,
+                channel_title=found.title,
+                agreed=TERMS,
+                checked=date.today().isoformat(),
+            )
         except (VaultError, SettingsError, OSError) as exc:
             for name, value in kept.items():  # back to the connection there was
                 with contextlib.suppress(VaultError):
@@ -208,19 +290,42 @@ def connect(
 
 @router.post("/settings/youtube/disconnect", response_class=HTMLResponse, dependencies=HERE)
 def disconnect(request: Request) -> HTMLResponse:
-    """Forget the sign-in on this computer. Google isn't asked to end it: that ends it for
-    the whole Google project, which another app (Stream Scheduler) may be using."""
-    if not request.app.state.sender.alone():
+    """End the app's access at Google, then delete the sign-in and what YouTube told the
+    app. If Google can't be told, nothing changes, so it can be tried again."""
+    state = request.app.state
+    if not state.sender.alone():
         return _page(request, error=ANOTHER_COPY)
-    if request.app.state.sender.busy():
+    if state.sender.busy():
         return _page(request, error=BUSY)
     try:
-        request.app.state.vault.remove(REFRESH_TOKEN)
-        request.app.state.vault.remove(CLIENT_SECRET)
-        _save(request, channel_id="", channel_title="")
+        token = state.vault.get(REFRESH_TOKEN)
+        if token:
+            with state.youtube_http() as http:
+                end_access(http, token)
+    except (VaultError, YouTubeError) as exc:
+        return _page(request, error=f"{exc} Nothing was disconnected.")
+    try:
+        _forget(request.app)
     except (VaultError, SettingsError, OSError) as exc:
         return _page(request, error=str(exc) or "That couldn't be saved.")
-    return _page(request, message="Disconnected. The sign-in was removed from this computer.")
+    return _page(request, message="Disconnected. The sign-in and YouTube's data were deleted here.")
+
+
+@router.post("/settings/youtube/agree", response_class=HTMLResponse, dependencies=HERE)
+def agree_again(request: Request, agree: str = Form("")) -> HTMLResponse:
+    """Agree to changed terms without connecting again."""
+    if agree != "yes":
+        return _page(request, error=AGREE_FIRST)
+    try:
+        _save(request.app, agreed=TERMS)
+    except (SettingsError, OSError):
+        return _page(request, error="The settings file couldn't be saved.")
+    return _page(request, message="Thank you. That's saved.")
+
+
+@router.get("/privacy", response_class=HTMLResponse)
+def privacy(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "privacy.html", {"date": date.fromisoformat(TERMS)})
 
 
 @router.post("/settings/youtube/description", response_class=HTMLResponse, dependencies=HERE)
@@ -232,7 +337,7 @@ def save_description(request: Request, description: str = Form("")) -> HTMLRespo
             error="Not saved: a description can be at most 5,000 characters, without < or >.",
         )
     try:
-        _save(request, description=text)
+        _save(request.app, description=text)
     except (SettingsError, OSError):
         return _page(request, error="The settings file couldn't be saved.")
     return _page(request, message="Saved. New videos start with this description.")
@@ -321,6 +426,7 @@ def upload_context(request: Request, row: UploadRow) -> dict[str, Any]:
         "u": row,
         "active": row.status in ACTIVE,
         "share": sender.sent_share(row.id),
+        "here": is_here(request),
         "can_cancel": sender.can_cancel(row.id) and is_here(request),
     }
 
@@ -417,6 +523,8 @@ def _refused(request: Request, why: str) -> HTMLResponse:
 
 def _item(request: Request, session: Session, t: Target) -> Item:
     """The clip or sermon as it could be sent now."""
+    if not has_agreed(settings_of(request)):
+        raise SendError(NOT_AGREED)
     if t.kind == "sermons":
         try:
             return sermon_item(session, t.id, settings_of(request))
@@ -432,7 +540,7 @@ def _item(request: Request, session: Session, t: Target) -> Item:
     return clip_item(session, t.id, settings_of(request))
 
 
-@router.get("/youtube/{kind}/{target_id}/form", response_class=HTMLResponse)
+@router.get("/youtube/{kind}/{target_id}/form", response_class=HTMLResponse, dependencies=HERE)
 def form(request: Request, t: Target = TARGET) -> HTMLResponse:
     with session_for(request) as session:
         try:
@@ -569,7 +677,7 @@ def send(
         request.app.state.sender.put(row.id)
         if d.made_for_kids != settings_of(request).youtube.made_for_kids:
             with contextlib.suppress(SettingsError, OSError):  # only a convenience
-                _save(request, made_for_kids=d.made_for_kids)
+                _save(request.app, made_for_kids=d.made_for_kids)
         response = templates.TemplateResponse(
             request, "partials/youtube_status.html", upload_context(request, row)
         )

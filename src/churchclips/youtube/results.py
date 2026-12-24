@@ -269,6 +269,10 @@ class Results:
         self._asked = 0.0
         self._kept: Sent | None = None
 
+    def forget(self) -> None:
+        with self._lock:
+            self._kept, self._ids = None, frozenset()
+
     def sent(self, rows: Sequence[UploadRow], *, fresh: bool = False) -> Sent:
         """The numbers of these uploads. Two pages at once ask YouTube once."""
         youtube = self._settings().youtube

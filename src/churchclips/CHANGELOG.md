@@ -4,6 +4,7 @@
 
 - **Send to YouTube:** connect your channel, then send a finished clip now or schedule its release. You can send the full sermon too, with your own thumbnail. You're in control: nothing is sent until you confirm it.
 - **YouTube results:** see views, likes and comments for the videos you sent, and how many views each had in its first 7 days. For first-week views, turn on YouTube Analytics once: Settings → YouTube shows how.
+- **Privacy and terms:** a page, linked everywhere, says what stays on your computer and what doesn't. You agree to it before connecting YouTube. Disconnecting ends the app's access at Google and deletes what YouTube told the app.
 - **Follow along:** play a clip and its transcript opens, with each word lit up as the pastor says it.
 - **Watch it work:** while clips are being found, crop marks move along the sermon, and a play button lights up for each clip that has been checked.
 - **A little ceremony:** new clips are dealt out, best first, the first time you open them, and crop marks close around a clip you approve. All of this is off when your computer is set to reduce motion.

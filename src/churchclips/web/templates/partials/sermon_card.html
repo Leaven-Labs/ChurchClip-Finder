@@ -2,6 +2,7 @@
 <div class="card" id="full-sermon">
   <p class="caps">Full sermon</p>
   <p class="small muted">{% if sermon.duration_seconds %}{{ sermon.duration_seconds | tc }} · {% endif %}{{ sermon.file_size | filesizeformat }}. The video you added, unchanged.</p>
+  {% if full.upload or full.strip.state in ("ready", "active") %}{% include "partials/youtube_logo.html" %}{% endif %}
   {% with y = full.strip %}{% include "partials/youtube_sermon.html" %}{% endwith %}
-  <div id="ytbox-sermon-{{ sermon.id }}">{% if full.upload %}{% with u = full.upload.u, active = full.upload.active, share = full.upload.share, can_cancel = full.upload.can_cancel %}{% include "partials/youtube_status.html" %}{% endwith %}{% endif %}</div>
+  <div id="ytbox-sermon-{{ sermon.id }}">{% if full.upload %}{% with u = full.upload.u, active = full.upload.active, share = full.upload.share, can_cancel = full.upload.can_cancel, here = full.upload.here %}{% include "partials/youtube_status.html" %}{% endwith %}{% endif %}</div>
 </div>

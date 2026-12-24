@@ -1,0 +1,4 @@
+{# YouTube's logo, for the parts of the app that use YouTube. Its branding guidelines: the
+   files are used as downloaded, at least 20px tall, on a plain background, linking to
+   YouTube, never beside the app's name nor the most prominent thing on the page. #}
+<a class="ytlogo" href="https://www.youtube.com" target="_blank" rel="noopener"><picture><source srcset="{{ url_for('static', path='youtube-logo-dark.png') }}" media="(prefers-color-scheme: dark)"><img src="{{ url_for('static', path='youtube-logo-light.png') }}" alt="YouTube" width="143" height="48"></picture></a>
