@@ -17,6 +17,8 @@ from sqlalchemy import func, select
 from churchclips.core.models import UploadRow
 from churchclips.web.app import templates
 from churchclips.web.routes.common import session_for, settings_of
+from churchclips.web.routes.youtube import ELSEWHERE, HERE, is_here
+from churchclips.youtube.connection import has_agreed
 from churchclips.youtube.results import YOUTUBES_DAYS, Numbers, Sent, ready_on, released_at
 from churchclips.youtube.service import in_utc
 
@@ -97,6 +99,8 @@ def _show(
         page,
         {
             "youtube": youtube,
+            "agreed": has_agreed(settings_of(request)),
+            "elsewhere": "" if is_here(request) else ELSEWHERE,
             "lines": [_line(row, sent, youtube.channel_id, now) for row in rows],
             "sent": sent,
             "as_of": said_short(sent.as_of) if sent else "",
@@ -107,11 +111,15 @@ def _show(
 
 @router.get("/youtube/results", response_class=HTMLResponse)
 def results_page(request: Request) -> HTMLResponse:
-    return _show(request, "youtube_results.html", _rows(request), None)
+    """Only on the app's own computer: YouTube lets nobody but the channel's owner, and the
+    people they choose, see a channel's own numbers, and the app has no sign-in."""
+    rows = _rows(request) if is_here(request) else []
+    return _show(request, "youtube_results.html", rows, None)
 
 
-@router.get("/youtube/results/numbers", response_class=HTMLResponse)
+@router.get("/youtube/results/numbers", response_class=HTMLResponse, dependencies=HERE)
 def results_numbers(request: Request, fresh: bool = False) -> HTMLResponse:
     rows = _rows(request)
-    sent = request.app.state.results.sent(rows, fresh=fresh)
+    agreed = has_agreed(settings_of(request))
+    sent = request.app.state.results.sent(rows, fresh=fresh) if agreed else None
     return _show(request, "partials/results_numbers.html", rows, sent)

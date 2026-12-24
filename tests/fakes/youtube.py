@@ -14,6 +14,7 @@ import httpx2
 from churchclips.youtube.auth import SCOPES
 
 TOKEN_URL = "https://oauth2.googleapis.com/token"
+REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 SESSION = "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=UPLOAD-KEY"
 
 
@@ -35,6 +36,7 @@ class FakeYouTube:
             "scope": " ".join(SCOPES),
         }
         self.tokens_given = 0
+        self.revoked: list[str] = []
         self.channels: list[dict[str, Any]] = [{"id": "UC1", "snippet": {"title": "Our Church"}}]
         self.sessions: list[dict[str, Any]] = []
         """The metadata each upload was started with."""
@@ -65,6 +67,9 @@ class FakeYouTube:
         if instead is not None:
             return instead
         url = request.url
+        if str(url) == REVOKE_URL:
+            self.revoked.append(form(request)["token"])
+            return httpx2.Response(200, json={})
         if str(url) == TOKEN_URL:
             self.tokens_given += 1
             answer = dict(self.token_answer)

@@ -1,5 +1,9 @@
 # YouTube results and suggested release times and days
 
+> **On hold on 2026-12-24.** Section III.E.4.h of YouTube's developer policies bars making new or derived
+> metrics from its numbers without approval, which covers both the averages (the bars) and the suggestions
+> in part 2. Part 1 is built, and shows only on the app's own computer (III.E.3.b).
+
 Status: **approved on 2026-12-24.** Nothing here is built yet. It follows the release that adds
 sending to YouTube (#30).
 

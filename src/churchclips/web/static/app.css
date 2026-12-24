@@ -90,7 +90,9 @@ main { padding: 34px 36px 48px; max-width: 84rem; width: 100%; }
   .brand { margin-bottom: 12px; }
   .nav { flex-direction: row; flex-wrap: wrap; }
   .nav a.sub { padding-left: 12px; }
-  .side-foot { display: none; }
+  .side-foot { margin-top: 6px; padding: 0 12px; }
+  .side-foot br { display: none; }
+  .side-foot a[href="/privacy"] { margin-left: 10px; }
   main { padding: 22px 16px 40px; }
 }
 
@@ -512,3 +514,8 @@ input[type=file] { max-width: 100%; min-width: 0; }
 .guide { padding-left: 1.3rem; max-width: 46rem; }
 .guide .step { margin: .7rem 0; }
 .ytthumb { display: block; margin-top: 8px; width: 100%; max-width: 270px; border-radius: 8px; }
+
+/* the privacy page */
+.prose { max-width: 46rem; }
+.prose h2 { margin-top: 1.4rem; }
+.prose li { margin: 6px 0; }

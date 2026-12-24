@@ -1,12 +1,13 @@
 {# The videos sent from this app. ``sent`` is none until YouTube has been asked. #}
 {% macro count(value, label) %}<td class="num" data-label="{{ label }}">{% if value is none %}{{ "–" if sent else "…" }}{% else %}{{ "{:,}".format(value) }}{% endif %}</td>{% endmacro %}
+{% if youtube.channel_id and not agreed %}<p class="notice warn">Read and agree to the privacy policy to see YouTube's numbers. <a href="/settings/youtube">Open YouTube settings</a></p>{% endif %}
 {% if not lines %}
 <div class="card"><h2>Nothing sent yet</h2><p class="muted">Send a finished clip or a full sermon to YouTube from its sermon's page, and it shows up here.</p></div>
 {% else %}
 {% if sent and sent.trouble %}<p class="notice no">{{ sent.trouble }}</p>{% endif %}
 {% if sent and sent.analytics_off %}<p class="notice warn">Turn on YouTube Analytics to see first-week views. <a href="/settings/youtube">Show me how</a></p>{% endif %}
-{% if youtube.channel_id %}
-<p class="small muted" role="status">{{ youtube.channel_title }} · {% if not sent %}Asking YouTube…{% elif sent.numbers %}Numbers from {{ as_of }}. First-7-day views run 2 to 3 days behind.{% else %}No numbers to show.{% endif %}</p>
+{% if youtube.channel_id and agreed %}
+<p class="small muted" role="status">{{ youtube.channel_title }} · {% if not sent %}Asking YouTube…{% elif sent.numbers %}Numbers from <a href="https://www.youtube.com" target="_blank" rel="noopener">YouTube</a>, {{ as_of }}. First-7-day views run 2 to 3 days behind.{% else %}No numbers to show.{% endif %}</p>
 {% endif %}
 <table class="list results">
   <thead><tr><th>Sent from this app</th><th class="num">First 7 days</th><th class="num">All views</th><th class="num">Likes</th><th class="num">Comments</th><th></th></tr></thead>

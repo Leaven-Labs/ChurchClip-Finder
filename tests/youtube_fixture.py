@@ -19,6 +19,7 @@ from churchclips.vertical.render import fingerprint
 from churchclips.vertical.service import vertical_clip
 from churchclips.web.app import create_app
 from churchclips.web.routes.common import sentences_of_run
+from churchclips.youtube.connection import TERMS
 from churchclips.youtube.vault import CLIENT_SECRET, REFRESH_TOKEN, MemoryVault
 from tests.fakes.youtube import FakeYouTube
 from tests.test_web import candidate_id, seed
@@ -28,7 +29,10 @@ CLIP = b"a finished clip" * 100
 
 def connected(settings: Settings) -> Settings:
     youtube = YouTubeSettings(
-        client_id="1.apps.googleusercontent.com", channel_id="UC1", channel_title="Our Church"
+        client_id="1.apps.googleusercontent.com",
+        channel_id="UC1",
+        channel_title="Our Church",
+        agreed=TERMS,
     )
     return settings.model_copy(update={"youtube": youtube})
 

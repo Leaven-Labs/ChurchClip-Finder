@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}YouTube · ChurchClips Finder{% endblock %}
 {% macro out(href, label) %}<a href="{{ href }}" target="_blank" rel="noopener">{{ label }}</a>{% endmacro %}
+{% macro agree() %}<label><input type="checkbox" name="agree" value="yes" required> I agree to this app's <a href="/privacy" target="_blank">privacy policy and terms</a> and the {{ out("https://www.youtube.com/t/terms", "YouTube Terms of Service") }}.</label>{% endmacro %}
 {% block content %}
 <div class="pagehead"><h1>Settings</h1></div>
 {% include "partials/settings_tabs.html" %}
@@ -9,12 +10,19 @@
 <p class="lead">You're in control. Nothing is sent to YouTube until you confirm it, one video at a time.</p>
 {% if not here %}<p class="notice warn">{{ elsewhere }}</p>{% endif %}
 
+{% if youtube.channel_id and not agreed %}
+<form class="card" method="post" action="/settings/youtube/agree">
+  <h2>Before you go on</h2>
+  <p>{{ agree() }}</p>
+  <p class="actions"><button class="primary"{% if not here %} disabled{% endif %}>Save</button></p>
+</form>
+{% endif %}
 {% if youtube.channel_id %}
 <div class="card">
-  <h2>{{ youtube.channel_title }}</h2>
+  <h2>{{ youtube.channel_title if here else "A channel is connected" }}</h2>
   <p class="muted small">Connected. The sign-in is kept in {{ where }}.</p>
-  <form method="post" action="/settings/youtube/disconnect"><button class="danger">Disconnect</button></form>
-  <p class="small muted">This removes the sign-in from this app only. To end access at Google, use its {{ out("https://myaccount.google.com/permissions", "permissions page") }}. That can also sign out Stream Scheduler if it uses the same Google project.</p>
+  <form method="post" action="/settings/youtube/disconnect" onsubmit="return confirm('Disconnect your channel? The links and results of the videos you sent are deleted from this app. The videos stay on YouTube.')"><button class="danger">Disconnect</button></form>
+  <p class="small muted">This ends the app's access at Google and deletes the sign-in, the links and the results kept here. Your videos stay on YouTube. If Stream Scheduler uses the same Google project, it is signed out too. You can also end access on {{ out("https://security.google.com/settings/security/permissions", "Google's permissions page") }}.</p>
 </div>
 <div class="card">
   <h2>See first-week views</h2>
@@ -30,7 +38,7 @@
 {% endif %}
 
 {% macro guide() %}
-<p>Already using Stream Scheduler? Use the same Google project: turn to step 6 and make a second client for this app.</p>
+<p>Don't reuse Stream Scheduler's project: YouTube wants a separate one for each app.</p>
 <ol class="guide">
   <li class="step"><b>Create a Google Cloud project.</b> Open {{ out("https://console.cloud.google.com/projectcreate", "Create a project") }}, sign in, name it (ChurchClips, say) and press <b>Create</b>. It's free and needs no billing account.</li>
   <li class="step"><b>Turn on YouTube.</b> With the project selected, open {{ out("https://console.cloud.google.com/apis/library/youtube.googleapis.com", "YouTube Data API v3") }} and press <b>Enable</b>. Do the same for the {{ out("https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com", "YouTube Analytics API") }}, which counts first-week views.</li>
@@ -46,6 +54,7 @@
     <label>Client ID <input type="text" name="client_id" value="{{ youtube.client_id }}" placeholder="Ends with .apps.googleusercontent.com" autocomplete="off" spellcheck="false" required></label>
     <label>Client secret <input type="password" name="client_secret" autocomplete="off"{% if youtube.channel_id %} placeholder="Leave empty to use the saved one"{% endif %}></label>
   </div>
+  <p>{{ agree() }}</p>
   <p class="small muted">The secret and the sign-in are kept in {{ where }}, not in a file.</p>
   <p class="actions"><button class="primary"{% if not here %} disabled{% endif %}>Sign in with Google</button></p>
 </form>

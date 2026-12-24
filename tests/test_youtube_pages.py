@@ -6,15 +6,18 @@ import re
 import threading
 import time
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from html import unescape
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
 from churchclips.core.settings import Settings, load_settings
+from churchclips.web.routes.youtube import check_sign_in
+from churchclips.youtube.connection import TERMS
 from churchclips.youtube.vault import CLIENT_SECRET, REFRESH_TOKEN, MemoryVault
 from tests.fakes.youtube import FakeYouTube, error
 from tests.test_youtube_service import change, sent, set_status
@@ -85,7 +88,7 @@ def browser(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
 
 def connect(web: TestClient, **form: str) -> str:
     """Press Connect and wait for the outcome."""
-    data = {"client_id": CLIENT, "client_secret": "GOCSPX-NEW"} | form
+    data = {"client_id": CLIENT, "client_secret": "GOCSPX-NEW", "agree": "yes"} | form
     page = web.post("/settings/youtube/connect", data=data).text
     found = re.search(r'hx-get="(/jobs/\d+)"', page)
     while found:
@@ -162,7 +165,7 @@ def test_no_keychain_means_no_connection(
 
 def test_connecting_again_drops_the_earlier_try(web: TestClient, browser: dict[str, str]) -> None:
     browser["answer"] = ""
-    data = {"client_id": CLIENT, "client_secret": "GOCSPX-NEW"}
+    data = {"client_id": CLIENT, "client_secret": "GOCSPX-NEW", "agree": "yes"}
     first = web.post("/settings/youtube/connect", data=data).text
     browser["answer"] = "code=CODE"
     assert "Connected to Our Church" in connect(web)
@@ -171,14 +174,121 @@ def test_connecting_again_drops_the_earlier_try(web: TestClient, browser: dict[s
     until(lambda: web.app.state.jobs.get(int(job.group(1))).status == "failed")  # type: ignore[attr-defined]
 
 
-def test_disconnect_forgets_here_and_asks_google_nothing(clip: Ready, web: TestClient) -> None:
+def test_disconnect_ends_access_and_forgets_what_youtube_said(clip: Ready, web: TestClient) -> None:
+    send(web, clip, mark_in(review(web, clip)))
+    until(lambda: clip.row(1).status == "sent")
     page = web.post("/settings/youtube/disconnect").text
-    assert clip.fake.requests == []
+    assert clip.fake.revoked == ["REFRESH-SECRET"]
     assert clip.vault.get(CLIENT_SECRET) is None and clip.vault.get(REFRESH_TOKEN) is None
     youtube = web.app.state.settings.youtube  # type: ignore[attr-defined]
     assert (youtube.channel_id, youtube.channel_title) == ("", "")
     assert youtube.client_id == clip.settings.youtube.client_id
     assert "Sign in with Google" in page
+    row = clip.row(1)
+    assert (row.video_id, row.channel_id, row.channel_title) == (None, "", "")
+    assert (row.status, row.title) == ("sent", "Grace")  # what the person typed stays
+    left = card(web, clip)
+    assert "Sent to YouTube" in left and "watch?v=" not in left
+
+
+def test_disconnect_when_google_already_ended_it(clip: Ready, web: TestClient) -> None:
+    clip.fake.trouble = lambda r: (
+        httpx2.Response(400, json={"error": "invalid_token"}) if "revoke" in str(r.url) else None
+    )
+    assert "Disconnected" in web.post("/settings/youtube/disconnect").text
+    assert clip.vault.get(REFRESH_TOKEN) is None
+
+
+def test_disconnect_that_cant_reach_google_changes_nothing(clip: Ready, web: TestClient) -> None:
+    def gone(request: httpx2.Request) -> None:
+        raise httpx2.ConnectError("gone")
+
+    clip.fake.trouble = gone
+    page = web.post("/settings/youtube/disconnect").text
+    assert "Nothing was disconnected" in page
+    assert clip.vault.get(REFRESH_TOKEN) == "REFRESH-SECRET"
+    assert web.app.state.settings.youtube.channel_id == "UC1"  # type: ignore[attr-defined]
+
+
+def test_connecting_needs_agreement(clip: Ready, web: TestClient, browser: dict[str, str]) -> None:
+    page = connect(web, agree="")
+    assert "agree" in page and "address" not in browser
+    connect(web)
+    assert web.app.state.settings.youtube.agreed == TERMS  # type: ignore[attr-defined]
+
+
+def test_nothing_works_until_the_current_terms_are_agreed_to(clip: Ready) -> None:
+    youtube = clip.settings.youtube.model_copy(update={"agreed": "2020-01-01"})
+    clip.settings = clip.settings.model_copy(update={"youtube": youtube})
+    web = clip.web()
+    assert "privacy" in review(web, clip) and "privacy" in send(web, clip, "0" * 64)
+    assert "privacy" in web.get("/youtube/results/numbers").text
+    assert clip.fake.requests == []
+    assert "I agree" in web.get("/settings/youtube").text
+    web.post("/settings/youtube/agree", data={"agree": "yes"})
+    assert mark_in(review(web, clip))
+
+
+def test_the_privacy_page(web: TestClient) -> None:
+    assert 'href="/privacy"' in web.get("/sermons").text
+    assert 'href="/privacy"' in web.get("/settings/youtube").text
+    page = web.get("/privacy").text
+    for link in (
+        "https://www.youtube.com/t/terms",
+        "http://www.google.com/policies/privacy",
+        "https://security.google.com/settings/security/permissions",
+    ):
+        assert f'href="{link}"' in page
+    assert "YouTube API Services" in page
+
+
+@pytest.mark.parametrize(
+    ("days", "answer", "kept"),
+    [(40, "invalid_grant", False), (20, "invalid_grant", True), (40, "", True)],
+)
+def test_data_goes_thirty_days_after_the_sign_in_last_worked(
+    clip: Ready, days: int, answer: str, kept: bool
+) -> None:
+    today = date(2027, 3, 1)
+    youtube = clip.settings.youtube.model_copy(
+        update={"checked": (today - timedelta(days=days)).isoformat()}
+    )
+    clip.settings = clip.settings.model_copy(update={"youtube": youtube})
+    if answer:
+        clip.fake.trouble = lambda r: httpx2.Response(400, json={"error": answer})
+    web = clip.web()
+    check_sign_in(web.app, today)  # type: ignore[arg-type]
+    now = web.app.state.settings.youtube  # type: ignore[attr-defined]
+    assert (now.channel_id == "UC1") is kept
+    assert (clip.vault.get(REFRESH_TOKEN) is not None) is kept
+    if not answer:
+        assert now.checked == today.isoformat()
+
+
+def test_no_connection_never_deletes_anything(clip: Ready) -> None:
+    def gone(request: httpx2.Request) -> None:
+        raise httpx2.ConnectError("gone")
+
+    clip.fake.trouble = gone
+    youtube = clip.settings.youtube.model_copy(update={"checked": "2020-01-01"})
+    clip.settings = clip.settings.model_copy(update={"youtube": youtube})
+    web = clip.web()
+    check_sign_in(web.app, date(2027, 3, 1))  # type: ignore[arg-type]
+    assert web.app.state.settings.youtube.channel_id == "UC1"  # type: ignore[attr-defined]
+
+
+def test_other_computers_dont_see_the_channel(clip: Ready) -> None:
+    here = clip.web()
+    send(here, clip, mark_in(review(here, clip)))
+    until(lambda: clip.row(1).status == "sent")
+    away = clip.web(client=("192.168.1.20", 50000))
+    for page in ("/settings/youtube", f"/sermons/{clip.sermon_id}", "/youtube/results"):
+        text = away.get(page).text
+        assert "Our Church" not in text and "watch?v=" not in text and "youtu.be" not in text
+    assert "Our Church" not in away.get("/youtube/uploads/1").text
+    assert "Do this on the computer that runs" in away.get("/settings/youtube").text
+    assert away.get("/youtube/results/numbers").status_code == 403
+    assert away.get(f"/youtube/clips/{clip.clip_id}/form").status_code == 403
 
 
 def test_no_changing_the_connection_during_an_upload(
@@ -204,7 +314,7 @@ def test_the_guide(settings: Settings) -> None:
     assert (
         "You're in control. Nothing is sent to YouTube until you confirm it, one video at a time."
     ) in text
-    assert "Already using Stream Scheduler?" in text
+    assert "Stream Scheduler's project" in text and "Use the same Google project" not in text
     assert "7 days" in text and "15 minutes" in text and "Desktop app" in text
 
 
