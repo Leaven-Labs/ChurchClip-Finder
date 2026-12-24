@@ -6,6 +6,7 @@
   {% if can_cancel %}<button class="mini" hx-post="/youtube/uploads/{{ u.id }}/cancel" hx-target="closest .ytstatus" hx-swap="outerHTML">Cancel</button>{% endif %}
   {% elif u.status == "sent" %}
   <p class="notice {{ 'warn' if u.message else 'ok' }}">{% if u.message %}{{ u.message }}{% elif u.visibility == "scheduled" %}Sent to {{ u.channel_title }}. {{ "Was set to go public" if u.publish_at | passed else "Goes public" }} {{ u.publish_at | said_time }}.{% else %}Sent to {{ u.channel_title }} as {{ u.visibility }}. YouTube may take a few minutes to process it.{% endif %}</p>
+  {% if (u.message or "").startswith("Sent, but YouTube didn't take the thumbnail") and u.visibility == "scheduled" %}<p class="small muted">{{ "Was set to go public" if u.publish_at | passed else "Goes public" }} {{ u.publish_at | said_time }}.</p>{% endif %}
   <p class="actions"><a class="button mini" href="https://www.youtube.com/watch?v={{ u.video_id }}" target="_blank" rel="noopener">Open on YouTube</a>
     <a class="button mini" href="https://studio.youtube.com/video/{{ u.video_id }}/edit" target="_blank" rel="noopener">Open in YouTube Studio</a></p>
   {% if u.visibility == "scheduled" and not u.publish_at | passed %}<p class="small muted">To change or cancel the release, use YouTube Studio.</p>{% endif %}

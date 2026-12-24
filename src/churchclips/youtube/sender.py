@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import logging
+import os
 import queue
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import BinaryIO
 
 import httpx2
 from sqlalchemy.exc import OperationalError
@@ -23,10 +26,19 @@ from churchclips.youtube.service import (
     DIDNT_FINISH,
     SendError,
     details_of,
+    drop_thumbnails,
     mark_unfinished,
     recheck,
+    thumbnail_file,
 )
-from churchclips.youtube.upload import Cancelled, Details, Unfinished, Uploaded, upload
+from churchclips.youtube.upload import (
+    Cancelled,
+    Details,
+    Unfinished,
+    Uploaded,
+    set_thumbnail,
+    upload,
+)
 from churchclips.youtube.vault import Vault
 
 log = logging.getLogger(__name__)
@@ -52,6 +64,17 @@ def _note(d: Details, done: Uploaded) -> str | None:
     if d.publish_at and done.publish_at != d.publish_at:
         return "Sent, but YouTube didn't confirm the release time. Check it in YouTube Studio."
     return None
+
+
+@dataclass(frozen=True)
+class _Ready:
+    """A video that passed its last check."""
+
+    path: Path
+    details: Details
+    size: int
+    mtime_ns: int
+    thumbnail: str | None
 
 
 class Sender:
@@ -84,6 +107,7 @@ class Sender:
             if not self._cleaned:
                 with self._sessions() as session:
                     mark_unfinished(session)
+                    drop_thumbnails(session, self._settings())
                 self._cleaned = True
             return True
 
@@ -155,7 +179,7 @@ class Sender:
                     self._pending.discard(upload_id)
                     self._current = None
 
-    def _start(self, upload_id: int, settings: Settings) -> tuple[Path, Details, int] | None:
+    def _start(self, upload_id: int, settings: Settings) -> _Ready | None:
         """Check it once more and mark it as sending. None when it isn't to go."""
         with self._sessions() as session:
             row = session.get(UploadRow, upload_id)
@@ -167,10 +191,9 @@ class Sender:
                 said = str(exc) if isinstance(exc, SendError) else CANT_READ
                 self._finish_in(session, row, said)
                 return None
-            d, size = details_of(row), row.file_size
             row.status = "sending"
             session.commit()  # before the first request, so a restart knows it had begun
-            return path, d, size
+            return _Ready(path, details_of(row), row.file_size, row.file_mtime_ns, row.thumbnail)
 
     def _send(self, upload_id: int) -> None:
         settings = self._settings()
@@ -182,21 +205,23 @@ class Sender:
             return
         if ready is None:
             return
-        path, d, size = ready
         status, message, video_id = "unfinished", DIDNT_FINISH, None
         try:
-            with self._http() as http, path.open("rb") as file:
+            with self._http() as http, ready.path.open("rb") as file:
+                access = Access(http, settings.youtube.client_id, self._vault)
                 done = upload(
                     http,
                     file,
-                    size,
-                    d,
-                    Access(http, settings.youtube.client_id, self._vault),
-                    progress=lambda sent: self._progress(sent / size),
+                    ready.size,
+                    ready.details,
+                    access,
+                    progress=lambda sent: self._progress(sent / ready.size),
                     cancelled=lambda: self._stop,
-                    committed=self._commit,
+                    committed=lambda: self._commit(file, ready),
                 )
-            status, message, video_id = "sent", _note(d, done), done.video_id
+                status, message, video_id = "sent", _note(ready.details, done), done.video_id
+                if ready.thumbnail:
+                    message = self._thumbnail(http, access, upload_id, video_id, ready, message)
         except Cancelled:
             status, message = "cancelled", CANCELLED
         except Unfinished:
@@ -208,6 +233,41 @@ class Sender:
                 status, message = "failed", CANT_READ
         finally:
             self._keep(upload_id, status, message, video_id)
+            if ready.thumbnail:
+                with self._sessions() as session:
+                    drop_thumbnails(session, settings, ready.thumbnail)
+
+    def _thumbnail(
+        self,
+        http: httpx2.Client,
+        access: Access,
+        upload_id: int,
+        video_id: str,
+        ready: _Ready,
+        message: str | None,
+    ) -> str | None:
+        """Send the picture, and give the note to keep. The video is on YouTube already, so
+        no trouble here changes that."""
+        try:
+            _patiently(lambda: self._sent(upload_id, video_id))
+            path = thumbnail_file(ready.thumbnail or "", self._settings())
+            set_thumbnail(http, access, video_id, path)
+            return message
+        except (YouTubeError, SendError) as exc:
+            why = str(exc)
+        except Exception as exc:  # the type only: its text could hold an address
+            log.error("The thumbnail of upload %s failed: %s", upload_id, type(exc).__name__)
+            why = "Something went wrong."
+        said = f"YouTube didn't take the thumbnail: {why} You can set it in YouTube Studio."
+        return f"{message} Also, {said}" if message else f"Sent, but {said}"
+
+    def _sent(self, upload_id: int, video_id: str) -> None:
+        """Note that YouTube has the video, so a restart now can't call it unfinished."""
+        with self._sessions() as session:
+            row = session.get(UploadRow, upload_id)
+            if row is not None:
+                row.video_id = video_id
+                session.commit()
 
     @staticmethod
     def _finish_in(session: Session, row: UploadRow, message: str) -> None:
@@ -218,7 +278,12 @@ class Sender:
         with self._lock:
             self._share = share
 
-    def _commit(self) -> bool:
+    def _commit(self, file: BinaryIO, ready: _Ready) -> bool:
+        """The last piece is about to go: too late to cancel from now on. A file that was
+        written over meanwhile would be a mix of two videos, so it isn't finished."""
+        now = os.fstat(file.fileno())
+        if (now.st_size, now.st_mtime_ns) != (ready.size, ready.mtime_ns):
+            raise YouTubeError("The video changed while it was being sent. Review it again.", 400)
         with self._lock:
             self._too_late = not self._stop
             return self._too_late

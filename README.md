@@ -311,6 +311,9 @@ You're in control: nothing is sent until you confirm it, one video at a time.
 - **Send a clip:** make it share-ready, then press **Send to YouTube** in the same section.
   Fill in the title, the description, who can see it and whether it is made for kids, press
   **Review**, check it, and press **Send it**.
+- **Send the full sermon:** the **Full sermon** card on the sermon's page sends the video you
+  added, unchanged, with a thumbnail of your own if you like. YouTube takes videos over 15
+  minutes only from channels verified by phone.
 - **Schedule:** choose **Schedule** and a date and time. YouTube releases it, so your computer
   can be off by then. Change or cancel a release in YouTube Studio.
 - **While it sends,** keep the app open. A dropped connection picks up where it left off. If

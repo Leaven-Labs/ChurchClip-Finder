@@ -336,9 +336,12 @@ For churches without LM Studio: the app downloads and runs a local model itself.
 - One video at a time, resuming after a dropped connection. Nothing is ever sent again without asking. A clip that changed after it was confirmed is not sent.
 - Changing or cancelling a release happens in YouTube Studio. Design: `specs/2026-12-23-youtube-upload-design.md`.
 
+### Phase 3, part 2 — Send the full sermon (built)
+- The video the person added goes to YouTube unchanged, with an optional thumbnail, through the same form, review and confirm step as a clip. It needs no approved clip.
+
 ### Later
 - Vertical 9:16 versions (cropping and following the preacher built): a blurred-background fill option for two-person moments.
-- Sending the full sermon to YouTube, with a thumbnail; then Facebook and Instagram Reels.
+- Facebook and Instagram Reels.
 - Audio hints: congregation laughter, emphasis pauses, energy.
 - A pastor approval step.
 - Marker export for the editor used for the weekly sermon edit.

@@ -9,6 +9,7 @@
   {% include "partials/find_button.html" %}
   <p class="small muted">Find clips first. Then you can also make your own.</p>
 </div>
+{% include "partials/sermon_card.html" %}
 {% else %}
 <div class="review">
   <aside class="player">
@@ -43,6 +44,7 @@
       <div id="run-again-{{ sermon.id }}">{% with picker = None %}{% include "partials/run_again.html" %}{% endwith %}</div>
     </div>
     {% include "partials/export_panel.html" %}
+    {% include "partials/sermon_card.html" %}
     {% include "partials/story.html" %}
   </aside>
   <section{% if not board.only %} class="combined"{% endif %}{% if reveal %} data-reveal{% endif %}>

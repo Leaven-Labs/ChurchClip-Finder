@@ -1,12 +1,12 @@
 {# What goes with the video. Nothing is sent from here: Review shows it first. #}
-<form class="ytform" hx-post="/youtube/clips/{{ id }}/review" hx-target="#ytbox-{{ id }}" hx-swap="innerHTML" hx-sync="this:drop" hx-disabled-elt="find button">
+<form class="ytform" hx-post="{{ t.url }}/review" hx-target="#{{ t.box }}" hx-swap="innerHTML" hx-sync="this:drop" hx-disabled-elt="find button"{% if t.kind == "sermons" %} hx-encoding="multipart/form-data"{% endif %}>
   <p class="caps">Send to YouTube</p>
   <p class="small muted">Channel: <b>{{ channel }}</b></p>
   {% if error %}<p class="notice no" role="alert">{{ error }}</p>{% endif %}
-  <label for="yt-title-{{ id }}">Title</label>
-  <input type="text" id="yt-title-{{ id }}" name="title" value="{{ f.title }}" maxlength="100">
-  <label for="yt-text-{{ id }}">Description</label>
-  <textarea id="yt-text-{{ id }}" name="description" rows="4" maxlength="5000">
+  <label for="yt-title-{{ t.box }}">Title</label>
+  <input type="text" id="yt-title-{{ t.box }}" name="title" value="{{ f.title }}" maxlength="100">
+  <label for="yt-text-{{ t.box }}">Description</label>
+  <textarea id="yt-text-{{ t.box }}" name="description" rows="4" maxlength="5000">
 {{ f.description }}</textarea>
   <fieldset>
     <legend>Made for kids?</legend>
@@ -17,11 +17,18 @@
     {% for value, label in [("private", "Private"), ("unlisted", "Unlisted"), ("public", "Public now"), ("scheduled", "Schedule")] %}<label><input type="radio" name="visibility" value="{{ value }}"{% if f.visibility == value %} checked{% endif %}> {{ label }}</label>{% endfor %}
   </fieldset>
   <div class="ytwhen">
-    <label for="yt-date-{{ id }}">Goes public</label>
-    <input type="date" id="yt-date-{{ id }}" name="date" value="{{ f.date }}" min="{{ today }}">
+    <label for="yt-date-{{ t.box }}">Goes public</label>
+    <input type="date" id="yt-date-{{ t.box }}" name="date" value="{{ f.date }}" min="{{ today }}">
     <input type="time" name="time" value="{{ f.time }}" aria-label="Time">
     <span class="small muted">{{ zone }}, this computer's time</span>
   </div>
+  {% if t.kind == "sermons" %}
+  <label for="yt-picture-{{ t.box }}">Thumbnail <span class="small muted">Optional. JPG or PNG, up to 2 MB.</span></label>
+  <input type="file" id="yt-picture-{{ t.box }}" name="picture" accept="image/jpeg,image/png">
+  <input type="hidden" name="thumbnail" value="{{ f.thumbnail or '' }}">
+  {% if f.thumbnail %}<p><img class="ytthumb" src="/youtube/thumbnails/{{ f.thumbnail }}" alt="The thumbnail you chose"><br>
+  <label><input type="checkbox" name="no_thumbnail" value="yes"> Send it without this thumbnail</label></p>{% endif %}
+  {% endif %}
   <div class="actions"><button class="primary">Review</button>
-    <button type="button" hx-disabled-elt="this" hx-get="/youtube/clips/{{ id }}/box" hx-target="#ytbox-{{ id }}" hx-swap="innerHTML">Close</button></div>
+    <button type="button" hx-disabled-elt="this" hx-get="{{ t.url }}/box" hx-target="#{{ t.box }}" hx-swap="innerHTML">Close</button></div>
 </form>

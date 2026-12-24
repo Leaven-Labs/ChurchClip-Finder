@@ -291,6 +291,8 @@ class UploadRow(Base):
     """With the size, what the file was when the person confirmed it."""
     fingerprint: Mapped[str | None] = mapped_column(String(64))
     """What the clip's file was made from (see ``CandidateRow.made_from``)."""
+    thumbnail: Mapped[str | None] = mapped_column(String(70))
+    """The picture sent with a full sermon: its file name in the app's thumbnails folder."""
     status: Mapped[str] = mapped_column(String(12))
     """waiting, sending, sent, failed, cancelled, or unfinished (YouTube may have it all)."""
     video_id: Mapped[str | None] = mapped_column(String(30))

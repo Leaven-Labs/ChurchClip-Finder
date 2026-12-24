@@ -28,6 +28,7 @@ from churchclips.web.routes.common import (
     session_for,
     settings_of,
 )
+from churchclips.web.routes.youtube import sermon_card
 from churchclips.youtube.service import BUSY, active
 
 router = APIRouter()
@@ -101,6 +102,7 @@ def review(request: Request, sermon_id: int, run: str | None = None) -> HTMLResp
         context = {
             "board": board,
             "sermon": sermon,
+            "full": sermon_card(request, session, sermon),
             "reveal": bool(board.run and not board.only and jobs.first_look(board.run.id)),
             "finished": [r for r in board.runs if r.status == "succeeded"],
             "big_idea": sermon_map_of(board.run).big_idea if board.run else None,
