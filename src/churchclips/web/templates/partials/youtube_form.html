@@ -1,5 +1,6 @@
 {# What goes with the video. Nothing is sent from here: Review shows it first. #}
 <form class="ytform" hx-post="{{ t.url }}/review" hx-target="#{{ t.box }}" hx-swap="innerHTML" hx-sync="this:drop" hx-disabled-elt="find button"{% if t.kind == "sermons" %} hx-encoding="multipart/form-data"{% endif %}>
+  {% include "partials/youtube_logo.html" %}
   <p class="caps">Send to YouTube</p>
   <p class="small muted">Channel: <b>{{ channel }}</b></p>
   {% if error %}<p class="notice no" role="alert">{{ error }}</p>{% endif %}

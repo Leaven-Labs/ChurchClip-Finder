@@ -7,6 +7,7 @@
 {% if sent and sent.trouble %}<p class="notice no">{{ sent.trouble }}</p>{% endif %}
 {% if sent and sent.analytics_off %}<p class="notice warn">Turn on YouTube Analytics to see first-week views. <a href="/settings/youtube">Show me how</a></p>{% endif %}
 {% if youtube.channel_id and agreed %}
+{% include "partials/youtube_logo.html" %}
 <p class="small muted" role="status">{{ youtube.channel_title }} · {% if not sent %}Asking YouTube…{% elif sent.numbers %}Numbers from <a href="https://www.youtube.com" target="_blank" rel="noopener">YouTube</a>, {{ as_of }}. First-7-day views run 2 to 3 days behind.{% else %}No numbers to show.{% endif %}</p>
 {% endif %}
 <table class="list results">

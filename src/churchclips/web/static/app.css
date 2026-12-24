@@ -519,3 +519,8 @@ input[type=file] { max-width: 100%; min-width: 0; }
 .prose { max-width: 46rem; }
 .prose h2 { margin-top: 1.4rem; }
 .prose li { margin: 6px 0; }
+
+/* YouTube's logo: the file has the clear space it needs around it, so 48px shows a 24px logo */
+.ytlogo { display: block; width: 143px; margin-left: -17px; }
+.ytlogo img { display: block; }
+#full-sermon .ytform .ytlogo { display: none; } /* the card has it already */

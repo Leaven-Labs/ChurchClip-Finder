@@ -693,3 +693,19 @@ def test_the_guide_turns_on_analytics_too(settings: Settings, web: TestClient) -
     assert "your channel's name, your videos and their numbers" in unescape(page)
     connected = unescape(web.get("/settings/youtube").text)
     assert "See first-week views" in connected and "You don't need to connect again" in connected
+
+
+def test_youtubes_logo_is_only_where_youtube_is(clip: Ready, web: TestClient) -> None:
+    """Beside YouTube's part of the app and linking there, by its branding guidelines, and
+    never beside the app's own name."""
+    logo = re.compile(
+        r'<a class="ytlogo" href="https://www\.youtube\.com"[^>]*>.*?alt="YouTube".*?</a>', re.S
+    )
+    form = web.get(f"/youtube/clips/{clip.clip_id}/form").text
+    with_it = [form, review(web, clip), web.get("/settings/youtube").text]
+    with_it += [card(web, clip)]  # the full sermon's card
+    assert [len(logo.findall(page)) for page in with_it] == [1, 1, 1, 1]
+    for page in ("/", "/sermons", "/settings", "/privacy", "/whats-new"):
+        assert "ytlogo" not in web.get(page).text
+    for name in re.findall(r"/static/(youtube-logo[^\"?]+)", form):
+        assert web.get(f"/static/{name}").headers["content-type"] == "image/png"

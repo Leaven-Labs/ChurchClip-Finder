@@ -7,6 +7,7 @@
 {% include "partials/settings_tabs.html" %}
 {% if message %}<p class="notice ok">{{ message }}</p>{% endif %}
 {% if error %}<p class="notice no">{{ error }}</p>{% endif %}
+{% include "partials/youtube_logo.html" %}
 <p class="lead">You're in control. Nothing is sent to YouTube until you confirm it, one video at a time.</p>
 {% if not here %}<p class="notice warn">{{ elsewhere }}</p>{% endif %}
 

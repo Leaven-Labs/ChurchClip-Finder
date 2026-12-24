@@ -215,3 +215,9 @@ def test_an_odd_title_is_shown_safely(clip: Ready) -> None:
     page = numbers(clip.web())
     assert "<b>" + "</" not in page and "&lt;b&gt;" in page
     assert line(page, 'Grace & "truth" 🙏')
+
+
+def test_youtubes_logo_is_beside_its_numbers(clip: Ready) -> None:
+    add(clip, "A", "Grace")
+    clip.fake.stats = {"A": stats()}
+    assert numbers(clip.web()).count('class="ytlogo" href="https://www.youtube.com"') == 1
