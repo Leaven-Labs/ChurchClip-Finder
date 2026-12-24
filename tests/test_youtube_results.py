@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx2
@@ -15,6 +15,7 @@ from churchclips.youtube.api import YouTubeError
 from churchclips.youtube.auth import Access
 from churchclips.youtube.results import (
     AnalyticsOff,
+    Numbers,
     Results,
     first_weeks,
     numbers,
@@ -139,7 +140,7 @@ def test_first_weeks_are_asked_for_by_release_date(fake: FakeYouTube, access: Ac
         "NEW": datetime(2027, 1, 1, 13, 0, tzinfo=UTC),
     }
     found = first_weeks(fake.client(), access, "UC1", released, date(2027, 1, 10))
-    assert found == {"A": 262, "B": 117}
+    assert found == ({"A": 262, "B": 117}, None)
     first, second = sorted(asked(fake, "/v2/reports"), key=lambda r: r.url.params["startDate"])
     assert first.url.host == "youtubeanalytics.googleapis.com"
     params = dict(first.url.params)
@@ -162,8 +163,8 @@ def test_first_weeks_are_asked_for_by_release_date(fake: FakeYouTube, access: Ac
 def test_analytics_that_is_off(fake: FakeYouTube, access: Access, answer: httpx2.Response) -> None:
     fake.trouble = lambda r: answer if "/v2/reports" in r.url.path else None
     released = {"A": datetime(2026, 12, 8, 13, 0, tzinfo=UTC)}
-    with pytest.raises(AnalyticsOff):
-        first_weeks(fake.client(), access, "UC1", released, date(2027, 1, 10))
+    found, why = first_weeks(fake.client(), access, "UC1", released, date(2027, 1, 10))
+    assert found == {} and isinstance(why, AnalyticsOff)
 
 
 def test_a_daily_limit_on_reading_isnt_the_upload_limit(fake: FakeYouTube, access: Access) -> None:
@@ -177,11 +178,38 @@ def test_a_daily_limit_on_reading_isnt_the_upload_limit(fake: FakeYouTube, acces
 
 def test_the_release_time_of_a_sent_video() -> None:
     when = datetime(2026, 12, 29, 13, 0)
-    assert released_at(row("A")) == datetime(2026, 12, 22, 13, 0, tzinfo=UTC)
+    assert released_at(row("A"), None, NOW) == datetime(2026, 12, 22, 13, 0, tzinfo=UTC)
     scheduled = row("A", visibility="scheduled", publish_at=when)
-    assert released_at(scheduled) == when.replace(tzinfo=UTC)
-    assert released_at(row("A", visibility="private")) is None
-    assert released_at(row("A", visibility="unlisted")) is None
+    assert released_at(scheduled, None, NOW) == when.replace(tzinfo=UTC)
+    assert released_at(row("A", visibility="private"), None, NOW) is None
+    assert released_at(row("A", visibility="unlisted"), None, NOW) is None
+
+
+def known(minutes: int | None) -> Numbers:
+    """A public video, published so many minutes after its upload."""
+    out = None if minutes is None else UPLOADED + timedelta(minutes=minutes)
+    return Numbers("A", 1, 1, 1, "public", out, None, 60, False)
+
+
+UPLOADED = datetime(2026, 12, 22, 13, 0, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("visibility", ["private", "unlisted", "public"])
+def test_opened_in_studio_soon_after_the_upload(visibility: str) -> None:
+    video = known(20)
+    assert released_at(row("A", visibility=visibility), video, NOW) == video.published_at
+
+
+def test_a_scheduled_video_published_early() -> None:
+    """Before the planned time the plan is surely wrong. After it, a published time right
+    at the upload could be either one's, so nobody can tell."""
+    planned = NOW + timedelta(days=1)
+    early = row("A", visibility="scheduled", publish_at=planned)
+    assert released_at(early, known(20), NOW) == UPLOADED + timedelta(minutes=20)
+    assert released_at(early, known(None), NOW) == UPLOADED
+    assert released_at(early, known(20), planned + timedelta(days=1)) is None
+    soon = row("A", visibility="scheduled", publish_at=UPLOADED + timedelta(minutes=20))
+    assert released_at(soon, known(20), NOW) == UPLOADED + timedelta(minutes=20)
 
 
 # --- keeping them -------------------------------------------------------------------------
@@ -235,6 +263,68 @@ def test_trouble_with_first_weeks_still_gives_the_rest(fake: FakeYouTube, result
     fake.trouble = lambda r: error(500) if "/v2/reports" in r.url.path else None
     found = results.sent([row("A")])
     assert found.numbers["A"].views == 148 and found.trouble and not found.analytics_off
+
+
+def test_a_passing_failure_isnt_kept(fake: FakeYouTube, results: Results, clock: Clock) -> None:
+    assert results.sent([row("A")]).weeks == {"A": 262}
+    clock.now += 7 * 3600
+    fake.trouble = lambda r: error(500) if "/v2/reports" in r.url.path else None
+    during = results.sent([row("A")])
+    assert during.trouble and during.weeks == {"A": 262}  # known before
+    fake.trouble = lambda r: None
+    clock.now += 61
+    assert results.sent([row("A")]).trouble is None
+
+
+def test_one_failing_date_among_many(fake: FakeYouTube, access: Access) -> None:
+    ids = [f"V{i}" for i in range(20)]
+    fake.weeks = dict.fromkeys(ids, 5)
+    start = datetime(2026, 11, 1, 18, 0, tzinfo=UTC)
+    released = {v: start + timedelta(days=i) for i, v in enumerate(ids)}
+    fake.trouble = lambda r: error(500) if r.url.params.get("filters") == "video==V7" else None
+    found, why = first_weeks(fake.client(), access, "UC1", released, date(2027, 1, 10))
+    assert len(found) == 19 and why is not None
+
+
+def test_turning_analytics_on_shows_soon(fake: FakeYouTube, results: Results, clock: Clock) -> None:
+    fake.analytics_on = False
+    assert results.sent([row("A")]).analytics_off
+    fake.analytics_on = True
+    clock.now += 61
+    found = results.sent([row("A")])
+    assert not found.analytics_off and found.weeks == {"A": 262}
+
+
+def test_a_release_since_the_last_asking_is_asked_about(
+    fake: FakeYouTube, box: dict[str, Settings], clock: Clock
+) -> None:
+    now = [NOW]
+    results = Results(lambda: box["settings"], full_vault(), fake.client, clock, lambda: now[0])
+    out = NOW + timedelta(minutes=10)
+    fake.stats["A"] = video(status={"privacyStatus": "private", "publishAt": out.isoformat()})
+    assert results.sent([row("A")]).numbers["A"].privacy == "private"
+    fake.stats["A"] = video()
+    now[0], clock.now = NOW + timedelta(hours=2), clock.now + 7200
+    assert results.sent([row("A")]).numbers["A"].privacy == "public"
+
+
+def test_a_new_day_at_youtube_is_asked_about(
+    fake: FakeYouTube, box: dict[str, Settings], clock: Clock
+) -> None:
+    """A first week may have become ready."""
+    now = [datetime(2027, 1, 11, 7, 0, tzinfo=UTC)]  # 11 PM there
+    results = Results(lambda: box["settings"], full_vault(), fake.client, clock, lambda: now[0])
+    results.sent([row("A")])
+    count = len(fake.requests)
+    now[0], clock.now = now[0] + timedelta(hours=2), clock.now + 7200
+    results.sent([row("A")])
+    assert len(fake.requests) > count
+
+
+def test_a_short_limit_isnt_a_daily_one(fake: FakeYouTube, access: Access) -> None:
+    fake.trouble = lambda r: error(403, "rateLimitExceeded") if "/v3/videos" in r.url.path else None
+    with pytest.raises(YouTubeError, match="Try again in a few minutes"):
+        numbers(fake.client(), access, ["A"])
 
 
 def test_no_connection(fake: FakeYouTube, results: Results, clock: Clock) -> None:

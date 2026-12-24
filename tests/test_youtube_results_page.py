@@ -130,6 +130,41 @@ def test_a_video_that_is_gone_and_one_on_another_channel(clip: Ready) -> None:
     assert "Sent to Youth & Co" in other and "318" not in other
 
 
+def test_scheduled_videos_deleted_or_on_another_channel(clip: Ready) -> None:
+    when = NOW + timedelta(days=3)
+    add(clip, "GONE", "Removed", visibility="scheduled", publish_at=when)
+    add(clip, "X", "Elsewhere", visibility="scheduled", publish_at=when, channel_id="UC9")
+    web = clip.web()
+    assert "Goes public" in line(web.get("/youtube/results").text, "Removed")
+    page = numbers(web)
+    assert "Not on YouTube any more" in line(page, "Removed")
+    assert "Goes public" not in line(page, "Removed")
+    assert "Sent to Our Church" in line(page, "Elsewhere")
+
+
+def test_a_release_that_passed_while_youtube_cant_be_reached(clip: Ready) -> None:
+    from churchclips.web.routes.youtube_results import _line
+    from churchclips.youtube.results import Numbers, Sent
+
+    out = NOW - timedelta(hours=1)
+    row = UploadRow(
+        video_id="A", visibility="scheduled", publish_at=out, finished_at=LONG_AGO,
+        channel_id="UC1", channel_title="Our Church",
+    )  # fmt: skip
+    old = Numbers("A", 0, 0, 0, "private", None, out, 60, False)
+    found = _line(row, Sent({"A": old}, trouble="No connection"), "UC1", NOW)
+    assert (found.badge, found.known) == ("", None)
+
+
+def test_a_sign_in_that_ended(clip: Ready) -> None:
+    clip.fake.trouble = lambda r: (
+        httpx2.Response(400, json={"error": "invalid_grant"}) if "token" in str(r.url) else None
+    )
+    add(clip, "A", "Grace")
+    page = numbers(clip.web())
+    assert "sign-in has ended" in page and "Grace" in page
+
+
 def test_analytics_that_is_off(clip: Ready) -> None:
     clip.fake.stats, clip.fake.analytics_on = {"A": stats()}, False
     add(clip, "A", "Grace")

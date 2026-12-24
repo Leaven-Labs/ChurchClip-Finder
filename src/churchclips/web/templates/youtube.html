@@ -18,7 +18,7 @@
 </div>
 <div class="card">
   <h2>See first-week views</h2>
-  <p class="muted small"><a href="/youtube/results">YouTube results</a> shows how the videos you sent are doing. For views in the first 7 days, open the {{ out("https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com", "YouTube Analytics API") }}, choose this app's Google project, and press <b>Enable</b>. You don't need to connect again.</p>
+  <p class="muted small"><a href="/youtube/results">YouTube results</a> shows how the videos you sent are doing. For views in the first 7 days, open the {{ out("https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com", "YouTube Analytics API") }}, choose this app's Google project, and press <b>Enable</b>. You don't need to connect again. Google can take a few minutes to turn it on.</p>
 </div>
 <form class="card" method="post" action="/settings/youtube/description">
   <h2>Your usual description</h2>
@@ -38,7 +38,7 @@
   <li class="step"><b>Fill in the Branding page.</b> Google asks for a home page and a privacy policy on a website your church owns, and for proof that the website is yours ({{ out("https://search.google.com/search-console", "Search Console") }}). Say that the app sends videos you choose to your own channel, and keeps its sign-in on your computer.</li>
   <li class="step"><b>Publish it.</b> Under <b>Audience</b>, press <b>Publish app</b>, so it says <b>In production</b>. Nothing becomes public: only someone with your client secret and your Google sign-in can use it. If you leave it in <b>Testing</b>, add yourself as a test user, and connect again every 7 days, when Google ends the sign-in.</li>
   <li class="step"><b>Create the app's key.</b> Open {{ out("https://console.cloud.google.com/auth/clients", "Clients") }}, press <b>Create client</b>, choose <b>Desktop app</b>, and copy the client ID and client secret into the boxes below.</li>
-  <li class="step"><b>Sign in.</b> Press the button and choose your channel. Google may say it <b>hasn't verified this app</b>. It's your own project: choose <b>Advanced</b>, then continue. Tick both permissions: sending videos, and seeing your channel. The app reads only your channel's name, videos and view counts.</li>
+  <li class="step"><b>Sign in.</b> Press the button and choose your channel. Google may say it <b>hasn't verified this app</b>. It's your own project: choose <b>Advanced</b>, then continue. Tick both permissions: sending videos, and seeing your channel. The app reads only your channel's name, your videos and their numbers.</li>
 </ol>
 <p class="small muted">To send videos longer than 15 minutes, YouTube wants your channel verified by phone: {{ out("https://www.youtube.com/verify", "youtube.com/verify") }}.</p>
 <form hx-post="/settings/youtube/connect" hx-target="#yt-connecting" hx-disabled-elt="find button">

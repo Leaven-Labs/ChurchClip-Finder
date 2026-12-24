@@ -535,6 +535,6 @@ def test_the_guide_turns_on_analytics_too(settings: Settings, web: TestClient) -
     new = TestClient(create_app(settings, vault=MemoryVault()), base_url="http://127.0.0.1")
     page = new.get("/settings/youtube").text
     assert page.count(ANALYTICS) == 1 and "See first-week views" not in page
-    assert "your channel's name, videos and view counts" in unescape(page)
+    assert "your channel's name, your videos and their numbers" in unescape(page)
     connected = unescape(web.get("/settings/youtube").text)
     assert "See first-week views" in connected and "You don't need to connect again" in connected

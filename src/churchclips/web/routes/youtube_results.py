@@ -56,15 +56,17 @@ class Line:
 
 def _line(row: UploadRow, sent: Sent | None, channel_id: str, now: datetime) -> Line:
     known = sent.numbers.get(row.video_id or "") if sent else None
-    out = released_at(row, known)
-    if out is not None and out > now and (known is None or known.privacy != "public"):
-        return Line(row, f"Goes public {said_short(out)}", "Scheduled")
+    out = released_at(row, known, now)
     when = said_short(out or row.finished_at)
     if channel_id and row.channel_id != channel_id:
         return Line(row, when, f"Sent to {row.channel_title}")
-    if known is None:
-        missing = sent is not None and channel_id and sent.trouble is None
-        return Line(row, when, "Not on YouTube any more" if missing else "")
+    if known is None and sent is not None and channel_id and sent.trouble is None:
+        return Line(row, said_short(row.finished_at), "Not on YouTube any more")
+    waiting = known is None or known.privacy != "public"
+    if waiting and out is not None and out > now:
+        return Line(row, f"Goes public {when}", "Scheduled")
+    if known is None or (waiting and out is not None):  # due out since YouTube was asked
+        return Line(row, when)
     badge = {"private": "Private", "unlisted": "Unlisted"}.get(known.privacy, "")
     week = sent.weeks.get(known.video_id) if sent else None
     ready = ""
