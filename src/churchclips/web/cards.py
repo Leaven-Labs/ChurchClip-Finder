@@ -161,6 +161,9 @@ class Card:
     problems: list[Problem]
     blocked: bool  # a problem a person may not accept: a missing answer or a bad range
     vertical: dict[str, Any] | None
+    upload: dict[str, Any] | None
+    """The last video sent from a clip that isn't approved now; an approved one shows it with
+    its share-ready file. A video on its way must stay in view, with its Cancel."""
     reasons: list[Reason]
     """One for each problem, in the same order."""
     notices: list[Reason]
@@ -204,6 +207,7 @@ def cards_for(
     """A card for each candidate, by candidate id. Each run's sentences and sermon map are
     loaded once."""
     from churchclips.web.routes.vertical import vertical_context
+    from churchclips.web.routes.youtube import latest, upload_context
 
     clips = settings_of(request).clips
     by_run: dict[int, list[CandidateRow]] = {}
@@ -230,6 +234,11 @@ def cards_for(
                 vertical=(
                     vertical_context(request, session, c)
                     if c.status == "approved" and c.start_time is not None
+                    else None
+                ),
+                upload=(
+                    upload_context(request, sent)
+                    if c.status != "approved" and (sent := latest(session, c.id))
                     else None
                 ),
                 reasons=reasons,

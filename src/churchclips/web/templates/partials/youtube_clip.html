@@ -1,0 +1,9 @@
+{# Whether the clip can go to YouTube now. Asks again when its file may have changed; the form
+   lives in the box below it, so what is being typed there is never replaced. #}
+<div id="yt-{{ y.id }}" class="yt" hx-get="/youtube/clips/{{ y.id }}" hx-trigger="clipfile from:body" hx-swap="outerHTML">
+  {% if y.state == "ready" %}<button hx-get="/youtube/clips/{{ y.id }}/form" hx-target="#ytbox-{{ y.id }}" hx-swap="innerHTML" hx-sync="this:drop">Send to YouTube</button>
+  {% elif y.state == "changed" %}<p class="small muted">Make it again to send it to YouTube.</p>
+  {% elif y.state == "unconnected" %}<p class="small muted"><a href="/settings/youtube">Connect YouTube</a> to send this clip from here.</p>
+  {% elif y.state == "elsewhere" %}<p class="small muted">To send this to YouTube, use the computer that runs ChurchClips Finder.</p>
+  {% endif %}
+</div>

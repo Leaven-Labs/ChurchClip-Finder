@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 
@@ -28,6 +28,8 @@ from churchclips.web.routes.common import (
     session_for,
     settings_of,
 )
+from churchclips.web.routes.youtube import sermon_card
+from churchclips.youtube.service import BUSY, active
 
 router = APIRouter()
 
@@ -100,6 +102,7 @@ def review(request: Request, sermon_id: int, run: str | None = None) -> HTMLResp
         context = {
             "board": board,
             "sermon": sermon,
+            "full": sermon_card(request, session, sermon),
             "reveal": bool(board.run and not board.only and jobs.first_look(board.run.id)),
             "finished": [r for r in board.runs if r.status == "succeeded"],
             "big_idea": sermon_map_of(board.run).big_idea if board.run else None,
@@ -135,6 +138,8 @@ def remove_sermon(request: Request, sermon_id: int) -> HTMLResponse:
         sermon = session.get(Sermon, sermon_id)
         if sermon is None:
             raise not_found("Sermon")
+        if active(session, sermon_id=sermon_id):
+            raise HTTPException(409, BUSY)
         own_files = [Path(p) for p in (sermon.audio_path, sermon.proxy_path) if p]
         frames = settings.paths.data_dir / "frames"
         own_files += list(frames.glob(f"{sermon.file_hash[:16]}-*.jpg")) if frames.is_dir() else []

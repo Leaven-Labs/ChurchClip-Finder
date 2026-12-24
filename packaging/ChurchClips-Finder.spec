@@ -22,6 +22,7 @@ datas = [
     (str(SRC / "core" / "migrations"), "churchclips/core/migrations"),
     (str(SRC / "CHANGELOG.md"), "churchclips"),
 ]
+datas += copy_metadata("keyring")  # it finds its keychains by its package's entry points
 datas += collect_data_files("faster_whisper")  # the Silero VAD model
 binaries = collect_dynamic_libs("ctranslate2")
 if sys.platform == "darwin":  # Parakeet runs on MLX, whose GPU code is a data file
@@ -33,6 +34,7 @@ if sys.platform == "win32":  # there it runs on ONNX Runtime
 hiddenimports = (
     collect_submodules("churchclips")
     + collect_submodules("uvicorn")
+    + collect_submodules("keyring.backends")
     + (collect_submodules("mlx") + collect_submodules("parakeet_mlx") if sys.platform == "darwin" else [])
     + (collect_submodules("onnx_asr") if sys.platform == "win32" else [])
     + (["webview.platforms.cocoa"] if sys.platform == "darwin" else [])

@@ -159,4 +159,8 @@ def remove_clip(session: Session, candidate_id: int) -> None:
     with editing(session, candidate_id) as c:
         if c.made_by != "person":
             raise ReviewError("Only a clip you made can be removed.")
+        from churchclips.youtube.service import BUSY, active
+
+        if active(session, candidate_id=candidate_id):
+            raise ReviewError(BUSY)
         session.delete(c)

@@ -1,10 +1,13 @@
-"""The review page. Binds to 127.0.0.1 by default and never publishes anything."""
+"""The review page. Binds to 127.0.0.1 by default. Nothing is sent to YouTube until a
+person confirms that one video."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import httpx2
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
@@ -18,6 +21,9 @@ from churchclips.review.service import ClipGone
 from churchclips.segment import format_timecode
 from churchclips.vertical import fonts
 from churchclips.web.jobs import Jobs, running_for, scene, shown_progress
+from churchclips.youtube.only_one import OnlyOne
+from churchclips.youtube.sender import Sender
+from churchclips.youtube.vault import Vault
 
 WEB_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=WEB_DIR / "templates")
@@ -76,7 +82,7 @@ def check_for_updates_in_background(app: FastAPI) -> None:
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
-def _hostname(value: str) -> str:
+def hostname(value: str) -> str:
     return (urlsplit(f"//{value}").hostname or "").lower()
 
 
@@ -88,7 +94,16 @@ def allowed_hosts(settings: Settings) -> set[str] | None:
     return LOCAL_HOSTS | {host.lower()}
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def _youtube_http() -> httpx2.Client:
+    return httpx2.Client(timeout=httpx2.Timeout(30.0, read=120.0, write=120.0))
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    vault: Vault | None = None,
+    youtube_http: Callable[[], httpx2.Client] = _youtube_http,
+) -> FastAPI:
     settings = settings if settings is not None else load_settings()
     upgrade_database(settings)
     app = FastAPI(title="ChurchClips Finder", version=__version__)
@@ -96,6 +111,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sessions = make_session_factory(make_engine(settings))
     app.state.jobs = Jobs()
     app.state.update = None
+    app.state.vault = vault or Vault()
+    app.state.youtube_http = youtube_http
+    app.state.sender = Sender(
+        app.state.sessions,
+        lambda: app.state.settings,
+        app.state.vault,
+        youtube_http,
+        OnlyOne(settings.paths.data_dir / "youtube.lock"),
+    )
+    app.state.sender.alone()  # tidies up after an earlier run, unless another copy is open
     fonts.use_data_dir(settings.paths.data_dir)  # where the church's own fonts are kept
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     hosts = allowed_hosts(settings)
@@ -104,12 +129,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def local_only(request: Request, call_next):  # type: ignore[no-untyped-def]
         """Refuse requests for another host name (DNS rebinding) and form posts sent by
         other web sites (cross-site requests)."""
-        host = _hostname(request.headers.get("host", ""))
+        host = hostname(request.headers.get("host", ""))
         if hosts is not None and host not in hosts:
             return PlainTextResponse("Unknown host.", status_code=403)
         if request.method not in ("GET", "HEAD", "OPTIONS"):
             origin = request.headers.get("origin")
-            if origin and _hostname(urlsplit(origin).netloc) != host:
+            if origin and hostname(urlsplit(origin).netloc) != host:
                 return PlainTextResponse("Cross-site request refused.", status_code=403)
         return await call_next(request)
 
@@ -148,6 +173,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings_page,
         speech,
         vertical,
+        youtube,
     )
 
     for module in (
@@ -164,6 +190,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         model_setup,
         speech,
         vertical,
+        youtube,
     ):  # add first: /sermons/new before /sermons/{id}
         app.include_router(module.router)
     return app

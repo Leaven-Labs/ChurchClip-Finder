@@ -5,7 +5,17 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from churchclips.core.database import Base
@@ -250,3 +260,42 @@ class LookRow(Base):
     style: Mapped[dict[str, Any]] = mapped_column(JSON)
     """The look's choices (see ``vertical.looks.Look``)."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class UploadRow(Base):
+    """A video a person confirmed for YouTube, and what became of it. Never a sign-in, nor
+    the address it is uploaded to, which works like a key."""
+
+    __tablename__ = "uploads"
+    __table_args__ = {"sqlite_autoincrement": True}  # noqa: RUF012
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    """clip or sermon."""
+    sermon_id: Mapped[int] = mapped_column(ForeignKey("sermons.id", ondelete="CASCADE"))
+    candidate_id: Mapped[int | None] = mapped_column(
+        ForeignKey("candidates.id", ondelete="CASCADE")
+    )
+    channel_id: Mapped[str] = mapped_column(String(60))
+    channel_title: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text)
+    visibility: Mapped[str] = mapped_column(String(10))
+    """private, unlisted, public or scheduled."""
+    publish_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When YouTube makes a scheduled video public, in UTC."""
+    made_for_kids: Mapped[bool] = mapped_column()
+    file_name: Mapped[str] = mapped_column(Text)
+    file_size: Mapped[int] = mapped_column(BigInteger)
+    file_mtime_ns: Mapped[int] = mapped_column(BigInteger)
+    """With the size, what the file was when the person confirmed it."""
+    fingerprint: Mapped[str | None] = mapped_column(String(64))
+    """What the clip's file was made from (see ``CandidateRow.made_from``)."""
+    thumbnail: Mapped[str | None] = mapped_column(String(70))
+    """The picture sent with a full sermon: its file name in the app's thumbnails folder."""
+    status: Mapped[str] = mapped_column(String(12))
+    """waiting, sending, sent, failed, cancelled, or unfinished (YouTube may have it all)."""
+    video_id: Mapped[str | None] = mapped_column(String(30))
+    message: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

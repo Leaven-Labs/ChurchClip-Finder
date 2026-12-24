@@ -53,6 +53,24 @@ def listen_for_drops(window) -> None:  # type: ignore[no-untyped-def]
     document.events.drop += DOMEventHandler(on_drop, True, True)
 
 
+CLOSING_WORDS = {
+    "global.quitConfirmation": "A video is still being sent to YouTube. Close anyway?",
+    "global.quit": "Close anyway",
+    "global.cancel": "Keep open",
+}
+
+
+def ask_before_closing(window, sender) -> None:  # type: ignore[no-untyped-def]
+    """Ask before the window closes while a video is being sent, and only then. pywebview
+    asks the question itself, right after this event: a dialog opened from the event would
+    hang, because it runs on the window's own thread."""
+
+    def on_closing() -> None:
+        window.confirm_close = sender.busy()
+
+    window.events.closing += on_closing
+
+
 def free_port(host: str = "127.0.0.1") -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind((host, 0))
@@ -157,7 +175,7 @@ def selftest(settings: Settings, say) -> bool:  # type: ignore[no-untyped-def]
             time.sleep(0.05)
         base = f"http://127.0.0.1:{config.port}"
         for page in ("/", "/sermons", "/settings", "/settings/models",
-                     "/settings/speech", "/whats-new",
+                     "/settings/speech", "/settings/youtube", "/whats-new",
                      "/static/app.css", "/static/icon.svg"):  # fmt: skip
             with urllib.request.urlopen(base + page, timeout=30) as response:
                 say(f"page {page} = {response.status}")
@@ -167,6 +185,13 @@ def selftest(settings: Settings, say) -> bool:  # type: ignore[no-untyped-def]
         thread.join(timeout=10)
     except Exception as exc:
         fail(f"server: {exc}")
+
+    from churchclips.youtube.vault import Vault
+
+    vault = Vault()
+    say(f"keychain = {vault.where()}")
+    if getattr(sys, "frozen", False) and (missing := vault.available()):
+        fail(f"keychain: {missing}")
 
     if sys.platform == "darwin" and getattr(sys, "frozen", False):
         # The fast speech model's libraries and the GPU code that comes with them.
@@ -249,9 +274,16 @@ def run(settings: Settings) -> None:
     api = Api()
     webview.settings["ALLOW_DOWNLOADS"] = True
     window = webview.create_window(
-        APP_NAME, url, js_api=api, width=1280, height=900, min_size=(800, 600)
+        APP_NAME,
+        url,
+        js_api=api,
+        width=1280,
+        height=900,
+        min_size=(800, 600),
+        localization=CLOSING_WORDS,
     )
     api._window = window
+    ask_before_closing(window, config.app.state.sender)
 
     def on_loaded() -> None:  # each page
         try:
@@ -269,6 +301,7 @@ def run(settings: Settings) -> None:
 
 def main() -> None:
     """Entry point of the bundled app. ``--selftest [LOG]`` checks it without a window."""
+    from churchclips.core.log import quiet_libraries
     from churchclips.core.settings import load_settings
 
     if "--selftest" in sys.argv:
@@ -290,6 +323,7 @@ def main() -> None:
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    quiet_libraries()
     try:
         run(load_settings())
     except Exception:

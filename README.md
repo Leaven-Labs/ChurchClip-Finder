@@ -186,7 +186,7 @@ a clip's start or end by one sentence: the checks run again at once, and a clip
 that fails one says why, in plain words (Second chance, below, covers what you can
 do about it). Export the approved clips as a JSON or CSV cut list, or as one
 frame-accurate MP4 per clip (`data/exports/`). Videos browsers can't play, such
-as ProRes, get a small preview copy made once. Nothing is posted anywhere.
+as ProRes, get a small preview copy made once. Exporting sends nothing anywhere.
 
 **Run again.** The button by the run details lists the models that are ready (built-in,
 LM Studio, Claude) and runs the finder once more with the one you pick, for that run only. Your
@@ -225,7 +225,7 @@ own and fits the sermon. It is advice only: it never approves, rejects or change
 and the finder's own scores stay as they were. A cold read waits its turn: it won't start
 while a search, an added sermon or another read is running. With Claude as the model, the
 clip's text, the sermon's main idea and the part around it are sent to Anthropic; the page
-says so beside the button. Video never leaves this computer.
+says so beside the button. No video is sent.
 
 If a button or page fails, a short message appears at the bottom of the page. **Close**
 puts it away.
@@ -299,7 +299,26 @@ volume evened out. Each of those can be turned off on the Settings page, where t
 card's text is set too. Once made, the section names the file, and says **Changed since
 you made it** if anything that goes into it changes. Captions are the transcript's own
 words: you can fix a misheard word, one for one. From the command line:
-`uv run churchclips export "path/to/sermon.mp4" --vertical`. Nothing is posted anywhere.
+`uv run churchclips export "path/to/sermon.mp4" --vertical`, which sends nothing anywhere.
+
+## Send to YouTube
+
+You're in control: nothing is sent until you confirm it, one video at a time.
+
+- **Connect once** in **Settings → YouTube**. You make a free Google project of your own, with
+  the steps on the page, and sign in. If you use Stream Scheduler, use its project with a
+  second client. The sign-in is kept in the Mac's Keychain or Windows Credential Manager.
+- **Send a clip:** make it share-ready, then press **Send to YouTube** in the same section.
+  Fill in the title, the description, who can see it and whether it is made for kids, press
+  **Review**, check it, and press **Send it**.
+- **Send the full sermon:** the **Full sermon** card on the sermon's page sends the video you
+  added, unchanged, with a thumbnail of your own if you like. YouTube takes videos over 15
+  minutes only from channels verified by phone.
+- **Schedule:** choose **Schedule** and a date and time. YouTube releases it, so your computer
+  can be off by then. Change or cancel a release in YouTube Studio.
+- **While it sends,** keep the app open. A dropped connection picks up where it left off. If
+  the app closes partway, check YouTube Studio before sending it again.
+- Connecting and sending work only on the computer that runs the app.
 
 **Your church's look.** The Settings page's **Caption look** card sets the look every clip
 starts from, and lists your saved looks, to rename or remove (clips that used a removed

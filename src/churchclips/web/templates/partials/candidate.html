@@ -73,8 +73,9 @@
     </span>
     {% if edited %}<button class="mini" hx-post="/candidates/{{ c.id }}/reset" hx-vals='{"shown_start": {{ first }}, "shown_end": {{ last }}}' hx-target="#cand-{{ c.id }}" hx-swap="outerHTML" title="Back to the clip as it was found">Reset</button>{% endif %}
     {% endif %}
-    {% if c.made_by == "person" %}<button class="mini danger" hx-post="/candidates/{{ c.id }}/remove" hx-target="closest .moment" hx-swap="outerHTML" hx-confirm="Remove this clip? Any captions you fixed on it go too. Files you've made stay.">Remove</button>{% endif %}
+    {% if c.made_by == "person" %}<button class="mini danger" hx-post="/candidates/{{ c.id }}/remove" hx-target="closest .moment" hx-swap="outerHTML" hx-confirm="Remove this clip? Any captions you fixed on it go too. Files you've made stay. A video you sent stays on YouTube.">Remove</button>{% endif %}
   </div>
   {% if card.reading %}{% set reading = card.reading %}{% include "partials/reread.html" %}{% endif %}
   {% if card.vertical %}{% include "partials/vertical.html" %}{% endif %}
+  {% if card.upload %}{% with u = card.upload.u, active = card.upload.active, share = card.upload.share, can_cancel = card.upload.can_cancel %}{% include "partials/youtube_status.html" %}{% endwith %}{% endif %}
 </article>

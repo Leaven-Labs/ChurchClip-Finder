@@ -38,7 +38,7 @@ from churchclips.vertical.looks import (
     save_look,
 )
 from churchclips.vertical.preview import still
-from churchclips.vertical.render import VerticalError, fingerprint, probe_size, render_vertical
+from churchclips.vertical.render import VerticalError, probe_size, render_vertical
 from churchclips.vertical.service import (
     MIN_FOUND,
     caption_words,
@@ -46,6 +46,8 @@ from churchclips.vertical.service import (
     fixes_fit,
     follows,
     framing_of,
+    made_file,
+    made_record,
     save_captions,
     track_for,
     track_key,
@@ -62,6 +64,8 @@ from churchclips.web.routes.common import (
     session_for,
     settings_of,
 )
+from churchclips.web.routes.youtube import clip_strip, latest, upload_context
+from churchclips.youtube.service import BUSY, active
 
 router = APIRouter()
 HARD_TO_READ = "The text may be hard to read against what is behind it."
@@ -90,35 +94,6 @@ def soft_note(times: float) -> str | None:
     return f"This will look soft: the picture is enlarged {times:.1f}\u00d7."
 
 
-def made_file(request: Request, c: CandidateRow) -> tuple[Path | None, bool]:
-    """The share-ready file last made from the clip, if it is still there, and whether the
-    clip has changed since in a way that would make a different file."""
-    made = c.made_from or {}
-    name = made.get("file")
-    if not isinstance(name, str) or not name or Path(name).name != name:
-        return None, False
-    folder = export_dir(settings_of(request).paths.data_dir, c.run.sermon) / "vertical"
-    path = folder / name
-    if not path.is_file():
-        return None, False
-    settings = settings_of(request)
-    try:
-        clip = vertical_clip_for_page(request, c)
-    except (VerticalError, CaptionError):
-        return path, False
-    return path, fingerprint(clip, settings.vertical) != made.get("fingerprint")
-
-
-def vertical_clip_for_page(request: Request, c: CandidateRow):  # type: ignore[no-untyped-def]
-    """The clip as it would be made now, without working out a followed path (a few seconds):
-    the path isn't part of what a file is made from."""
-    from sqlalchemy.orm import object_session
-
-    session = object_session(c)
-    assert session is not None
-    return vertical_clip(session, c, settings_of(request))
-
-
 def _range_text(c: CandidateRow) -> str:
     """The clip's sentences as the caption form sends them back, so that a form shown for
     other sentences is recognized."""
@@ -136,7 +111,8 @@ def vertical_context(request: Request, session: Session, c: CandidateRow) -> dic
     corrected = fixes_fit(c, words)
     jobs = request.app.state.jobs
     run = c.run
-    done, changed = made_file(request, c)
+    done, changed = made_file(session, c, settings_of(request))
+    sent = latest(session, c.id)
     follow = follows(c, settings_of(request).vertical.follow_preacher)
     framing = framing_of(c)
     size = source_size(request, run.sermon)
@@ -176,6 +152,8 @@ def vertical_context(request: Request, session: Session, c: CandidateRow) -> dic
         "job": jobs.find("vertical", str(c.id)),
         "done": str(done) if done else None,
         "changed": changed,
+        "youtube": clip_strip(request, session, c, done is not None, changed),
+        "upload": upload_context(request, sent) if sent else None,
         **look_context(request, session, c, words),
         "source_w": size[0],
         "source_h": size[1],
@@ -303,7 +281,7 @@ def _render_job(request: Request, candidate_ids: list[int], key: str) -> Job:
         ffmpeg = find_ffmpeg(settings)
         ffprobe = ffprobe_path(ffmpeg)
         with sessions() as session:
-            done = []
+            done, being_sent = [], 0
             numbers: dict[int, dict[int, int]] = {}  # per sermon, as at the start
             for cid in candidate_ids:
                 first = session.get(CandidateRow, cid)
@@ -321,6 +299,9 @@ def _render_job(request: Request, candidate_ids: list[int], key: str) -> Job:
                 number = numbers.get(c.run.sermon_id, {}).get(cid)
                 if number is None:
                     continue
+                if active(session, candidate_id=cid):
+                    being_sent += 1  # its file is what the person confirmed
+                    continue
                 job.progress, job.message = (
                     n / len(candidate_ids),
                     f"Clip {n + 1} of {len(candidate_ids)}",
@@ -337,10 +318,7 @@ def _render_job(request: Request, candidate_ids: list[int], key: str) -> Job:
                     session.rollback()  # removed while its path was being worked out
                     continue
                 done.append(str(render_vertical(ffmpeg, ffprobe, clip, settings.vertical, dest)))
-                c.made_from = {
-                    "file": dest.name,
-                    "fingerprint": fingerprint(clip, settings.vertical),
-                }
+                c.made_from = made_record(clip, settings, dest)
                 try:
                     session.commit()
                 except StaleDataError:
@@ -350,6 +328,8 @@ def _render_job(request: Request, candidate_ids: list[int], key: str) -> Job:
             job.message = (
                 f"{len(done)} share-ready clip(s) in {folder}" if done else "Nothing to make."
             )
+            if being_sent:
+                job.message += f" {being_sent} being sent to YouTube, so left as made before."
 
     return request.app.state.jobs.start("vertical", key, work)
 
@@ -362,6 +342,8 @@ def render_one(request: Request, candidate_id: int) -> HTMLResponse:
             raise not_found("Candidate")
         if c.status != "approved":
             return card_response(request, session, c, "Approve the clip first.")
+        if active(session, candidate_id=candidate_id):
+            return card_response(request, session, c, BUSY)
     job = _render_job(request, [candidate_id], str(candidate_id))
     return templates.TemplateResponse(request, "partials/job.html", {"job": job})
 
@@ -508,7 +490,7 @@ def notes_response(
         words = caption_words(session, c)
     except (VerticalError, CaptionError):
         words = []
-    done, changed = made_file(request, c)
+    done, changed = made_file(session, c, settings_of(request))
     framing = framing_of(c)
     soft = enlargement(*source_size(request, c.run.sermon), framing)
     context = {
@@ -519,7 +501,9 @@ def notes_response(
         **look_context(request, session, c, words),
         "redraw_look": redraw_look,
     }
-    return templates.TemplateResponse(request, "partials/vertical_notes.html", context)
+    response = templates.TemplateResponse(request, "partials/vertical_notes.html", context)
+    response.headers["HX-Trigger"] = "clipfile"  # whether it can go to YouTube may differ now
+    return response
 
 
 @router.get("/candidates/{candidate_id}/preview.jpg")

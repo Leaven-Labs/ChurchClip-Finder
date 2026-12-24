@@ -101,3 +101,8 @@ follow_preacher = true        # move the window with the speaker (face tracking)
 [web]
 host = "127.0.0.1"
 port = 8000
+
+# YouTube (Settings → YouTube fills these in). The client secret and the sign-in are kept in
+# this computer's keychain, never in this file.
+[youtube]
+description = ""              # what every video's description starts as

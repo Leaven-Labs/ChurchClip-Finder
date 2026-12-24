@@ -28,6 +28,11 @@ def _isolated(
     )
     monkeypatch.setattr("churchclips.core.settings.default_data_dir", lambda: tmp_path / "data")
 
+    def no_keychain() -> None:
+        raise RuntimeError("Tests never use the real keychain.")
+
+    monkeypatch.setattr("keyring.get_keyring", no_keychain)
+
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:

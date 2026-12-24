@@ -34,6 +34,11 @@
 
   document.body.addEventListener("htmx:responseError", (event) => {
     const { xhr, pathInfo, requestConfig } = event.detail;
+    if (xhr.status === 409 || xhr.status === 403) {  // refused, and the answer says why
+      let why = "";
+      try { why = JSON.parse(xhr.responseText).detail; } catch { /* said below */ }
+      if (typeof why === "string" && why) return say(why, requestConfig, true);
+    }
     say(xhr.status === 404 && pathInfo.requestPath.startsWith("/candidates/")
       ? "That clip was removed. Reload the page to see your clips as they are now."
       : "That didn't work. Try again, or reload the page.", requestConfig, true);
