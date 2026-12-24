@@ -249,6 +249,7 @@ dependencies = [
     { name = "sqlalchemy" },
     { name = "tomlkit" },
     { name = "typer" },
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
     { name = "uvicorn" },
 ]
 
@@ -275,7 +276,6 @@ dev = [
     { name = "pre-commit" },
     { name = "pytest" },
     { name = "ruff" },
-    { name = "tzdata", marker = "sys_platform == 'win32'" },
 ]
 
 [package.metadata]
@@ -302,6 +302,7 @@ requires-dist = [
     { name = "sqlalchemy", specifier = ">=2.1" },
     { name = "tomlkit", specifier = ">=0.13" },
     { name = "typer", specifier = ">=0.29" },
+    { name = "tzdata", marker = "sys_platform == 'win32'", specifier = ">=2026.6" },
     { name = "uvicorn", specifier = ">=0.56" },
 ]
 provides-extras = ["mlx", "parakeet", "app"]
@@ -313,7 +314,6 @@ dev = [
     { name = "pre-commit", specifier = ">=4.7" },
     { name = "pytest", specifier = ">=9.2" },
     { name = "ruff", specifier = ">=0.17" },
-    { name = "tzdata", marker = "sys_platform == 'win32'", specifier = ">=2026.6" },
 ]
 
 [[package]]

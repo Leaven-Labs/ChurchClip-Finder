@@ -43,6 +43,9 @@ def refusal(response: httpx2.Response) -> YouTubeError:
     if isinstance(error, dict):
         first = (error.get("errors") or [{}])[0]
         reason = str(first.get("reason") or "") if isinstance(first, dict) else ""
+        if not reason:  # newer Google services put it here
+            details = [d for d in error.get("details") or [] if isinstance(d, dict)]
+            reason = next((str(d["reason"]) for d in details if d.get("reason")), "")
         message = str(error.get("message") or "")
     elif isinstance(error, str):
         reason = message = error

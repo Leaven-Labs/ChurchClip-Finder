@@ -172,10 +172,14 @@ shuffled = np.tile(y, (1999, 1))
 for v in np.unique(s):
     at = np.flatnonzero(s == v)
     shuffled[:, at] = rng.permuted(shuffled[:, at], axis=1)
-def lead(rows):                       # best group's mean minus the next best's
+
+
+def lead(rows):  # best group's mean minus the next best's
     means = np.sort(np.stack([rows[..., g == k].mean(-1) for k in eligible], -1), -1)
     return means[..., -1] - means[..., -2]
-luck = (1 + (lead(shuffled) >= lead(y) - 1e-9).sum()) / 2000      # must be at most 1/40
+
+
+luck = (1 + (lead(shuffled) >= lead(y) - 1e-9).sum()) / 2000  # must be at most 1/40
 ```
   The best group by plain average must also be the best by `y`. Sort the videos by time and views first, so their order never matters.
 - [ ] **Step 4:** The tests pass. Commit "Compare release times and days, and tell a pattern from luck".

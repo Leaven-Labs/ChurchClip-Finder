@@ -24,6 +24,7 @@ dependencies = [
     "sqlalchemy>=2.1",
     "tomlkit>=0.13",
     "typer>=0.29",
+    "tzdata>=2026.6 ; sys_platform == 'win32'",
     "uvicorn>=0.56",
 ]
 
@@ -53,7 +54,6 @@ dev = [
     "pre-commit>=4.7",
     "pytest>=9.2",
     "ruff>=0.17",
-    "tzdata>=2026.6 ; sys_platform == 'win32'",
 ]
 
 [build-system]
