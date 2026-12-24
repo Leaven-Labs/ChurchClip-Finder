@@ -16,6 +16,10 @@
   <form method="post" action="/settings/youtube/disconnect"><button class="danger">Disconnect</button></form>
   <p class="small muted">This removes the sign-in from this app only. To end access at Google, use its {{ out("https://myaccount.google.com/permissions", "permissions page") }}. That can also sign out Stream Scheduler if it uses the same Google project.</p>
 </div>
+<div class="card">
+  <h2>See first-week views</h2>
+  <p class="muted small"><a href="/youtube/results">YouTube results</a> shows how the videos you sent are doing. For views in the first 7 days, open the {{ out("https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com", "YouTube Analytics API") }}, choose this app's Google project, and press <b>Enable</b>. You don't need to connect again.</p>
+</div>
 <form class="card" method="post" action="/settings/youtube/description">
   <h2>Your usual description</h2>
   <p class="muted small">Every video's description starts with this. You can change it each time.</p>
@@ -29,12 +33,12 @@
 <p>Already using Stream Scheduler? Use the same Google project: turn to step 6 and make a second client for this app.</p>
 <ol class="guide">
   <li class="step"><b>Create a Google Cloud project.</b> Open {{ out("https://console.cloud.google.com/projectcreate", "Create a project") }}, sign in, name it (ChurchClips, say) and press <b>Create</b>. It's free and needs no billing account.</li>
-  <li class="step"><b>Turn on YouTube.</b> With the project selected, open {{ out("https://console.cloud.google.com/apis/library/youtube.googleapis.com", "YouTube Data API v3") }} and press <b>Enable</b>.</li>
+  <li class="step"><b>Turn on YouTube.</b> With the project selected, open {{ out("https://console.cloud.google.com/apis/library/youtube.googleapis.com", "YouTube Data API v3") }} and press <b>Enable</b>. Do the same for the {{ out("https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com", "YouTube Analytics API") }}, which counts first-week views.</li>
   <li class="step"><b>Set up the sign-in screen.</b> Open {{ out("https://console.cloud.google.com/auth/overview", "Google Auth Platform") }} and press <b>Get started</b>. Give the app a name, use your own email address, and choose <b>External</b>.</li>
   <li class="step"><b>Fill in the Branding page.</b> Google asks for a home page and a privacy policy on a website your church owns, and for proof that the website is yours ({{ out("https://search.google.com/search-console", "Search Console") }}). Say that the app sends videos you choose to your own channel, and keeps its sign-in on your computer.</li>
   <li class="step"><b>Publish it.</b> Under <b>Audience</b>, press <b>Publish app</b>, so it says <b>In production</b>. Nothing becomes public: only someone with your client secret and your Google sign-in can use it. If you leave it in <b>Testing</b>, add yourself as a test user, and connect again every 7 days, when Google ends the sign-in.</li>
   <li class="step"><b>Create the app's key.</b> Open {{ out("https://console.cloud.google.com/auth/clients", "Clients") }}, press <b>Create client</b>, choose <b>Desktop app</b>, and copy the client ID and client secret into the boxes below.</li>
-  <li class="step"><b>Sign in.</b> Press the button and choose your channel. Google may say it <b>hasn't verified this app</b>. It's your own project: choose <b>Advanced</b>, then continue. Tick both permissions: sending videos, and seeing your channel's name.</li>
+  <li class="step"><b>Sign in.</b> Press the button and choose your channel. Google may say it <b>hasn't verified this app</b>. It's your own project: choose <b>Advanced</b>, then continue. Tick both permissions: sending videos, and seeing your channel. The app reads only your channel's name, videos and view counts.</li>
 </ol>
 <p class="small muted">To send videos longer than 15 minutes, YouTube wants your channel verified by phone: {{ out("https://www.youtube.com/verify", "youtube.com/verify") }}.</p>
 <form hx-post="/settings/youtube/connect" hx-target="#yt-connecting" hx-disabled-elt="find button">

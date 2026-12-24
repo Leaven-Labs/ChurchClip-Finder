@@ -339,6 +339,10 @@ For churches without LM Studio: the app downloads and runs a local model itself.
 ### Phase 3, part 2 — Send the full sermon (built)
 - The video the person added goes to YouTube unchanged, with an optional thumbnail, through the same form, review and confirm step as a clip. It needs no approved clip.
 
+### Phase 3, part 3 — YouTube results (built)
+- A page lists the videos sent from this app with their views, likes, comments and first-7-day views. It only reads, only while someone looks, and keeps the numbers in memory.
+- Next: release times and days compared across the whole channel, and a suggestion in the schedule form when the difference is unlikely to be luck. First, a person checks YouTube's policies on using its data. Design: `specs/2026-12-24-youtube-results-design.md`.
+
 ### Later
 - Vertical 9:16 versions (cropping and following the preacher built): a blurred-background fill option for two-person moments.
 - Facebook and Instagram Reels.

@@ -318,6 +318,9 @@ You're in control: nothing is sent until you confirm it, one video at a time.
   can be off by then. Change or cancel a release in YouTube Studio.
 - **While it sends,** keep the app open. A dropped connection picks up where it left off. If
   the app closes partway, check YouTube Studio before sending it again.
+- **See how they did:** **YouTube results** lists the videos you sent with their views, likes,
+  comments and first-7-day views. It asks YouTube only while you look, and keeps nothing on disk.
+  First-week views need the YouTube Analytics API turned on in your Google project.
 - Connecting and sending work only on the computer that runs the app.
 
 **Your church's look.** The Settings page's **Caption look** card sets the look every clip
