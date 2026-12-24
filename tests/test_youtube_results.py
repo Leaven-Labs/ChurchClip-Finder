@@ -140,7 +140,7 @@ def test_first_weeks_are_asked_for_by_release_date(fake: FakeYouTube, access: Ac
     }
     found = first_weeks(fake.client(), access, "UC1", released, date(2027, 1, 10))
     assert found == {"A": 262, "B": 117}
-    first, second = asked(fake, "/v2/reports")
+    first, second = sorted(asked(fake, "/v2/reports"), key=lambda r: r.url.params["startDate"])
     assert first.url.host == "youtubeanalytics.googleapis.com"
     params = dict(first.url.params)
     assert params["ids"] == "channel==UC1" and params["metrics"] == "views"

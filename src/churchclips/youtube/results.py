@@ -12,6 +12,7 @@ import threading
 import time
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -32,6 +33,8 @@ VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
 REPORTS_URL = "https://youtubeanalytics.googleapis.com/v2/reports"
 PARTS = "snippet,statistics,status,contentDetails,liveStreamingDetails"
 AT_ONCE = 50
+SIDE_BY_SIDE = 6
+"""Requests at the same time, since every release date needs its own."""
 KEEP_FOR = 6 * 3600.0
 NOT_BEFORE = 60.0
 """Refresh asks again only after this long, so pressing it over and over changes nothing."""
@@ -72,6 +75,8 @@ class Sent:
     trouble: str | None = None
     """Why some or all of it is missing or old, for the page."""
     analytics_off: bool = False
+    as_of: datetime | None = None
+    """When YouTube was asked."""
 
 
 def _ask(http: httpx2.Client, access: Access, url: str, params: Mapping[str, str]) -> Any:
@@ -166,35 +171,59 @@ def first_weeks(
     for video_id, when in released.items():
         if ready_on(when) <= today:
             by_week[week_of(when)].append(video_id)
-    found = {}
-    for (first, last), ids in by_week.items():
-        for at in range(0, len(ids), AT_ONCE):
-            some = ids[at : at + AT_ONCE]
-            query = {
-                "ids": f"channel=={channel_id}",
-                "startDate": first.isoformat(),
-                "endDate": last.isoformat(),
-                "metrics": "views",
-                "dimensions": "video",
-                "filters": f"video=={','.join(some)}",
-                "sort": "-views",
-                "maxResults": str(AT_ONCE),
-            }
-            try:
-                rows = _ask(http, access, REPORTS_URL, query).get("rows") or []
-            except YouTubeError as exc:
-                if exc.reason in _OFF:
-                    raise AnalyticsOff(str(exc), exc.status, exc.reason) from None
-                raise
-            found.update({str(video_id): int(views) for video_id, views in rows})
+    asks = [
+        (week, ids[at : at + AT_ONCE])
+        for week, ids in by_week.items()
+        for at in range(0, len(ids), AT_ONCE)
+    ]
+
+    def ask(one: tuple[tuple[date, date], list[str]]) -> dict[str, int]:
+        (first, last), ids = one
+        query = {
+            "ids": f"channel=={channel_id}",
+            "startDate": first.isoformat(),
+            "endDate": last.isoformat(),
+            "metrics": "views",
+            "dimensions": "video",
+            "filters": f"video=={','.join(ids)}",
+            "sort": "-views",
+            "maxResults": str(AT_ONCE),
+        }
+        try:
+            rows = _ask(http, access, REPORTS_URL, query).get("rows") or []
+        except YouTubeError as exc:
+            if exc.reason in _OFF:
+                raise AnalyticsOff(str(exc), exc.status, exc.reason) from None
+            raise
+        return {str(video_id): int(views) for video_id, views in rows}
+
+    found: dict[str, int] = {}
+    if asks:
+        found = ask(asks[0])  # alone first: if it's refused, the rest would be too
+        with ThreadPoolExecutor(SIDE_BY_SIDE) as pool:
+            for some in pool.map(ask, asks[1:]):
+                found |= some
     return found
 
 
-def released_at(row: UploadRow) -> datetime | None:
-    """When a sent video came out, or will. None for one that was sent private or unlisted."""
+def released_at(row: UploadRow, known: Numbers | None = None) -> datetime | None:
+    """When a sent video came out, or will. None when nobody can tell.
+
+    The app sends people to YouTube Studio to change a release, so what YouTube says counts
+    for more than what was asked for here. Its published time is only believed when it is
+    clearly later than the upload, in case it is the upload's time."""
+    sent, planned = in_utc(row.finished_at), in_utc(row.publish_at)
+    if known is not None:
+        if known.publish_at is not None:
+            return known.publish_at
+        published = known.published_at
+        if known.privacy != "public":
+            return None
+        if published and sent and published > sent + timedelta(hours=1):
+            return published
     if row.visibility == "scheduled":
-        return in_utc(row.publish_at)
-    return in_utc(row.finished_at) if row.visibility == "public" else None
+        return planned
+    return sent if row.visibility == "public" else None
 
 
 def _now() -> datetime:
@@ -238,6 +267,7 @@ class Results:
             if known and self._kept and age < (NOT_BEFORE if fresh else KEEP_FOR):
                 return self._kept
             found = self._ask_all(youtube.client_id, youtube.channel_id, ours)
+            found = replace(found, as_of=self._now())
             if found.numbers:
                 self._kept, self._ids, self._asked = found, frozenset(ours), self._clock()
             elif self._kept is not None and found.trouble:
@@ -251,8 +281,11 @@ class Results:
             with self._http() as http:
                 access = Access(http, client_id, self._vault)
                 found = numbers(http, access, list(ours))
-                public = {i: ours[i] for i, n in found.items() if n.privacy == "public"}
-                released = {i: when for i, row in public.items() if (when := released_at(row))}
+                released = {
+                    i: when
+                    for i, n in found.items()
+                    if n.privacy == "public" and i in ours and (when := released_at(ours[i], n))
+                }
                 today = self._now().astimezone(ZoneInfo(YOUTUBES_DAYS)).date()
                 weeks = first_weeks(http, access, channel_id, released, today)
                 for i, when in released.items():

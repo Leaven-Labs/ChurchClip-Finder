@@ -224,6 +224,18 @@ table.list th { padding: 14px 16px 10px; }
 table.list td { padding: 12px 16px; vertical-align: middle; }
 table.list td:last-child { text-align: right; white-space: nowrap; }
 .scroll { overflow-x: auto; }
+/* YouTube results: a table, and on a narrow screen a block for each video */
+.results .vid b, .results .vid .muted, .results td.num .muted { display: block; }
+.results .vid { overflow-wrap: anywhere; }
+@media (max-width: 800px) {
+  .results thead { display: none; }
+  .results tr { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 6px 12px; padding: 12px 14px; }
+  .results tr + tr { border-top: 1px solid var(--line); }
+  table.results td { border: 0; padding: 0; text-align: left; }
+  table.results td:last-child { text-align: left; }
+  .results .vid, .results .said, .results td:last-child { grid-column: 1 / -1; }
+  .results td.num[data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: var(--sub); }
+}
 
 /* ---- motion -------------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: no-preference) {
