@@ -1,0 +1,31 @@
+{# The videos sent from this app. ``sent`` is none until YouTube has been asked. #}
+{% macro count(value, label) %}<td class="num" data-label="{{ label }}">{% if value is none %}{{ "–" if sent else "…" }}{% else %}{{ "{:,}".format(value) }}{% endif %}</td>{% endmacro %}
+{% if not lines %}
+<div class="card"><h2>Nothing sent yet</h2><p class="muted">Send a finished clip or a full sermon to YouTube from its sermon's page, and it shows up here.</p></div>
+{% else %}
+{% if sent and sent.trouble %}<p class="notice no">{{ sent.trouble }}</p>{% endif %}
+{% if sent and sent.analytics_off %}<p class="notice warn">Turn on YouTube Analytics to see first-week views. <a href="/settings/youtube">Show me how</a></p>{% endif %}
+{% if youtube.channel_id %}
+<p class="small muted" role="status">{{ youtube.channel_title }} · {% if not sent %}Asking YouTube…{% elif sent.numbers %}Numbers from {{ as_of }}. First-7-day views run 2 to 3 days behind.{% else %}No numbers to show.{% endif %}</p>
+{% endif %}
+<table class="list results">
+  <thead><tr><th>Sent from this app</th><th class="num">First 7 days</th><th class="num">All views</th><th class="num">Likes</th><th class="num">Comments</th><th></th></tr></thead>
+  <tbody>
+  {% for line in lines %}
+  <tr>
+    <td class="vid"><b>{{ line.row.title }}</b> <span class="muted small">{{ "Full sermon" if line.row.kind == "sermon" else "Clip" }} · {{ line.when }}</span>{% if line.known and line.badge %} <span class="badge">{{ line.badge }}</span>{% endif %}</td>
+    {% if line.badge and not line.known %}
+    <td class="num said" colspan="4"><span class="badge">{{ line.badge }}</span></td>
+    {% elif line.known %}
+    <td class="num" data-label="First 7 days">{{ "{:,}".format(line.week) if line.week is not none else "–" }}{% if line.ready %} <span class="muted small">ready {{ line.ready }}</span>{% endif %}</td>
+    {{ count(line.known.views, "All views") }}{{ count(line.known.likes, "Likes") }}{{ count(line.known.comments, "Comments") }}
+    {% else %}
+    {{ count(none, "First 7 days") }}{{ count(none, "All views") }}{{ count(none, "Likes") }}{{ count(none, "Comments") }}
+    {% endif %}
+    <td>{% if line.badge != "Not on YouTube any more" %}<a class="button mini" href="https://youtu.be/{{ line.row.video_id }}" target="_blank" rel="noopener">Open on YouTube</a>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if lines | length == most %}<p class="small muted">The newest {{ most }} videos.</p>{% endif %}
+{% endif %}

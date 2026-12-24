@@ -175,7 +175,7 @@ def selftest(settings: Settings, say) -> bool:  # type: ignore[no-untyped-def]
             time.sleep(0.05)
         base = f"http://127.0.0.1:{config.port}"
         for page in ("/", "/sermons", "/settings", "/settings/models",
-                     "/settings/speech", "/settings/youtube", "/whats-new",
+                     "/settings/speech", "/settings/youtube", "/youtube/results", "/whats-new",
                      "/static/app.css", "/static/icon.svg"):  # fmt: skip
             with urllib.request.urlopen(base + page, timeout=30) as response:
                 say(f"page {page} = {response.status}")
@@ -185,6 +185,15 @@ def selftest(settings: Settings, say) -> bool:  # type: ignore[no-untyped-def]
         thread.join(timeout=10)
     except Exception as exc:
         fail(f"server: {exc}")
+
+    try:
+        from zoneinfo import ZoneInfo
+
+        from churchclips.youtube.results import YOUTUBES_DAYS
+
+        say(f"time zones = {ZoneInfo(YOUTUBES_DAYS)}")
+    except Exception as exc:
+        fail(f"time zones: {exc}")
 
     from churchclips.youtube.vault import Vault
 

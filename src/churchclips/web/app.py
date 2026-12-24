@@ -22,6 +22,7 @@ from churchclips.segment import format_timecode
 from churchclips.vertical import fonts
 from churchclips.web.jobs import Jobs, running_for, scene, shown_progress
 from churchclips.youtube.only_one import OnlyOne
+from churchclips.youtube.results import Results
 from churchclips.youtube.sender import Sender
 from churchclips.youtube.vault import Vault
 
@@ -120,6 +121,7 @@ def create_app(
         youtube_http,
         OnlyOne(settings.paths.data_dir / "youtube.lock"),
     )
+    app.state.results = Results(lambda: app.state.settings, app.state.vault, youtube_http)
     app.state.sender.alone()  # tidies up after an earlier run, unless another copy is open
     fonts.use_data_dir(settings.paths.data_dir)  # where the church's own fonts are kept
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
@@ -174,6 +176,7 @@ def create_app(
         speech,
         vertical,
         youtube,
+        youtube_results,
     )
 
     for module in (
@@ -190,7 +193,8 @@ def create_app(
         model_setup,
         speech,
         vertical,
+        youtube_results,
         youtube,
-    ):  # add first: /sermons/new before /sermons/{id}
+    ):  # /sermons/new before /sermons/{id}, /youtube/results/… before /youtube/{kind}/{id}
         app.include_router(module.router)
     return app

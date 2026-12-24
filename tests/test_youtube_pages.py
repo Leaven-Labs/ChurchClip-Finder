@@ -524,3 +524,17 @@ def test_removing_says_the_video_stays_on_youtube() -> None:
     for name in ("sermons.html", "partials/candidate.html"):
         asked = re.findall(r'hx-confirm="Remove[^"]*"', (templates / name).read_text("utf-8"))
         assert asked and all("stays on YouTube" in a or "stay on YouTube" in a for a in asked)
+
+
+ANALYTICS = "https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com"
+
+
+def test_the_guide_turns_on_analytics_too(settings: Settings, web: TestClient) -> None:
+    from churchclips.web.app import create_app
+
+    new = TestClient(create_app(settings, vault=MemoryVault()), base_url="http://127.0.0.1")
+    page = new.get("/settings/youtube").text
+    assert page.count(ANALYTICS) == 1 and "See first-week views" not in page
+    assert "your channel's name, your videos and their numbers" in unescape(page)
+    connected = unescape(web.get("/settings/youtube").text)
+    assert "See first-week views" in connected and "You don't need to connect again" in connected

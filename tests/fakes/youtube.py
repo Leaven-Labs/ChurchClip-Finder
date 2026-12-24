@@ -41,6 +41,11 @@ class FakeYouTube:
         self.received = b""
         self.videos: list[bytes] = []
         self.thumbnails: list[tuple[str, str, bytes]] = []
+        self.stats: dict[str, dict[str, Any]] = {}
+        """What YouTube knows of each video, as its API gives it."""
+        self.weeks: dict[str, int] = {}
+        """Views in the dates that are asked for."""
+        self.analytics_on = True
         self.size = 0
         self.privacy: str | None = None
         """What YouTube makes the video, when not what was asked."""
@@ -69,6 +74,16 @@ class FakeYouTube:
             return httpx2.Response(200, json=answer)
         if url.path == "/youtube/v3/channels":
             return httpx2.Response(200, json={"items": self.channels})
+        if url.path == "/youtube/v3/videos":
+            ids = url.params["id"].split(",")
+            items = [{"id": i} | self.stats[i] for i in ids if i in self.stats]
+            return httpx2.Response(200, json={"items": items})
+        if url.path == "/v2/reports":
+            if not self.analytics_on:
+                return error(403, "accessNotConfigured")
+            ids = url.params["filters"].removeprefix("video==").split(",")
+            rows = [[i, self.weeks[i]] for i in ids if i in self.weeks]
+            return httpx2.Response(200, json={"rows": rows} if rows else {})
         if url.path == "/upload/youtube/v3/thumbnails/set":
             self.thumbnails.append(
                 (url.params["videoId"], request.headers["Content-Type"], request.content)

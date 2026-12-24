@@ -41,6 +41,7 @@ hiddenimports = (
     + (["webview.platforms.winforms", "webview.platforms.edgechromium", "clr"] if sys.platform == "win32" else [])
 )
 if sys.platform == "win32":
+    datas += collect_data_files("tzdata")  # Windows has no time zone list of its own
     datas += collect_data_files("webview")  # the WebView2 loader and pywebview's JavaScript
     binaries += collect_dynamic_libs("webview")
 
