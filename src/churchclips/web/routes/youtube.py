@@ -42,6 +42,7 @@ from churchclips.youtube.connection import (
     end_access,
     forget_uploads,
     has_agreed,
+    refresh_uploads,
 )
 from churchclips.youtube.service import (
     ACTIVE,
@@ -155,9 +156,9 @@ def _forget(app: FastAPI) -> None:
 
 
 def check_sign_in(app: FastAPI, today: date) -> None:
-    """See that the channel's owner still allows the app, about once a week. YouTube's data
-    is deleted when the sign-in ended and hadn't worked for 30 days. No connection proves
-    nothing, so it changes nothing."""
+    """See that the channel's owner still allows the app, about once a week, and ask
+    again about the videos that were sent. YouTube's data is deleted when the sign-in ended
+    and hadn't worked for 30 days. No connection proves nothing, so it changes nothing."""
     state, youtube = app.state, app.state.settings.youtube
     if not youtube.channel_id or not state.sender.alone():
         return
@@ -169,15 +170,23 @@ def check_sign_in(app: FastAPI, today: date) -> None:
         return
     try:
         with state.youtube_http() as http:
-            Access(http, youtube.client_id, state.vault).token()
+            access = Access(http, youtube.client_id, state.vault)
+            found = channel(http, access.token())
+            title = found.title if found.id == youtube.channel_id else youtube.channel_title
+            with state.sessions() as session:
+                refresh_uploads(session, http, access, youtube.channel_id, today)
     except YouTubeError as exc:
         if exc.reason != "invalid_grant":
+            return
+        if state.settings.youtube != youtube:  # connected again meanwhile
             return
         if last is not None:
             if today - last >= KEEP_WITHOUT_ACCESS and not state.sender.busy():
                 _forget(app)
             return
-    _save(app, checked=today.isoformat())
+        title = youtube.channel_title  # start counting the 30 days from now
+    if state.settings.youtube == youtube:
+        _save(app, checked=today.isoformat(), channel_title=title)
 
 
 def check_sign_in_in_background(app: FastAPI) -> None:

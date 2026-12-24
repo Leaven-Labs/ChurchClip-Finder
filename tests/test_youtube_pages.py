@@ -6,7 +6,7 @@ import re
 import threading
 import time
 import urllib.request
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from html import unescape
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -263,6 +263,51 @@ def test_data_goes_thirty_days_after_the_sign_in_last_worked(
     assert (clip.vault.get(REFRESH_TOKEN) is not None) is kept
     if not answer:
         assert now.checked == today.isoformat()
+
+
+def test_the_weekly_check_drops_videos_it_can_no_longer_ask_about(clip: Ready) -> None:
+    from tests.test_youtube_results_page import add, stats
+
+    clip.fake.stats = {"HERE": stats("private")}
+    add(clip, "HERE", "Still there")
+    add(clip, "GONE", "Deleted on YouTube")
+    add(clip, "NEW", "Sent just now", finished_at=datetime.now(UTC))
+    month_ago = datetime.now(UTC) - timedelta(days=32)
+    add(clip, "OLD", "Earlier channel", channel_id="UC9", finished_at=month_ago)
+    clip.fake.channels = [{"id": "UC1", "snippet": {"title": "Our New Name"}}]
+    add(clip, "RECENT", "Earlier channel, lately", channel_id="UC9", finished_at=datetime.now(UTC))
+    web = clip.web()
+    check_sign_in(web.app, date.today())  # type: ignore[arg-type]
+    assert web.app.state.settings.youtube.channel_title == "Our New Name"  # type: ignore[attr-defined]
+    kept = [clip.row(i).video_id for i in range(1, 6)]
+    assert kept == ["HERE", None, "NEW", None, "RECENT"]
+    assert clip.row(4).channel_title == "" and clip.row(2).status == "sent"
+
+
+def test_a_check_leaves_a_channel_connected_meanwhile_alone(clip: Ready) -> None:
+    youtube = clip.settings.youtube.model_copy(update={"checked": "2026-01-01"})
+    clip.settings = clip.settings.model_copy(update={"youtube": youtube})
+    web = clip.web()
+    state = web.app.state  # type: ignore[attr-defined]
+
+    def ended(request: httpx2.Request) -> httpx2.Response:
+        again = youtube.model_copy(update={"checked": "2027-03-01"})  # connected again
+        state.settings = state.settings.model_copy(update={"youtube": again})
+        return httpx2.Response(400, json={"error": "invalid_grant"})
+
+    clip.fake.trouble = ended
+    check_sign_in(web.app, date(2027, 3, 1))  # type: ignore[arg-type]
+    assert clip.vault.get(REFRESH_TOKEN) == "REFRESH-SECRET"
+    assert state.settings.youtube.channel_id == "UC1"
+
+
+def test_a_check_youtube_cant_answer_drops_nothing(clip: Ready) -> None:
+    from tests.test_youtube_results_page import add
+
+    add(clip, "A", "Grace")
+    clip.fake.trouble = lambda r: error(500) if "/v3/videos" in r.url.path else None
+    check_sign_in(clip.web().app, date.today())  # type: ignore[arg-type]
+    assert clip.row(1).video_id == "A"
 
 
 def test_no_connection_never_deletes_anything(clip: Ready) -> None:

@@ -187,7 +187,7 @@ def test_no_connection(clip: Ready) -> None:
 
 def test_nothing_sent_and_no_channel(clip: Ready) -> None:
     web = clip.web()
-    assert "Nothing sent yet" in web.get("/youtube/results").text
+    assert "Nothing to show yet" in web.get("/youtube/results").text
     clip.settings = clip.settings.model_copy(update={"youtube": YouTubeSettings()})
     add(clip, "A", "Grace")
     web = clip.web()
