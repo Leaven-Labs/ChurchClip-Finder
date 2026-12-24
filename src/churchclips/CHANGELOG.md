@@ -1,6 +1,8 @@
 # What's new
 
-## Next version
+## 0.1.0
+
+From sermon to YouTube without leaving the app: send your finished clips and the full sermon to your church's own channel, now or on a schedule, and see how they do. The first time, someone sets up a free Google project for your church; Settings → YouTube walks you through it.
 
 - **Send to YouTube:** connect your channel, then send a finished clip now or schedule its release. You can send the full sermon too, with your own thumbnail. You're in control: nothing is sent until you confirm it.
 - **YouTube results:** see views, likes and comments for the videos you sent, and how many views each had in its first 7 days. For first-week views, turn on YouTube Analytics once: Settings → YouTube shows how.
