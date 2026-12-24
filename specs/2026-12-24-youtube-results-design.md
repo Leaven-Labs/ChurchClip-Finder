@@ -1,6 +1,6 @@
 # YouTube results and suggested release times and days
 
-Status: **waiting for approval.** Nothing here is built yet. It follows the release that adds
+Status: **approved on 2026-12-24.** Nothing here is built yet. It follows the release that adds
 sending to YouTube (#30).
 
 Marks: **[Asked]** the user asked for it or decided it. **[Proposed]** a call made while writing
