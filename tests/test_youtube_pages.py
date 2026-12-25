@@ -242,6 +242,20 @@ def test_the_privacy_page(web: TestClient) -> None:
     assert "YouTube API Services" in page
 
 
+def test_the_website_has_the_same_privacy_page(web: TestClient) -> None:
+    """Google is given the website's copy, so it must say what the app says, date included."""
+
+    def words(html: str) -> str:
+        return " ".join(unescape(re.sub(r"<[^>]+>", " ", html)).split())
+
+    docs = Path(__file__).parents[1] / "docs"
+    public = (docs / "privacy.html").read_text(encoding="utf-8")
+    inside = web.get("/privacy").text.split('<div class="card prose">')[1].split("</div>")[0]
+    assert words(public.split("<article>")[1].split("</article>")[0]) == words(inside)
+    assert 'id="terms"' in public
+    assert 'href="privacy.html"' in (docs / "index.html").read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize(
     ("days", "answer", "kept"),
     [(40, "invalid_grant", False), (20, "invalid_grant", True), (40, "", True)],

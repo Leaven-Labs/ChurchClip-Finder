@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy and terms · ChurchClips Finder</title>
+<meta name="description" content="What stays on your computer, what leaves it and when, and the terms for ChurchClips Finder's YouTube features.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<style>
+  @font-face { font-family: "Fraunces"; src: url("fonts/fraunces-latin-opsz-normal.woff2") format("woff2");
+               font-weight: 100 900; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Instrument Sans"; src: url("fonts/instrument-sans-latin-wght-normal.woff2") format("woff2");
+               font-weight: 400 700; font-style: normal; font-display: swap; }
+  /* Colours and type as on index.html. */
+  :root { --bg: #f8f5f3; --surface: #ffffff; --ink: #1c2330; --sub: #5f6b7a; --line: #e8e0db; --accent: #c9471f;
+          --grad: linear-gradient(120deg, #8a2b14, #e0603a 55%, #f2a33a);
+          --display: "Fraunces", Georgia, "Times New Roman", serif;
+          --body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161211; --surface: #231d1b; --ink: #efe9e6; --sub: #a9a19c; --line: #3a302c; --accent: #f08a5d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 var(--body);
+         -webkit-text-size-adjust: 100%; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  :focus-visible { outline: 3px solid #ffd08a; outline-offset: 3px; border-radius: 6px; }
+  h1, h2 { font-family: var(--display); font-weight: 600; letter-spacing: -.02em; line-height: 1.15; }
+  h1 { font-size: clamp(2.2rem, 5vw, 3.2rem); margin: 28px 0 20px; }
+  h2 { font-size: 1.5rem; margin: 40px 0 10px; scroll-margin-top: 20px; }
+  p { margin: 0 0 14px; }
+  ul { margin: 0 0 14px; padding-left: 22px; }
+  li { margin-bottom: 8px; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 0 20px; }
+  .top { padding-top: 22px; }
+  .brand { display: inline-flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none;
+           font: 600 22px/1 var(--display); letter-spacing: -.02em; }
+  .dated, .note { color: var(--sub); font-size: 15px; }
+  .rule { height: 4px; background: var(--grad); margin-top: 64px; }
+  footer { color: var(--sub); font-size: 15px; }
+  footer .wrap { padding-top: 30px; padding-bottom: 48px; }
+  .from { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none;
+          font: 600 19px/1 var(--display); margin-bottom: 14px; }
+  .from svg { width: 15px; height: 30px; flex: none; }
+  .from span { font: 500 15px var(--body); color: var(--sub); }
+</style>
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="./"><img src="icon.svg" alt="" width="40" height="40">ChurchClips Finder</a>
+</header>
+
+<main class="wrap">
+  <h1>Privacy and terms</h1>
+  <p class="note">This is the page shown inside the app. “This computer” means the one the app is installed on.</p>
+  <!-- The same words as src/churchclips/web/templates/privacy.html; a test keeps them alike. -->
+  <article>
+  <p><b>You're in control of your videos and data.</b> They stay on your computer unless you choose to send them. ChurchClips Finder is made by Leaven Labs, which receives none of it: there is no account with us, no tracking and no advertising.</p>
+  <p class="dated">Dated December 24, 2026. If this changes in a way that matters for YouTube, the app asks you to agree again.</p>
+
+  <h2>What stays on this computer</h2>
+  <p>Your sermon videos, transcripts, clips, choices and settings. The app keeps a short-lived note in its own window when you drop a file onto it. It sets no cookies.</p>
+
+  <h2>What leaves it, and when</h2>
+  <ul>
+    <li><b>A video you send to YouTube,</b> with its title, description, thumbnail and settings, after you confirm that one video. It goes straight to Google.</li>
+    <li><b>A sermon's transcript,</b> to the AI provider you chose, only if you chose one outside this computer. Videos are never sent to it.</li>
+    <li><b>A question to GitHub</b> about whether there is a newer version, unless you turn that off in Settings. AI and speech models you choose to use are downloaded from the internet.</li>
+  </ul>
+
+  <h2>If you connect YouTube</h2>
+  <p>The app uses YouTube API Services. Google's own handling of your data is covered by the <a href="http://www.google.com/policies/privacy">Google Privacy Policy</a>.</p>
+  <ul>
+    <li><b>What it reads:</b> your channel's name and ID, and for the videos you sent from this app, their status, release time, length, views, likes, comment counts and first-week views.</li>
+    <li><b>What for:</b> to send the videos you confirm, and to show you how they did. Nothing else.</li>
+    <li><b>What it keeps:</b> your sign-in, in your computer's own keychain; your channel's name and ID; and the YouTube ID and channel of each video you sent. Views and other numbers are held in memory for about six hours and never saved.</li>
+    <li><b>Who sees it:</b> only someone using the app on this computer. It is shared with nobody, and no one else puts content or ads in the app.</li>
+  </ul>
+
+  <h2>Ending it and deleting data</h2>
+  <p><b>Disconnect</b> in Settings → YouTube ends the app's access at Google and deletes the sign-in, your channel's name and ID and the videos' YouTube IDs, right away. The titles you typed and the fact that a clip was sent stay, so you don't send it twice. You can also end access on <a href="https://security.google.com/settings/security/permissions">Google's permissions page</a>. About once a week, when it starts, the app checks that the sign-in still works and asks YouTube again about the videos you sent. It deletes the IDs of videos YouTube no longer has, and all of YouTube's data once a sign-in that ended hasn't worked for 30 days.</p>
+  <p>Deleting data here changes nothing on YouTube. To remove a video there, use YouTube Studio.</p>
+
+  <h2 id="terms">Terms</h2>
+  <p>By using this app's YouTube features you agree to be bound by the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. Send only videos your church has the right to publish. The app is free and open source under the MIT license, and comes without a warranty.</p>
+
+  <h2>Questions</h2>
+  <p>Ask about privacy, or complain, on the app's <a href="https://github.com/Leaven-Labs/ChurchClip-Finder/issues">GitHub page</a>. It's public, so leave out anything private.</p>
+  </article>
+</main>
+
+<div class="rule"></div>
+<footer>
+  <div class="wrap">
+    <a class="from" href="https://www.leavenlabs.org"><svg viewBox="0 0 120 240" aria-hidden="true"><defs><linearGradient id="ll" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#e0447f"/><stop offset="1" stop-color="#ffb52e"/></linearGradient></defs><g fill="currentColor"><rect x="54" y="56" width="12" height="180" rx="6"/><ellipse cx="88" cy="88" rx="29" ry="15" transform="rotate(-34 88 88)"/><ellipse cx="32" cy="88" rx="29" ry="15" transform="rotate(34 32 88)"/><ellipse cx="88" cy="128" rx="29" ry="15" transform="rotate(-34 88 128)"/><ellipse cx="32" cy="128" rx="29" ry="15" transform="rotate(34 32 128)"/><ellipse cx="88" cy="168" rx="29" ry="15" transform="rotate(-34 88 168)"/><ellipse cx="32" cy="168" rx="29" ry="15" transform="rotate(34 32 168)"/></g><ellipse cx="60" cy="32" rx="15" ry="29" fill="url(#ll)"/></svg>Leaven Labs <span>Free, open-source software for churches.</span></a>
+    <p><a href="./">Home</a> · <a href="https://github.com/Leaven-Labs/ChurchClip-Finder">Source code</a> ·
+      <a href="https://github.com/Leaven-Labs/ChurchClip-Finder/issues">Report a problem</a></p>
+  </div>
+</footer>
+</body>
+</html>
