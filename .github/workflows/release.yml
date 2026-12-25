@@ -204,8 +204,12 @@ jobs:
   draft-release:
     name: Draft release
     needs: [windows, mac]
-    # Either build may have been left out, but none may have failed.
-    if: ${{ !cancelled() && !failure() && github.event_name == 'workflow_dispatch' && inputs.draft_release }}
+    # Every build that was asked for must have succeeded. (One that never got a machine
+    # counts as cancelled, not failed.)
+    if: >-
+      ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.draft_release
+      && (inputs.build == 'mac' || needs.windows.result == 'success')
+      && (inputs.build == 'windows' || needs.mac.result == 'success') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
