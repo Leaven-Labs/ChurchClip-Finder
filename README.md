@@ -36,12 +36,12 @@ at most once a day; turn it off in Settings). **What's new** is in the sidebar, 
 
 1. Set the version in `pyproject.toml` and `src/churchclips/__init__.py`, and add its section
    to `src/churchclips/CHANGELOG.md`.
-2. **Windows:** run the **Release** workflow on GitHub (Actions → Release → Run workflow) with
-   the tag, e.g. `v0.0.0-alpha`. It builds the installer, installs it on a Windows machine,
-   runs the self-test, and puts it on a **draft** release.
-3. **Mac:** on an Apple Silicon Mac, `packaging/build_ffmpeg_mac.sh build/ffmpeg-mac` (once),
-   then `uv run --group build --extra app python packaging/build_mac.py`, then
-   `gh release upload v0.0.0-alpha dist/ChurchClips-Finder-macOS.dmg`.
+2. Run the **Release** workflow on GitHub (Actions → Release → Run workflow) with the tag, e.g.
+   `v0.0.0-alpha`. It builds the Windows installer and the Mac disk image, installs each and
+   runs the self-test, and puts both on a **draft** release.
+3. Try both from the draft. To build the Mac one yourself, on an Apple Silicon Mac:
+   `packaging/build_ffmpeg_mac.sh build/ffmpeg-mac` (once), then
+   `uv run --group build --extra app python packaging/build_mac.py`.
 4. Check the draft and press **Publish**.
 
 ## Getting started
