@@ -181,7 +181,8 @@ uv run churchclips export "path/to/sermon.mp4" --mp4
 
 The review page lists each sermon's candidates, best first, with why each one
 works, its cold-read scores, any flags, and its transcript. **Play** plays exactly
-that range of the original video. **Approve**, or **Reject** with a reason. Move
+that range of the original video; click a word in the transcript to play from
+there to the clip's end. **Approve**, or **Reject** with a reason. Move
 a clip's start or end by one sentence: the checks run again at once, and a clip
 that fails one says why, in plain words (Second chance, below, covers what you can
 do about it). Export the approved clips as a JSON or CSV cut list, or as one
@@ -281,14 +282,14 @@ the review page.
   finds their face twice a second and pans calmly, with a dead zone and a speed limit; a
   start, middle and end preview shows where it goes.
 - **Look:** how the captions, title and end card are drawn. Classic is what earlier versions
-  made. Bold, Clean, Boxed and Warm each have their own font and colours. Under the look
+  made. Bold, Clean, Boxed and Warm each have their own font and colors. Under the look
   you can change the size, the position, the font, the text, spoken-word and outline
-  colours, what sits behind the text (outline, a box, a soft box or nothing), how the
-  spoken word stands out (colour, a pill, a pop or not at all), how many words show at a
+  colors, what sits behind the text (outline, a box, a soft box or nothing), how the
+  spoken word stands out (color, a pill, a pop or not at all), how many words show at a
   time, and ALL CAPS. A note says when the text may be hard to read. **Save as our look**
   keeps it under a name for every clip.
 - **Preview:** the picture beside the controls is drawn by the same code as the finished
-  clip. **Play a draft** makes a quick, smaller moving version to check before making the
+  clip. **Play a draft** makes a quick moving version to check before making the
   real one.
 
 Check the title and the caption words, then press **Make it**, or **Make share-ready clips**
@@ -296,7 +297,8 @@ for all approved clips. Each is an MP4 in the export folder's `vertical/` (1080�
 1080×1350, 1080×1080 or 1920×1080 for the others, whose file names end in `-4x5`, `-1x1` or
 `-16x9`), with captions a few words at a time, the title at the top, an end card, and the
 volume evened out. Each of those can be turned off on the Settings page, where the end
-card's text is set too. Once made, the section names the file, and says **Changed since
+card's text is set too; uncheck **Captions** or **Title** on a clip's card, before or after
+approving it, to leave it out of that clip. Once made, the section names the file, and says **Changed since
 you made it** if anything that goes into it changes. Captions are the transcript's own
 words: you can fix a misheard word, one for one. From the command line:
 `uv run churchclips export "path/to/sermon.mp4" --vertical`, which sends nothing anywhere.

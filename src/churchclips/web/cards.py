@@ -26,6 +26,7 @@ from churchclips.review.service import (
     sermon_map_of,
 )
 from churchclips.segment import Sentence
+from churchclips.vertical.service import settings_for
 from churchclips.web.app import templates
 from churchclips.web.jobs import Job
 from churchclips.web.routes.common import sentences_of_run, settings_of
@@ -63,7 +64,7 @@ def plain_reason(p: Problem) -> str:
         return (
             f"Too long: {_length_against(p.length, p.limit)}, and your longest is {_limit(p.limit)}"
         )
-    detail = p.detail.removesuffix(".")  # the sentence around it supplies its own full stop
+    detail = p.detail.removesuffix(".")  # the sentence around it supplies its own period
     if p.code == "excluded":
         return f"Includes a part marked not to clip: {detail}"
     if p.code == "unanswered_setup":
@@ -116,7 +117,7 @@ def word_times(
             if i >= len(words):
                 return None
             piece = words[i]["text"]
-            # A piece without a space before it (a full stop, say) belongs to the word before.
+            # A piece without a space before it (a period, say) belongs to the word before.
             if i == s.first_word or piece[:1].isspace():
                 shown.append(piece.strip())
                 starts.append(float(words[i]["start"]))
@@ -174,6 +175,9 @@ class Card:
     """What Include the answer would make the clip, when it is offered."""
     times: str | None = None
     """When each word shown is spoken: see ``word_times``."""
+    parts: dict[str, bool] | None = None
+    """Whether the share-ready clip will have captions and a title, to choose while the clip is
+    still being reviewed; an approved one has the same choice beside its look."""
     reading: Reading | None = None
     """The cold read section; none for a clip that can't be read."""
 
@@ -224,6 +228,7 @@ def cards_for(
             found = problems_now(c, sentences, clips, sermon_map)
             plain = {p.message: plain_reason(p) for p in found}
             reasons = [Reason(plain_reason(p), p.message) for p in found]
+            own = settings_for(c, settings_of(request)).vertical
             answer = None
             if any(p.code == "unanswered_setup" for p in found):
                 seconds = length_with_answers(c, sentences, sermon_map)
@@ -251,6 +256,11 @@ def cards_for(
                     sentences,
                     c.start_index if c.edited_start_index is None else c.edited_start_index,
                     c.end_index if c.edited_end_index is None else c.edited_end_index,
+                ),
+                parts=(
+                    {"captions": own.captions, "title": own.title}
+                    if c.status == "proposed" and c.start_time is not None
+                    else None
                 ),
                 reading=reading_of(request, c),
             )

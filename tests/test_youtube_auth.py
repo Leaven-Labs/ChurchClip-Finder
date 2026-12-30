@@ -54,7 +54,7 @@ def test_the_address_asks_for_two_permissions_and_comes_back_here() -> None:
     assert asked["code_challenge_method"] == "S256" and asked["code_challenge"]
     assert (asked["access_type"], asked["prompt"]) == ("offline", "consent")
     assert asked["redirect_uri"].startswith("http://127.0.0.1:")
-    with pytest.raises(YouTubeError, match="cancelled"):
+    with pytest.raises(YouTubeError, match="canceled"):
         signin.wait(FakeYouTube().client(), timeout=5)
 
 
@@ -107,7 +107,7 @@ def test_cancel_ends_the_wait_and_closes_the_port() -> None:
     signin, asked = started()
     threading.Timer(0.1, signin.cancel).start()
     began = time.monotonic()
-    with pytest.raises(YouTubeError, match="cancelled"):
+    with pytest.raises(YouTubeError, match="canceled"):
         signin.wait(FakeYouTube().client(), timeout=30)
     assert time.monotonic() - began < 1.5
     with pytest.raises(urllib.error.URLError):

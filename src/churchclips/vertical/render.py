@@ -122,9 +122,6 @@ def caption_track(
     return track
 
 
-DRAFT_WIDTH = 540
-
-
 def build_command(
     ffmpeg: Path,
     clip: VerticalClip,
@@ -134,8 +131,8 @@ def build_command(
     dest: Path,
     draft: bool = False,
 ) -> list[str]:
-    """The ffmpeg command for the clip. A draft is the same clip, made smaller and faster to
-    look at before making the real one."""
+    """The ffmpeg command for the clip. A draft is the same clip at the same size, so its text
+    is as sharp, encoded faster to look at before making the real one."""
     seconds = clip.end - clip.start
     card = settings.end_card_seconds if settings.end_card else 0.0
     total = seconds + card
@@ -188,9 +185,7 @@ def build_command(
     graph.append("[0:a]" + (",".join(audio) or "anull") + "[a]")
     video = h264_args(ffmpeg, crf=20, bitrate="10M")
     if draft:
-        graph.append(f"[{label}]scale={DRAFT_WIDTH}:-2:flags=bilinear,setsar=1[small]")
-        label = "small"
-        video = h264_args(ffmpeg, crf=28, bitrate="2M", fast=True)
+        video = h264_args(ffmpeg, crf=21, bitrate="8M", fast=True)
     return [
         str(ffmpeg), "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
         *inputs,

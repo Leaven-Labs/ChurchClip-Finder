@@ -101,6 +101,14 @@ def follows(c: CandidateRow, default: bool) -> bool:
     return c.follow_preacher if c.follow_preacher is not None else default
 
 
+def settings_for(c: CandidateRow, settings: Settings) -> Settings:
+    """The settings the clip is made with: its own choice of captions and title, where a
+    person made one, over the defaults."""
+    chosen = {"captions": c.show_captions, "title": c.show_title}
+    own = {k: v for k, v in chosen.items() if v is not None}
+    return settings.model_copy(update={"vertical": settings.vertical.model_copy(update=own)})
+
+
 def track_for(c: CandidateRow, ffmpeg: Path, ffprobe: Path) -> Track | None:
     """The clip's tracked path: reused when it was computed for the same times and
     starting position, computed (a few seconds) otherwise. None when the preacher's
@@ -180,7 +188,8 @@ def vertical_clip(
 
 def made_record(clip: VerticalClip, settings: Settings, dest: Path) -> dict[str, Any]:
     """What is kept about a file just made: what it was made from, and what tells it from
-    another file later written to the same name."""
+    another file later written to the same name. ``settings`` are those it was made with (see
+    ``settings_for``)."""
     record: dict[str, Any] = {
         "file": dest.name,
         "fingerprint": fingerprint(clip, settings.vertical),
@@ -208,7 +217,8 @@ def made_file(session: Session, c: CandidateRow, settings: Settings) -> tuple[Pa
         clip = vertical_clip(session, c, settings, need_video=False)
     except (VerticalError, CaptionError):
         return path, True
-    return path, fingerprint(clip, settings.vertical) != made.get("fingerprint")
+    own = settings_for(c, settings)
+    return path, fingerprint(clip, own.vertical) != made.get("fingerprint")
 
 
 def made_file_is_its_own(session: Session, c: CandidateRow, path: Path) -> bool:

@@ -20,7 +20,7 @@
 #endif
 
 [Setup]
-; Never change AppId: Windows uses it to recognise an update of the same program.
+; Never change AppId: Windows uses it to recognize an update of the same program.
 AppId={{6884B37B-C163-4428-B5FA-7B01FA3DC335}
 AppName={#AppName}
 AppVersion={#AppVersion}

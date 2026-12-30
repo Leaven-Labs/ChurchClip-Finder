@@ -42,10 +42,10 @@ def test_at_zoom_one_the_window_is_the_largest_that_fits() -> None:
     assert window_for(1080, 1920, Framing()).height == 1920
     wide = window_for(1080, 1920, Framing(shape="16:9"))
     assert (wide.width, wide.height) == (1080, 608)
-    assert wide.y == (1920 - 608) // 2  # centred on y = 0.5
+    assert wide.y == (1920 - 608) // 2  # centered on y = 0.5
 
 
-def test_zoom_narrows_the_window_around_its_centre() -> None:
+def test_zoom_narrows_the_window_around_its_center() -> None:
     whole = window_for(1920, 1080, Framing())
     zoomed = window_for(1920, 1080, Framing(zoom=2.0))
     assert zoomed.width == pytest.approx(whole.width / 2, abs=2)
@@ -228,7 +228,7 @@ def test_a_real_4_by_5_clip(tmp_path: Path) -> None:
     assert (video["width"], video["height"]) == (1080, 1350)
 
 
-def test_a_draft_is_540_wide_with_square_pixels(tmp_path: Path) -> None:
+def test_a_draft_is_as_large_as_the_finished_clip(tmp_path: Path) -> None:
     clip = a_clip(tmp_path, Framing(shape="4:5"))
     cmd = " ".join(
         build_command(
@@ -236,7 +236,7 @@ def test_a_draft_is_540_wide_with_square_pixels(tmp_path: Path) -> None:
             draft=True,
         )
     )  # fmt: skip
-    assert "scale=540:-2:flags=bilinear,setsar=1[small]" in cmd
+    assert "scale=1080:1350:" in cmd and cmd.count("scale=") == 1  # its captions stay sharp
 
 
 @pytest.mark.parametrize(

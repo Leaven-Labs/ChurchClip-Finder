@@ -114,7 +114,7 @@ class SignIn:
         try:
             while self._answer is None:
                 if self._cancelled:
-                    raise YouTubeError("The sign-in was cancelled.")
+                    raise YouTubeError("The sign-in was canceled.")
                 if time.monotonic() > deadline:
                     raise YouTubeError("No answer from the browser. Please try again.")
                 self._server.handle_request()

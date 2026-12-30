@@ -30,7 +30,7 @@ def _clamp(value: object, low: float, high: float, default: float) -> float:
 @dataclass(frozen=True)
 class Framing:
     """A shape, a zoom (1 = the largest window of that shape that fits), and where the
-    window's centre is, from 0 to 1 across and down the frame."""
+    window's center is, from 0 to 1 across and down the frame."""
 
     shape: str = DEFAULT_SHAPE
     zoom: float = 1.0
@@ -85,14 +85,14 @@ def window_size(source_w: int, source_h: int, f: Framing) -> tuple[int, int]:
     return min(_even(width), usable_w), min(_even(height), usable_h)
 
 
-def _place(centre: float, size: int, span: int) -> int:
-    start = round(centre * span - size / 2)
+def _place(center: float, size: int, span: int) -> int:
+    start = round(center * span - size / 2)
     start = max(0, min(span - size, start))
     return start - start % 2
 
 
 def window_for(source_w: int, source_h: int, f: Framing) -> Crop:
-    """The window cut from a frame of this size, centred where the framing says and kept
+    """The window cut from a frame of this size, centered where the framing says and kept
     inside the frame."""
     width, height = window_size(source_w, source_h, f)
     return Crop(width, height, _place(f.x, width, source_w), _place(f.y, height, source_h))

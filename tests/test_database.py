@@ -26,7 +26,7 @@ def test_upgrade_creates_database_at_head(settings: Settings) -> None:
     try:
         assert "alembic_version" in inspect(engine).get_table_names()
         with engine.connect() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0013"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0014"
             assert conn.execute(text("PRAGMA foreign_keys")).scalar() == 1
     finally:
         engine.dispose()
@@ -179,16 +179,16 @@ def test_the_clips_table_is_the_same_migrated_or_made_from_the_model(
     aren't read back from the old table."""
     upgrade_database(settings)
     migrated = make_engine(settings)
-    modelled = create_engine(f"sqlite:///{(tmp_path / 'model.db').as_posix()}")
+    modeled = create_engine(f"sqlite:///{(tmp_path / 'model.db').as_posix()}")
     try:
-        Base.metadata.create_all(modelled)
-        with migrated.connect() as a, modelled.connect() as b:
+        Base.metadata.create_all(modeled)
+        with migrated.connect() as a, modeled.connect() as b:
             assert candidate_columns(a) == candidate_columns(b)
             assert candidate_links(a) == candidate_links(b)
             assert counts_ids(a) and counts_ids(b)
     finally:
         migrated.dispose()
-        modelled.dispose()
+        modeled.dispose()
 
 
 def table_rows(conn: Connection, table: str) -> list[tuple[object, ...]]:
@@ -217,13 +217,20 @@ def test_sermons_and_runs_keep_every_row_through_lasting_ids_and_back(
     upgrade_database(settings, "0010")
     engine = make_engine(settings)
     sessions = make_session_factory(engine)
+    newer = ("show_captions", "show_title")  # from 0014: only there while the rows are written
     try:
+        with engine.begin() as conn:
+            for name in newer:
+                conn.execute(text(f"ALTER TABLE candidates ADD COLUMN {name} BOOLEAN"))
         with sessions.begin() as session:
             first = make_sermon(session)
             add_run(session, first, [(4, 9, 1, "approved")])
             add_run(session, first, [(5, 9, None, "rejected")], status="failed")
             second = make_sermon(session, file_hash="ef" * 32)
             add_run(session, second, [(27, 32, 2, "proposed")])
+        with engine.begin() as conn:
+            for name in newer:
+                conn.execute(text(f"ALTER TABLE candidates DROP COLUMN {name}"))
         with engine.connect() as conn:
             before = {t: (table_rows(conn, t), table_shape(conn, t)) for t in ALL_TABLES}
             assert not keeps_ids(conn, "sermons") and not keeps_ids(conn, "runs")
@@ -280,16 +287,16 @@ def test_the_tables_are_the_same_migrated_or_made_from_the_model(
 ) -> None:
     upgrade_database(settings)
     migrated = make_engine(settings)
-    modelled = create_engine(f"sqlite:///{(tmp_path / 'model.db').as_posix()}")
+    modeled = create_engine(f"sqlite:///{(tmp_path / 'model.db').as_posix()}")
     try:
-        Base.metadata.create_all(modelled)
-        with migrated.connect() as a, modelled.connect() as b:
+        Base.metadata.create_all(modeled)
+        with migrated.connect() as a, modeled.connect() as b:
             for t in ("sermons", "runs", "candidates"):
                 assert keeps_ids(a, t) and keeps_ids(b, t), t
                 assert table_shape(a, t)[:2] == table_shape(b, t)[:2], t
     finally:
         migrated.dispose()
-        modelled.dispose()
+        modeled.dispose()
 
 
 def test_uploads_come_and_go_with_the_upgrade(settings: Settings) -> None:
