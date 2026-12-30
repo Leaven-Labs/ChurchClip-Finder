@@ -11,15 +11,13 @@ from churchclips.vertical.captions import states
 from churchclips.vertical.framing import window_for
 from churchclips.vertical.render import VerticalClip
 
-WIDTH = 540
-"""The preview's width; its height follows the shape."""
 CAPTION_AT = 1.0
 """Seconds into the clip: the caption shown is the one on screen then (or the first)."""
 
 
 def still(frame: Image.Image, clip: VerticalClip, settings: VerticalSettings) -> Image.Image:
     """The clip's window cut from a frame of the video (at the video's own size), with a
-    caption and the title as they will be drawn, made ``WIDTH`` wide."""
+    caption and the title as they will be drawn, at the finished size so they are as sharp."""
     crop = window_for(frame.width, frame.height, clip.framing)
     size = clip.size
     picture = frame.convert("RGB").crop((crop.x, crop.y, crop.x + crop.width, crop.y + crop.height))
@@ -31,5 +29,4 @@ def still(frame: Image.Image, clip: VerticalClip, settings: VerticalSettings) ->
             picture.alpha_composite(draw.caption(state.words, state.active, size, clip.look))
     if settings.title and clip.title.strip():
         picture.alpha_composite(draw.title(clip.title.strip(), size, clip.look))
-    height = round(size[1] * WIDTH / size[0])
-    return picture.resize((WIDTH, height), Image.Resampling.LANCZOS).convert("RGB")
+    return picture.convert("RGB")

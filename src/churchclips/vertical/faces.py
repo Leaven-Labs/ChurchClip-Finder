@@ -19,7 +19,7 @@ class Face:
     y: float
     w: float
     h: float
-    """Box in pixels of the analysed image."""
+    """Box in pixels of the analyzed image."""
     score: float
 
     @property

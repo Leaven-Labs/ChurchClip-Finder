@@ -105,7 +105,7 @@ def test_a_waiting_one_can_be_cancelled(clip: Ready, sender: Sender) -> None:
     assert len(clip.fake.sessions) == 1
 
 
-def test_cancelling_part_way(clip: Ready, sender: Sender, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_canceling_part_way(clip: Ready, sender: Sender, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("churchclips.youtube.upload.PIECE", 500)
     clip.fake.hold = threading.Event()
     row = sent(clip)

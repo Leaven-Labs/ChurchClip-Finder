@@ -1,4 +1,5 @@
-// Plays exactly one candidate's range: seek to its start, pause at its end. Delegated, so it
+// Plays exactly one candidate's range: seek to its start, pause at its end. Clicking a word in
+// its transcript plays from that word to the same end. Delegated, so it
 // keeps working after HTMX swaps a card (a nudge changes data-start / data-end).
 (function () {
   const video = document.getElementById("video");
@@ -20,34 +21,48 @@
     again();
   }
 
-  // ---- karaoke: each word lights up as it is spoken ----
+  // ---- the transcript's words: click one to play from it ----
 
-  // Put each word of the playing card's transcript in a span. The server sends one time per
-  // word, or none when it isn't sure; the text itself never changes.
-  function light() {
-    const box = card.querySelector(".text[data-times]");
-    if (!box || calm.matches) return false;
-    const plain = box.textContent;
-    const times = box.dataset.times.split(" ").map(Number);
+  // Put each word of a transcript in a span. The server sends one time per word, or none when
+  // it isn't sure; the text itself never changes.
+  function wrap(box) {
+    if (box.classList.contains("words")) return;
+    const times = box.dataset.times.split(" ");
     const spans = [];
-    const parts = plain.split(/(\s+)/).filter(Boolean).map((part) => {
+    const parts = box.textContent.split(/(\s+)/).filter(Boolean).map((part) => {
       if (!part.trim()) return part;
       const span = document.createElement("span");
       span.textContent = part;
+      span.dataset.at = times[spans.length];
       spans.push(span);
       return span;
     });
-    if (spans.length !== times.length) return false;
+    if (spans.length !== times.length) return;
     box.replaceChildren(...parts);
+    box.classList.add("words");
+  }
+
+  function wrapAll() {
+    document.querySelectorAll(".candidate:has(button.play) .text[data-times]").forEach(wrap);
+  }
+  wrapAll();
+  document.addEventListener("htmx:load", wrapAll);  // a card was swapped or added
+
+  // ---- karaoke: each word lights up as it is spoken ----
+
+  function light() {
+    const box = card.querySelector(".text.words");
+    if (!box || calm.matches) return false;
+    const spans = [...box.querySelectorAll("span")];
     box.classList.add("singing");
-    lit = { box, plain, times, spans, at: -1 };
+    lit = { box, times: spans.map((span) => Number(span.dataset.at)), spans, at: -1 };
     return true;
   }
 
   function unlight() {
     if (!lit) return;
     lit.box.classList.remove("singing");
-    lit.box.textContent = lit.plain;
+    lit.spans.forEach((span) => span.classList.remove("sung", "now"));
     lit = null;
   }
 
@@ -62,6 +77,7 @@
       lit = null;
       card = document.getElementById(card.id);
       if (!card) return;
+      wrapAll();
       light();
     }
     card.classList.add("playing");  // htmx puts the old card's classes on a new one for a moment
@@ -79,9 +95,13 @@
   }
 
   document.addEventListener("click", (event) => {
-    const button = event.target.closest("button.play");
+    const word = event.target.closest(".text.words span");
+    if (word && !window.getSelection().isCollapsed) return;  // selecting text, not picking a word
+    const button = word
+      ? word.closest(".candidate").querySelector("button.play")
+      : event.target.closest("button.play");
     if (!button) return;
-    const start = parseFloat(button.dataset.start);
+    const start = parseFloat(word ? word.dataset.at : button.dataset.start);
     stopAt = parseFloat(button.dataset.end);
     mark(button.closest(".candidate"));
     if (now) now.textContent = button.dataset.label || "";

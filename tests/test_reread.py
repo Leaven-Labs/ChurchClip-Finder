@@ -249,7 +249,7 @@ def test_a_nudge_hides_the_result_and_reset_brings_it_back(
     assert HEARD in c.post(f"/candidates/{cid}/reset").text
 
 
-def test_the_finders_read_is_labelled_on_a_nudged_clip(
+def test_the_finders_read_is_labeled_on_a_nudged_clip(
     settings: Settings, app: tuple[TestClient, int, int]
 ) -> None:
     c, sermon_id, _ = app

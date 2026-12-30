@@ -31,13 +31,13 @@ class Look(BaseModel):
     spoken: str = "#f08a5d"
     """The word being spoken."""
     edge: str = "#0c0e12"
-    """The outline, or the box's colour."""
+    """The outline, or the box's color."""
     behind: Literal["outline", "box", "soft-box", "none"] = "outline"
     highlight: Literal["color", "pill", "pop", "none"] = "color"
     words: int = 4
     """Words at a time, 1 to 4."""
     position: float = 0.70
-    """The caption's centre, as a share of the height (kept where platforms draw nothing)."""
+    """The caption's center, as a share of the height (kept where platforms draw nothing)."""
     caps: bool = False
 
     @field_validator("*", mode="wrap")

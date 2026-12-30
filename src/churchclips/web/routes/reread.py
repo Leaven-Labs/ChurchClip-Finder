@@ -30,7 +30,7 @@ READING = "Another clip is being read. Try again in a moment."
 
 
 def read_clip(settings: Settings, sessions, candidate_id: int, job: Job) -> None:  # type: ignore[no-untyped-def]
-    """The job: read the clip and keep the result. The provider is closed afterwards, also
+    """The job: read the clip and keep the result. The provider is closed afterward, also
     after an error."""
     from churchclips.llm import LLMError, get_provider
 

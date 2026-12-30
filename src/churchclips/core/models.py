@@ -232,6 +232,9 @@ class CandidateRow(Base):
     """The title a person chose for the vertical clip."""
     follow_preacher: Mapped[bool | None] = mapped_column()
     """Per-clip choice to follow the preacher; None means the setting's default."""
+    show_captions: Mapped[bool | None] = mapped_column()
+    show_title: Mapped[bool | None] = mapped_column()
+    """Per-clip choices to draw the captions and the title; None means the setting's default."""
     track: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     """The tracked window path and what it was computed for (times, crop start)."""
     override: Mapped[list[dict[str, str]] | None] = mapped_column(JSON)

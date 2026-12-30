@@ -56,16 +56,16 @@ def picture_of(response) -> Image.Image:  # type: ignore[no-untyped-def]
     return Image.open(io.BytesIO(response.content))
 
 
-def test_the_preview_is_the_finished_clip_small(
+def test_the_preview_is_the_finished_clip(
     settings: Settings, tmp_path: Path, still: list[float]
 ) -> None:
     _, cid, c = approved(settings, tmp_path)
     url = f"/candidates/{cid}/preview.jpg"
-    assert picture_of(c.get(url)).size == (540, 960)
+    assert picture_of(c.get(url)).size == (1080, 1920)
     four = c.get(url, params={"shape": "4:5", "zoom": 1.2, "x": 0.4, "y": 0.5})
-    assert picture_of(four).size == (540, 675)
+    assert picture_of(four).size == (1080, 1350)
     wide = c.get(url, params={"shape": "16:9"})
-    assert picture_of(wide).size == (540, 304)
+    assert picture_of(wide).size == (1920, 1080)
     looks = {c.get(url, params={"base": b}).content for b in ("classic", "boxed", "warm")}
     assert len(looks) == 3
     assert c.get(url, params={"size": 140}).content != c.get(url).content
@@ -258,3 +258,85 @@ def test_a_removed_saved_look_keeps_the_clips_preview_and_tweaks(
     assert c.post(f"/candidates/{cid}/look", data={"base": "", "caps": "true"}).status_code == 200
     assert (candidate(settings, cid).look or {}).get("tweaks") == {"size": 130, "caps": True}
     assert c.get(f"/candidates/{cid}/preview.jpg", params={"base": "saved:999"}).status_code == 422
+
+
+def test_captions_and_title_can_be_left_out_of_one_clip(
+    settings: Settings, tmp_path: Path, still: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sermon_id, cid, c = approved(settings, tmp_path)
+    made_with: list[tuple[bool, bool]] = []
+
+    def render(ffmpeg, ffprobe, clip, vertical, dest, draft=False):  # type: ignore[no-untyped-def]
+        made_with.append((vertical.captions, vertical.title))
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"clip")
+        return dest
+
+    fake_render(monkeypatch, [])
+    monkeypatch.setattr("churchclips.web.routes.vertical.render_vertical", render)
+    c.post(f"/candidates/{cid}/vertical/render")
+    wait_for(lambda: candidate(settings, cid).made_from is not None)
+
+    url = f"/candidates/{cid}/preview.jpg"
+    whole = c.get(url).content
+    without_title = c.get(url, params={"show_title": "false"}).content
+    assert without_title != whole
+    assert candidate(settings, cid).show_title is None  # a preview saves nothing
+
+    look = f"/candidates/{cid}/look"
+    same = c.post(look, data={"show_captions": "true", "show_title": "true"}).text
+    assert candidate(settings, cid).show_title is None  # as the setting: no choice kept
+    assert "Changed since you made it" not in same
+    notes = c.post(look, data={"show_captions": ["false", "true"], "show_title": "false"}).text
+    row = candidate(settings, cid)
+    assert (row.show_captions, row.show_title) == (None, False)
+    assert "Changed since you made it" in notes
+    assert c.get(url).content == without_title
+    page = c.get(f"/sermons/{sermon_id}").text
+    page = page.split(f'id="cand-{cid}"')[1].split("</article>")[0]
+    assert re.search(r'type="checkbox" name="show_captions" value="true" checked', page)
+    assert not re.search(r'type="checkbox" name="show_title" value="true" checked', page)
+
+    c.post(look, data={"show_captions": "false"})
+    c.post(f"/candidates/{cid}/vertical/render")
+    wait_for(lambda: len(made_with) == 2)
+    assert made_with == [(True, True), (False, False)]
+
+
+def test_a_clip_can_have_a_title_when_the_setting_is_off(
+    settings: Settings, tmp_path: Path, still: list[float]
+) -> None:
+    off = settings.vertical.model_copy(update={"title": False})
+    settings = settings.model_copy(update={"vertical": off})
+    _, cid, c = approved(settings, tmp_path)
+    url = f"/candidates/{cid}/preview.jpg"
+    plain = c.get(url).content
+    c.post(f"/candidates/{cid}/look", data={"show_title": "true"})
+    assert candidate(settings, cid).show_title is True
+    assert c.get(url).content != plain
+
+
+def test_captions_and_title_are_chosen_before_approving(
+    settings: Settings, tmp_path: Path, still: list[float]
+) -> None:
+    sermon_id, _ = seed(settings, tmp_path)
+    words_for_seeded(settings)
+    cid = candidate_id(settings, 4, 9)
+    c = client(settings)
+
+    def ticked(html: str) -> list[str]:
+        card = html.split(f'id="cand-{cid}"')[1].split("</article>")[0]
+        assert card.count('type="checkbox" name="show_captions"') == 1  # in one place at a time
+        return re.findall(r'type="checkbox" name="(show_\w+)" value="true" checked', card)
+
+    assert ticked(c.get(f"/sermons/{sermon_id}").text) == ["show_captions", "show_title"]
+    sent = {"show_captions": "false", "show_title": ["false", "true"]}
+    assert c.post(f"/candidates/{cid}/look", data=sent).status_code == 200
+    row = candidate(settings, cid)
+    assert (row.show_captions, row.show_title, row.status) == (False, None, "proposed")
+    nudged = c.post(f"/candidates/{cid}/nudge", data={"edge": "end", "delta": -1}).text
+    assert ticked(nudged) == ["show_title"]
+    c.post(f"/candidates/{cid}/reset")
+    approved_card = c.post(f"/candidates/{cid}/decide", data={"action": "approve"}).text
+    assert "Share-ready clip</summary>" in approved_card
+    assert ticked(approved_card) == ["show_title"]  # the choice comes along

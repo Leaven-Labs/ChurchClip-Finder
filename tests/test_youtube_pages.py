@@ -519,7 +519,7 @@ def test_progress_and_cancel(clip: Ready, web: TestClient, monkeypatch: pytest.M
     assert BUTTON not in web.get(f"/youtube/clips/{clip.clip_id}").text
     web.post(found.group(0) + "/cancel")
     clip.fake.hold.set()
-    assert "Cancelled" in finish(web, web.get(found.group(0)).text)
+    assert "Canceled" in finish(web, web.get(found.group(0)).text)
     assert clip.fake.videos == []
 
 

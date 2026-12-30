@@ -75,6 +75,13 @@
     {% endif %}
     {% if c.made_by == "person" %}<button class="mini danger" hx-post="/candidates/{{ c.id }}/remove" hx-target="closest .moment" hx-swap="outerHTML" hx-confirm="Remove this clip? Any captions you fixed on it go too. Files you've made stay. A video you sent stays on YouTube.">Remove</button>{% endif %}
   </div>
+  {% if card.parts %}
+  <form class="vparts small" hx-post="/candidates/{{ c.id }}/look" hx-trigger="change" hx-swap="none" hx-sync="this:replace">
+    <span class="muted">On the finished clip:</span>
+    <label><input type="hidden" name="show_captions" value="false"><input type="checkbox" name="show_captions" value="true" {% if card.parts.captions %}checked{% endif %}> Captions</label>
+    <label><input type="hidden" name="show_title" value="false"><input type="checkbox" name="show_title" value="true" {% if card.parts.title %}checked{% endif %}> Title</label>
+  </form>
+  {% endif %}
   {% if card.reading %}{% set reading = card.reading %}{% include "partials/reread.html" %}{% endif %}
   {% if card.vertical %}{% include "partials/vertical.html" %}{% endif %}
   {% if card.upload %}{% with u = card.upload.u, active = card.upload.active, share = card.upload.share, can_cancel = card.upload.can_cancel, here = card.upload.here %}{% include "partials/youtube_status.html" %}{% endwith %}{% endif %}

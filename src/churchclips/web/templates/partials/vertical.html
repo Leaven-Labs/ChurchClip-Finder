@@ -51,7 +51,7 @@
   </div>
   <p class="small muted">Found the speaker in {{ (v.found * 100) | round | int }}% of the clip.{% if not v.followable %} That's too little to follow: the window will hold still where you put it.{% endif %}</p>
   {% endif %}
-  {% with look = v.look, look_base = v.look_base, looks_built_in = v.looks_built_in, looks_saved = v.looks_saved, fonts = v.fonts %}{% include "partials/vertical_look.html" %}{% endwith %}
+  {% with show_captions = v.show_captions, show_title = v.show_title, look = v.look, look_base = v.look_base, looks_built_in = v.looks_built_in, looks_saved = v.looks_saved, fonts = v.fonts %}{% include "partials/vertical_look.html" %}{% endwith %}
   <form class="row" hx-post="/candidates/{{ c.id }}/look/save-as" hx-target="#cand-{{ c.id }}" hx-swap="outerHTML">
     <label for="lookname-{{ c.id }}" class="small muted">Name</label>
     <input type="text" id="lookname-{{ c.id }}" name="name" maxlength="40" placeholder="Our look" required>

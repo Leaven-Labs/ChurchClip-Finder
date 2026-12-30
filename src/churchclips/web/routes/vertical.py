@@ -49,6 +49,7 @@ from churchclips.vertical.service import (
     made_file,
     made_record,
     save_captions,
+    settings_for,
     track_for,
     track_key,
     vertical_clip,
@@ -173,7 +174,10 @@ def look_context(
     stored = c.look if isinstance(c.look, dict) else {}
     if contrast(look) < LOW_CONTRAST:
         notes.append(HARD_TO_READ)
+    own = settings_for(c, settings).vertical
     return {
+        "show_captions": own.captions,
+        "show_title": own.title,
         "look": look,
         "look_base": stored.get("base") or "",
         "look_notes": notes,
@@ -307,6 +311,7 @@ def _render_job(request: Request, candidate_ids: list[int], key: str) -> Job:
                     f"Clip {n + 1} of {len(candidate_ids)}",
                 )
                 clip = vertical_clip(session, c, settings, ffmpeg, ffprobe)
+                own = settings_for(c, settings)
                 dest = (
                     export_dir(settings.paths.data_dir, c.run.sermon)
                     / "vertical"
@@ -317,8 +322,8 @@ def _render_job(request: Request, candidate_ids: list[int], key: str) -> Job:
                 except StaleDataError:
                     session.rollback()  # removed while its path was being worked out
                     continue
-                done.append(str(render_vertical(ffmpeg, ffprobe, clip, settings.vertical, dest)))
-                c.made_from = made_record(clip, settings, dest)
+                done.append(str(render_vertical(ffmpeg, ffprobe, clip, own.vertical, dest)))
+                c.made_from = made_record(clip, own, dest)
                 try:
                     session.commit()
                 except StaleDataError:
@@ -452,7 +457,7 @@ def look_from(
             tweaks[name] = value in ("true", "on", "1")
         elif name in ("text", "spoken", "edge"):
             if not re.match(r"^#[0-9a-fA-F]{6}$", value or ""):
-                raise HTTPException(422, f"{name} must be a colour like #ffffff.")
+                raise HTTPException(422, f"{name} must be a color like #ffffff.")
             tweaks[name] = value.lower()
         elif name == "font":
             if value not in {f.key for f in fonts.available()} and value not in fonts.BUNDLED:
@@ -472,6 +477,18 @@ def look_from(
         base, _ = default_look(settings, session)
     defaults = base.model_dump()
     return base_ref or None, {k: v for k, v in tweaks.items() if defaults.get(k) != v}
+
+
+def set_parts(form: Any, c: CandidateRow, settings: Settings) -> None:
+    """Whether the clip has captions and a title, from sent values. The setting's own value is
+    kept as no choice, so the clip goes on following the setting."""
+    for name, default in (
+        ("show_captions", settings.vertical.captions),
+        ("show_title", settings.vertical.title),
+    ):
+        if name in form:
+            on = form.get(name) == "true"
+            setattr(c, name, None if on == default else on)
 
 
 def _clip(session: Session, candidate_id: int) -> CandidateRow:
@@ -529,10 +546,12 @@ def preview(request: Request, candidate_id: int) -> Response:
         )
         clip = replace(clip, framing=framing_from(form, clip.framing), look=look)
         frame = source_still(request, c.run.sermon, clip.start + 0.5)
+        set_parts(form, c, settings_of(request))
+        own = settings_for(c, settings_of(request))
         session.rollback()  # nothing is kept
-    picture = still(frame, clip, settings_of(request).vertical)
+    picture = still(frame, clip, own.vertical)
     out = io.BytesIO()
-    picture.save(out, "JPEG", quality=85)
+    picture.save(out, "JPEG", quality=92, subsampling=0)  # full color detail: crisp captions
     return Response(out.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
@@ -557,6 +576,7 @@ async def save_look_route(request: Request, candidate_id: int) -> HTMLResponse:
         fresh = "base" in form and (base_ref or None) != ((c.look or {}).get("base") or None)
         with editing(session, candidate_id) as c:
             c.look = {"base": base_ref, "tweaks": tweaks} if base_ref or tweaks else None
+            set_parts(form, c, settings_of(request))
         return notes_response(request, session, c, redraw_look=fresh)
 
 
@@ -608,12 +628,13 @@ def make_draft(request: Request, candidate_id: int) -> HTMLResponse:
             if c is None:
                 raise RuntimeError("That clip was removed.")
             clip = vertical_clip(session, c, settings, ffmpeg, ffprobe)
+            own = settings_for(c, settings)
             try:
                 session.commit()  # keep a computed path for the real clip
             except StaleDataError:
                 session.rollback()
                 raise RuntimeError("That clip was removed.") from None
-        render_vertical(ffmpeg, ffprobe, clip, settings.vertical, dest, draft=True)
+        render_vertical(ffmpeg, ffprobe, clip, own.vertical, dest, draft=True)
         job.message = "Draft ready."
 
     request.app.state.jobs.start("draft", str(candidate_id), work)

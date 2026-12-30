@@ -44,7 +44,7 @@ from churchclips.youtube.vault import Vault
 log = logging.getLogger(__name__)
 CANT_READ = "The file can't be read."
 NOT_STARTED = "It couldn't be started. Try again."
-CANCELLED = "Cancelled. Nothing was put on YouTube."
+CANCELLED = "Canceled. Nothing was put on YouTube."
 
 
 def _patiently[T](do: Callable[[], T]) -> T:

@@ -227,7 +227,7 @@ def upload(
     called when the last piece is about to go, after which it can't be cancelled, and says
     whether to go on. Raises ``Cancelled``,
     ``Unfinished``, or ``YouTubeError`` when no video was made."""
-    all_sent = False  # from then on YouTube may have the video, so cancelling is too late
+    all_sent = False  # from then on YouTube may have the video, so canceling is too late
     unsure = False  # whether YouTube may have the whole video now, without our knowing
 
     def stop() -> bool:

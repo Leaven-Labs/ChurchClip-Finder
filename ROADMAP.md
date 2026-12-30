@@ -300,7 +300,7 @@ For churches without LM Studio: the app downloads and runs a local model itself.
 - `churchclips llm install` offers a small catalog of local models (for example Gemma 4 and Qwen 4 family sizes), each with its download size, memory need, license and checksum.
 - It recommends one from the machine's specs (total RAM, unified memory on Apple Silicon, NVIDIA VRAM, free disk), leaving headroom for Whisper (about 3.5 GB), the app and the OS.
 - It downloads llama.cpp's `llama-server` for the platform and the chosen model, with progress and checksum checks.
-- `provider = "builtin"` starts the server on 127.0.0.1 when the finder needs it and stops it afterwards. It speaks the same OpenAI-compatible API as LM Studio, so the finder is unchanged.
+- `provider = "builtin"` starts the server on 127.0.0.1 when the finder needs it and stops it afterward. It speaks the same OpenAI-compatible API as LM Studio, so the finder is unchanged.
 - The catalog's recommendations are the local models that score well on the golden set in M3's eval.
 - **Speed (December 2026, Gemma 4 E4B, M2 Max, four sermons twice each):** 232 s a search with everything one at a time, 147 s with the clip checks side by side (8 at once), 119 s with the helper model (`--spec-type draft-mtp`) added for the sermon map and candidates. About 1.8 times as fast for the same number of clips. Prompts, thinking, validators and ranking are unchanged.
   - The helper slows side-by-side checks, so the server restarts between the two (about 1 s). Other kinds of speculation (`ngram-mod`, `ngram-map-k`) gave nothing.
@@ -325,16 +325,16 @@ For churches without LM Studio: the app downloads and runs a local model itself.
 
 ### Phase 2, part 2 — Look and framing (built)
 - **Shapes:** 9:16 (default), 4:5, 1:1 and 16:9, at 1080 on the short side. A clip's framing is its shape, zoom (1–2×) and where the window sits across and up and down; the window is the largest of that shape that fits, divided by the zoom. The sermon remembers the last framing for its next clip.
-- **Looks:** Classic (exactly what part 1 drew), Bold, Clean, Boxed and Warm, each with its own bundled OFL font. A clip keeps a base look and its own tweaks: size, position, font, text/spoken/edge colours, what is behind the text, how the spoken word stands out, words at a time, ALL CAPS. Every stored value is clamped or reset to a default when read. A contrast check warns when the text may be hard to read. A font that can't draw a clip's letters falls back to Instrument Sans, with a note.
+- **Looks:** Classic (exactly what part 1 drew), Bold, Clean, Boxed and Warm, each with its own bundled OFL font. A clip keeps a base look and its own tweaks: size, position, font, text/spoken/edge colors, what is behind the text, how the spoken word stands out, words at a time, ALL CAPS. Every stored value is clamped or reset to a default when read. A contrast check warns when the text may be hard to read. A font that can't draw a clip's letters falls back to Instrument Sans, with a note.
 - **The church's looks:** saved looks, a default look in Settings, and the church's own TTF/OTF fonts (kept in the data folder, by content hash). Removing a look or font sends its clips back to the default, with a note.
-- **Preview and draft:** a still drawn by the render code itself, and a quick 540-wide draft. A made clip records what it was made from, so the page can say when it has changed since.
+- **Preview and draft:** a still drawn by the render code itself, and a quick full-size draft. A made clip records what it was made from, so the page can say when it has changed since.
 - Decisions on a card that changed in another tab are refused, with the card as it is now.
 
 ### Phase 3, part 1 — Send to YouTube (built)
 - A person connects their own channel, through their church's own Google project. The sign-in lives in the system keychain.
 - A finished clip goes out only after a person confirms that one video, seeing the channel, title, visibility and release time. YouTube does the scheduling.
 - One video at a time, resuming after a dropped connection. Nothing is ever sent again without asking. A clip that changed after it was confirmed is not sent.
-- Changing or cancelling a release happens in YouTube Studio. Design: `specs/2026-12-23-youtube-upload-design.md`.
+- Changing or canceling a release happens in YouTube Studio. Design: `specs/2026-12-23-youtube-upload-design.md`.
 
 ### Phase 3, part 2 — Send the full sermon (built)
 - The video the person added goes to YouTube unchanged, with an optional thumbnail, through the same form, review and confirm step as a clip. It needs no approved clip.

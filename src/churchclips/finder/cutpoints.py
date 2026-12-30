@@ -16,7 +16,7 @@ WINDOW = 0.010
 
 
 def quietest_point(audio: np.ndarray, start: float, end: float) -> float:
-    """The centre of the quietest 10 ms window between two times (seconds)."""
+    """The center of the quietest 10 ms window between two times (seconds)."""
     lo, hi = int(start * SAMPLE_RATE), int(end * SAMPLE_RATE)
     step = max(1, int(WINDOW * SAMPLE_RATE))
     if hi - lo <= step:

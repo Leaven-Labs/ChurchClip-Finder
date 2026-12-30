@@ -79,7 +79,7 @@ def _rgba(color: str, alpha: int = 255) -> tuple[int, int, int, int]:
 
 
 def _mix(a: str, b: str, share: float) -> tuple[int, int, int, int]:
-    """``share`` of colour a over colour b, opaque."""
+    """``share`` of color a over color b, opaque."""
     ra, rb = _rgba(a), _rgba(b)
     return (*(round(x * share + y * (1 - share)) for x, y in zip(ra[:3], rb[:3], strict=True)), 255)  # type: ignore[return-value]
 
@@ -89,7 +89,7 @@ def _shown(words: tuple[str, ...], look: Look) -> list[str]:
     return [w.upper() for w in words] if look.caps else list(words)
 
 
-def _centre(size: tuple[int, int], look: Look) -> int:
+def _center(size: tuple[int, int], look: Look) -> int:
     """Where the caption's middle goes. In tall shapes it keeps out of the top and bottom,
     where Shorts and Reels draw their buttons and text."""
     width, height = size
@@ -111,7 +111,7 @@ def _layout(
     lines = _wrap(draw, shown, f, width - 2 * _px(MARGIN, size))
     space = draw.textlength(" ", font=f)
     line_h = int(f.size * 1.18)
-    top = _centre(size, look) - (len(lines) * line_h) // 2
+    top = _center(size, look) - (len(lines) * line_h) // 2
     placed = []
     for n, line in enumerate(lines):
         widths = [draw.textlength(shown[i], font=f) for i in line]
@@ -173,9 +173,9 @@ def caption(
     draw = ImageDraw.Draw(image)
     stroke = _px(6, size) if look.behind == "outline" else 0
     for i, x, y in where:
-        colour = _rgba(look.text)
+        color = _rgba(look.text)
         if i == active and look.highlight in ("color", "pop"):
-            colour = _rgba(look.spoken)
+            color = _rgba(look.spoken)
         if i == active and look.highlight == "pill":
             pad = _px(10, size)
             draw.rounded_rectangle(
@@ -184,18 +184,18 @@ def caption(
                 fill=_rgba(look.spoken),
             )
             best = max(("#ffffff", "#111111"), key=lambda c: contrast_between(c, look.spoken))
-            colour = _rgba(best)
+            color = _rgba(best)
         if i == active and look.highlight == "pop":
             big = fonts.load(look.font, round(f.size * 1.15), look.weight)
             grown = draw.textlength(shown[i], font=big) - widths[i]
             x, y = x - grown / 2, y - (big.size - f.size) * 0.8
             draw.text(
-                (x, y), shown[i], font=big, fill=colour,
+                (x, y), shown[i], font=big, fill=color,
                 stroke_width=stroke, stroke_fill=_rgba(look.edge),
             )  # fmt: skip
             continue
         draw.text(
-            (x, y), shown[i], font=f, fill=colour,
+            (x, y), shown[i], font=f, fill=color,
             stroke_width=stroke, stroke_fill=_rgba(look.edge),
         )  # fmt: skip
     return image
@@ -207,7 +207,7 @@ def blank(size: tuple[int, int] = SIZE) -> Image.Image:
 
 def title(text: str, size: tuple[int, int] = SIZE, look: Look = CLASSIC) -> Image.Image:
     """The clip's title near the top, on a band. Classic: white on a soft dark band; other
-    looks: their font, their text colour on their edge colour."""
+    looks: their font, their text color on their edge color."""
     width = size[0]
     margin, px = _px(MARGIN, size), (lambda n: _px(n, size))
     image = blank(size)
@@ -240,7 +240,7 @@ def end_card(
     line1: str, line2: str, size: tuple[int, int] = SIZE, look: Look = CLASSIC
 ) -> Image.Image:
     """The closing card: a heading and the church or channel below it. Classic: Fraunces on
-    dark slate; other looks: their font and colours, on their box colour when they have one."""
+    dark slate; other looks: their font and colors, on their box color when they have one."""
     width, height = size
     margin, px = _px(MARGIN, size), (lambda n: _px(n, size))
     classic = look == CLASSIC

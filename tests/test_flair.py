@@ -38,7 +38,7 @@ SENTENCES = [sentence(0, "Grace is free.", 0, 3), sentence(1, "But he ran.", 4, 
 
 def test_each_shown_word_gets_its_own_start() -> None:
     times = word_times("Grace is free. But he ran.", WORDS, SENTENCES, 0, 1)
-    assert times == "1.00 1.50 1.75 3.00 3.33 4.00"  # the full stop belongs to "free."
+    assert times == "1.00 1.50 1.75 3.00 3.33 4.00"  # the period belongs to "free."
     assert word_times("But he ran.", WORDS, SENTENCES, 1, 1) == "3.00 3.33 4.00"
 
 
